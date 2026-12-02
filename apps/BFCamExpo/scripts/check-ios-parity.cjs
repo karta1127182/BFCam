@@ -239,6 +239,14 @@ test('guided scenes apply existing templates and three selectable poses with uni
   const {selectablePoseCatalog} = require('../src/silhouettes/catalog.ts');
   const ids = selectablePoseCatalog.map(pose => pose.id);
   assert.equal(new Set(ids).size, ids.length);
+  for (const [retired, replacement] of [
+    ['male-stair-step', 'ref-photo-stairs-rail'],
+    ['female-stair-step', 'ref-photo-stairs-side'],
+  ]) {
+    assert.ok(!poseCatalog.some(pose => pose.id === retired));
+    assert.ok(ids.includes(replacement));
+    assert.equal(parseCameraPreferences({pose: retired}).pose, replacement);
+  }
   for (const scene of guidedScenes) {
     assert.ok(guidedSceneTemplateIndex(scene) >= 0);
     assert.equal(guidedSceneOptions(scene).length, 3);

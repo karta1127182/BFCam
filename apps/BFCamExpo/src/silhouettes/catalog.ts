@@ -1,5 +1,5 @@
 import type {SilhouetteDefinition} from '../types/composition';
-import {environmentPoses, extraPoses} from './extraPoses';
+import {extraPoses} from './extraPoses';
 import {getReferencePose, referencePoses} from './referencePoses';
 
 export const silhouetteCategories = ['全部', '男', '女', '多人', '寵物', '通用人物', '美食', '風景', '建築', '商品'] as const;
@@ -101,5 +101,5 @@ export const poseCatalog: SilhouetteCatalogItem[] = [
 // Keep reference poses and non-human guides in the picker. Legacy definitions
 // remain available to composition presets and saved camera preferences.
 export const selectablePoseCatalog = poseCatalog.filter(
-  item => item.category !== '人物' || getReferencePose(item.id) !== undefined || environmentPoses.some(pose => pose.id === item.id),
+  item => item.category !== '人物' || getReferencePose(item.id) !== undefined,
 );

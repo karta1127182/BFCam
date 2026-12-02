@@ -45,11 +45,17 @@ const clamp = (value: unknown, fallback: number) =>
     ? Math.max(0, Math.min(1, value))
     : fallback;
 
+const retiredPoseReplacements = new Map<string, CameraPreferences['pose']>([
+  ['male-stair-step', 'ref-photo-stairs-rail'],
+  ['female-stair-step', 'ref-photo-stairs-side'],
+]);
+
 export function parseCameraPreferences(value: unknown): CameraPreferences {
   if (!value || typeof value !== 'object') return defaultCameraPreferences;
   const input = value as Partial<CameraPreferences>;
   const template = compositionTemplates.find(item => item.id === input.templateId);
-  const selectedPose = poseCatalog.find(item => item.id === input.pose);
+  const poseId = typeof input.pose === 'string' ? retiredPoseReplacements.get(input.pose) ?? input.pose : undefined;
+  const selectedPose = poseCatalog.find(item => item.id === poseId);
   const filter = filters.find(item => item.name === input.filterName);
   const scenario = scenarioPresets.find(item => item.id === input.activeScenarioId)
     ?? guidedScenes.find(item => item.id === input.activeScenarioId);

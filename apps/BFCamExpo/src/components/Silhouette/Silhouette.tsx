@@ -184,7 +184,7 @@ const silhouetteViewBoxes: Partial<Record<Exclude<SilhouetteDefinition['variant'
 
 const humanVariants = new Set<SilhouetteDefinition['variant']>([
   'male-seated', 'male-backpack', 'male-long-coat', 'female-seated', 'female-handbag', 'female-umbrella', 'group-three', 'family-three',
-  'female-prone', 'male-stair-step', 'female-stair-step',
+  'female-prone',
   'full-body', 'half-body', 'bust', 'headshot', 'side', 'hand-on-hip', 'looking-back', 'sitting',
   'walking', 'arms-crossed', 'waving', 'kneeling', 'selfie', 'street-coat',
   'male-suit', 'male-pocket', 'male-lean', 'female-dress', 'female-cross-leg', 'female-street-side',
