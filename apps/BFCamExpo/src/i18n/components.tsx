@@ -4,6 +4,7 @@ import {
   Text as NativeText,
   TextInput as NativeTextInput,
   Pressable as NativePressable,
+  Platform,
   View as NativeView,
   type TextProps,
   type TextInputProps,
@@ -74,7 +75,18 @@ export const View = React.forwardRef<
 export const Pressable = React.forwardRef<
   React.ComponentRef<typeof NativeView>,
   PressableProps
->((props, ref) => <NativePressable {...labels(props)} ref={ref} />);
+>(({style, disabled, accessibilityState, ...props}, ref) => (
+  <NativePressable
+    {...labels(props)}
+    ref={ref}
+    disabled={disabled}
+    accessibilityState={disabled === undefined ? accessibilityState : {...accessibilityState, disabled}}
+    style={Platform.OS === 'ios' ? state => [
+      typeof style === 'function' ? style(state) : style,
+      state.pressed && !disabled && {opacity: 0.72},
+    ] : style}
+  />
+));
 export const TextInput = React.forwardRef<
   React.ComponentRef<typeof NativeTextInput>,
   TextInputProps

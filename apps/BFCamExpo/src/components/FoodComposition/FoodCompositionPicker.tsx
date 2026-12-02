@@ -48,9 +48,9 @@ export function FoodCompositionPicker({value, detectedAngle, onChange}: Props) {
 }
 const styles = StyleSheet.create({
   container: {paddingHorizontal: 16, gap: 8},
-  row: {flexDirection: 'row', alignItems: 'center', gap: 10}, text: {color: colors.text, fontSize: 12},
-  angleOption: {flex: 1},
-  count: {minWidth: 40, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong},
+  row: {flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap'}, text: {color: colors.text, fontSize: 12},
+  angleOption: {flexGrow: 1, paddingHorizontal: 4},
+  count: {minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong},
   selected: {borderColor: colors.primary, backgroundColor: colors.primaryMuted}, disabled: {opacity: .3},
   layouts: {gap: 8}, card: {width: 100, padding: 10, alignItems: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.borderStrong},
   preview: {width: 78, height: 90, borderRadius: 10, backgroundColor: colors.background}, hint: {color: colors.textSecondary, fontSize: 12, lineHeight: 18},

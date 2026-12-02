@@ -58,7 +58,7 @@ export function PoseCoaching({pose, hint, notice, checkPose, onStop}: {pose: Sil
       <Text style={styles.meta}>{Math.min(step + 1, steps.length)} / {steps.length}</Text>
       <View style={styles.actions}>
         {step > 0 && !complete && <Pressable accessibilityRole="button" accessibilityLabel="上一步" onPress={() => setStep(current => Math.max(0, current - 1))} style={styles.button}><Text style={styles.secondary}>上一步</Text></Pressable>}
-        <Pressable accessibilityRole="button" accessibilityLabel={complete ? '重新教學' : step === steps.length - 1 ? '看完教學' : '下一步'} onPress={() => setStep(current => complete ? 0 : current + 1)} style={styles.button}><Text style={styles.action}>{complete ? '重新教學' : step === steps.length - 1 ? '看完教學' : '下一步'}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={complete ? '重新教學' : step === steps.length - 1 ? '看完教學' : '下一步'} onPress={() => setStep(current => complete ? 0 : Math.min(current + 1, steps.length))} style={styles.button}><Text style={styles.action}>{complete ? '重新教學' : step === steps.length - 1 ? '看完教學' : '下一步'}</Text></Pressable>
       </View>
     </View>
   </View>;
@@ -71,8 +71,8 @@ const styles = StyleSheet.create({
   instruction: {fontSize: 14, lineHeight: 21, color: colors.text, marginTop: 8},
   notice: {fontSize: 12, lineHeight: 18, color: colors.warning, marginTop: 6},
   hint: {fontSize: 12, lineHeight: 18, color: colors.textSecondary, marginTop: 6},
-  footer: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  actions: {flexDirection: 'row', gap: 8},
+  footer: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between'},
+  actions: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   button: {minHeight: 44, minWidth: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8},
   action: {fontSize: 13, fontWeight: '600', color: colors.primarySoft},
   secondary: {fontSize: 13, color: colors.textSecondary},
