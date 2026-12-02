@@ -289,6 +289,7 @@ S 型|S-curve|S字|S자
 引導線|Leading lines|リーディングライン|유도선
 對稱|Symmetry|対称|대칭
 前景|Foreground|前景|전경
+穩定後自動拍攝|Auto capture when steady|構図が安定したら自動撮影|구도가 안정되면 자동 촬영
 構圖穩定，可以拍攝。|Composition is steady. Ready to shoot.|構図が安定しました。撮影できます。|구도가 안정적입니다. 촬영하세요.
 主體太靠近邊緣，請多留一點安全空間。|Subject is near the edge. Leave more space.|被写体が端に近すぎます。余白を増やしてください。|피사체가 가장자리에 너무 가깝습니다. 여백을 더 남기세요.
 人物往右一點。|Move the person slightly right.|人物を少し右へ。|인물을 오른쪽으로 조금 이동하세요.
@@ -600,7 +601,6 @@ Please wait…|Please wait…|お待ちください…|잠시 기다려 주세�
 依照紅色外輪廓調整坐姿，讓背線或腿線貼近綠色虛線。|Match your seated pose to the red outline and align your back or legs with the green dashed guides.|赤い輪郭に合わせて座り、背中や脚を緑の破線に合わせます。|빨간 윤곽에 맞춰 앉고 등이나 다리를 초록색 점선에 맞추세요.
 兩人依照紅色外輪廓靠近，讓身體關係貼近綠色提示線。|Move closer together along the red outlines and align with the green guides.|二人で赤い輪郭に合わせて近づき、緑のガイド線に合わせます。|두 사람이 빨간 윤곽에 맞춰 가까이 서고 초록색 안내선에 맞추세요.
 依照紅色外輪廓站立，讓身體曲線貼近綠色虛線。|Stand along the red outline and align your body with the green dashed guides.|赤い輪郭に合わせて立ち、体の曲線を緑の破線に合わせます。|빨간 윤곽에 맞춰 서고 몸의 곡선을 초록색 점선에 맞추세요.
-
 街拍旅遊|Street & travel|街撮り・旅行|거리·여행
 咖啡廳|Cafe|カフェ|카페
 室內居家|At home|室内・自宅|실내·집

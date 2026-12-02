@@ -1,5 +1,5 @@
 import {translate} from '../../i18n';
-import {Alert, Text, View} from '../../i18n/components';
+import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {
   useCallback,
   useEffect,
@@ -199,6 +199,8 @@ export function CameraScreen() {
   const [recommendations, setRecommendations] =
     useState<CompositionRecommendation[]>([]);
   const [smartHint, setSmartHint] = useState('');
+  const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
+  const lastAutoCaptureAt = useRef(-Infinity);
   const [sceneDetectionNotice, setSceneDetectionNotice] = useState('');
   const smartAnalysisRequestRef = useRef(0);
   const smartCompositionRuntimeRef = useRef(createSmartCompositionRuntime());
@@ -620,6 +622,27 @@ export function CameraScreen() {
     photoOutput,
     recoverCaptureError,
   ]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !autoCaptureEnabled || !smartCompositionActive ||
+      !appActive || !cameraReady || videoMode || pendingPhotoPath || isCapturing ||
+      isDetecting || recommendations.length || trial.plansVisible) return;
+
+    const timer = setInterval(() => {
+      const {faceTracking, tracking} = smartCompositionRuntimeRef.current;
+      const now = Date.now();
+      if (!readyRef.current || captureLock.current || !faceTracking ||
+        tracking.confidence < .6 || tracking.repeats < 2 ||
+        tracking.hint !== '保持不動' || tracking.candidate !== tracking.hint ||
+        now - tracking.hintTime > 450 || now - lastAutoCaptureAt.current < 6000) return;
+
+      lastAutoCaptureAt.current = now;
+      void capture();
+    }, 800);
+
+    return () => clearInterval(timer);
+  }, [appActive, autoCaptureEnabled, cameraReady, capture, isCapturing, isDetecting,
+    pendingPhotoPath, recommendations.length, smartCompositionActive, trial.plansVisible, videoMode]);
 
   /**
    * 儲存編輯完成照片
@@ -1285,6 +1308,17 @@ export function CameraScreen() {
         }}
         />
 
+        {Platform.OS === 'android' && smartCompositionActive && !isDetecting && recommendations.length === 0 && (
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="穩定後自動拍攝"
+            accessibilityState={{checked: autoCaptureEnabled}}
+            onPress={() => setAutoCaptureEnabled(enabled => !enabled)}
+            style={[styles.autoCaptureSwitch, autoCaptureEnabled && styles.autoCaptureSwitchActive]}>
+            <Text style={styles.autoCaptureSwitchText}>穩定後自動拍攝</Text>
+          </Pressable>
+        )}
+
         {!selectedGuidedScene && !smartCompositionActive && !isDetecting && silhouetteVisible && !foodComposition && selectedPose.category === '人物' ? <PoseCoaching
           key={pose + ':' + silhouetteResetKey + ':' + position}
           pose={selectedPose}
@@ -1470,6 +1504,9 @@ export function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
+  autoCaptureSwitch: {position: 'absolute', top: 12, right: 12, zIndex: 26, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radii.pill, backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.textSecondary},
+  autoCaptureSwitchActive: {borderColor: colors.primary, borderWidth: 2},
+  autoCaptureSwitchText: {color: colors.primarySoft, fontWeight: '700'},
   saveNotice: {position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 18, paddingVertical: 13, borderRadius: 24, backgroundColor: colors.overlay, zIndex: 50},
   saveNoticeText: {color: colors.text, fontSize: 14, fontWeight: '600'},
   container: {

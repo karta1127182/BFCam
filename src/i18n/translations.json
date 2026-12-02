@@ -1514,6 +1514,11 @@
     "前景",
     "전경"
   ],
+  "穩定後自動拍攝": [
+    "Auto capture when steady",
+    "構図が安定したら自動撮影",
+    "구도가 안정되면 자동 촬영"
+  ],
   "構圖穩定，可以拍攝。": [
     "Composition is steady. Ready to shoot.",
     "構図が安定しました。撮影できます。",
