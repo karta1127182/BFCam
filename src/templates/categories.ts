@@ -24,6 +24,7 @@ export const templateCategories: Record<string, readonly Category[]> = {
   'gaze-space': ['portrait', 'street'], reflection: ['portrait', 'travel', 'street', 'architecture'],
   'fill-frame': ['portrait', 'food', 'detail'],
   'golden-ratio': ['portrait', 'travel', 'street', 'architecture', 'food', 'detail'],
+  'high-low-subjects': ['portrait'],
 };
 export function templatesForCategory(category: CompositionCategoryId) {
   // Keep the original index for the existing callback and saved selections.

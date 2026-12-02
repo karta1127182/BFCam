@@ -1,4 +1,54 @@
 {
+  "水面或反射場景出現上下相近的輪廓，可將反射分界對齊中線。": [
+    "The upper and lower outlines look similar. Try aligning the reflection boundary with the center line.",
+    "上下の輪郭が似ています。反射の境界を中央線に合わせてみましょう。",
+    "위아래 윤곽이 비슷합니다. 반사 경계를 중앙선에 맞춰 보세요."
+  ],
+  "畫面有連續往復彎曲的邊線，可沿曲線安排視覺動線。": [
+    "A continuous edge curves back and forth. Use it to guide the eye.",
+    "連続した輪郭が左右に曲がっています。曲線に沿って視線を誘導しましょう。",
+    "연속된 가장자리가 좌우로 굽어 있습니다. 곡선을 따라 시선을 유도해 보세요."
+  ],
+  "臉部已佔較大畫面，可用近距離構圖並保留臉部邊界。": [
+    "The face fills much of the frame. Try a close composition while keeping its edges visible.",
+    "顔が画面の大きな部分を占めています。輪郭を残してアップで撮りましょう。",
+    "얼굴이 화면의 큰 부분을 차지합니다. 윤곽을 남기고 가까이 담아 보세요."
+  ],
+  "人物臉部明顯側轉，可安排人物朝向畫面留白的一側。": [
+    "The person is turned to the side. Position them facing into the open space.",
+    "顔が横を向いています。余白のある方向を向くように配置しましょう。",
+    "인물이 옆을 보고 있습니다. 여백이 있는 쪽을 바라보도록 배치하세요."
+  ],
+  "人物有抬頭姿態，可嘗試從較高位置取景並保留頭頂空間。": [
+    "The person is looking upward. Try a higher viewpoint and leave headroom.",
+    "人物が顔を上げています。少し高い位置から、頭上に余白を残して撮りましょう。",
+    "인물이 고개를 들고 있습니다. 높은 위치에서 머리 위 여백을 두고 촬영해 보세요."
+  ],
+  "人物有低頭姿態，可嘗試從較低位置取景並保留頭頂空間。": [
+    "The person is looking downward. Try a lower viewpoint and leave headroom.",
+    "人物が顔を下げています。少し低い位置から、頭上に余白を残して撮りましょう。",
+    "인물이 고개를 숙이고 있습니다. 낮은 위치에서 머리 위 여백을 두고 촬영해 보세요."
+  ],
+  "人臉在已辨識的風景或建築中佔比較小，可保留完整環境。": [
+    "The face is small within the scenery or architecture. Keep the surrounding scene in view.",
+    "風景や建物に対して顔が小さく写っています。周囲の景色も画面に入れましょう。",
+    "풍경이나 건물에 비해 얼굴이 작게 보입니다. 주변 환경을 함께 담아 보세요."
+  ],
+  "下緣一側有清楚的景物，可用它增加層次，並確認主體未被遮住。": [
+    "An object near a lower corner can add depth. Keep the main subject visible.",
+    "下隅の物を前景に使うと奥行きが出ます。主役が隠れないようにしましょう。",
+    "아래쪽 모서리의 물체로 깊이감을 더할 수 있습니다. 주 피사체가 가려지지 않게 하세요."
+  ],
+  "主要物件已佔畫面較大區域，讓細節填滿畫面並保留必要邊界。": [
+    "The main object fills much of the frame. Show its details while keeping the important edges visible.",
+    "主な物が画面の大きな部分を占めています。必要な輪郭を残し、細部を大きく写しましょう。",
+    "주요 물체가 화면의 큰 부분을 차지합니다. 필요한 경계를 남기고 세부를 담아 보세요."
+  ],
+  "主要物件的中心接近黃金分割交點，可將視覺焦點維持在附近。": [
+    "The main object is close to a golden-ratio intersection. Keep the visual focus near it.",
+    "主な物の中心が黄金分割の交点に近づいています。視線の焦点をその付近に置きましょう。",
+    "주요 물체의 중심이 황금분할 교차점에 가깝습니다. 시각적 초점을 그 근처에 두세요."
+  ],
   "展開工具面板": [
     "Show tools",
     "ツールパネルを開く",
@@ -2519,30 +2569,15 @@
     "子どもを中央にして手をつなぎ、全員の足元を入れます。",
     "아이를 가운데 두고 손을 잡아 모두의 발을 담으세요."
   ],
-  "狗狗正面": [
-    "Dog front view",
-    "犬・正面",
-    "강아지 정면"
-  ],
   "蹲低至眼睛高度，耳朵完整入鏡。": [
     "Crouch to eye level and keep the ears in frame.",
     "目の高さまでしゃがみ、耳をすべて入れます。",
     "눈높이로 낮게 앉고 귀 전체를 담으세요."
   ],
-  "狗狗坐姿": [
-    "Seated dog",
-    "犬・座り姿",
-    "앉은 강아지"
-  ],
   "保留前腳與尾巴，眼睛靠近上方三分線。": [
     "Keep front paws and tail visible, with eyes near the upper third.",
     "前足としっぽを入れ、目を上の三分割線に近づけます。",
     "앞발과 꼬리를 담고 눈을 위쪽 삼분할선에 맞추세요."
-  ],
-  "貓咪趴姿": [
-    "Cat lying down",
-    "猫・伏せ姿",
-    "엎드린 고양이"
   ],
   "鏡頭放低，完整保留尾巴。": [
     "Lower the lens and keep the full tail in frame.",
@@ -4314,6 +4349,16 @@
     "画面いっぱいに",
     "프레임 채우기"
   ],
+  "高低雙主體": [
+    "Staggered subjects",
+    "高低差のある二つの被写体",
+    "높이가 다른 두 피사체"
+  ],
+  "把人物的臉放在較高的框內，讓寵物的臉落在較低的框內，並保留兩者的輪廓。": [
+    "Place the person's face in the upper frame and the pet's face in the lower frame. Keep both subjects in view.",
+    "人物の顔を上の枠に、ペットの顔を下の枠に入れ、両方の姿が写るようにします。",
+    "사람의 얼굴은 위쪽 프레임에, 반려동물의 얼굴은 아래쪽 프레임에 맞추고 둘 다 화면에 담으세요."
+  ],
   "黃金分割": [
     "Golden ratio",
     "黄金分割",
@@ -4623,16 +4668,6 @@
     "Women · Shoulder against wall",
     "女性・肩を壁に寄せる",
     "여성 · 어깨를 벽에 기대기"
-  ],
-  "男生樓梯錯步": [
-    "Men · Staggered stance on stairs",
-    "男性・階段で段違いに立つ",
-    "남성 · 계단에 발을 엇갈려 서기"
-  ],
-  "女生樓梯扶欄": [
-    "Women · Stair rail pose",
-    "女性・階段で手すりに手を添える",
-    "여성 · 계단 난간 잡기"
   ],
   "讓肩膀輕靠牆面，視線朝空白的一側。": [
     "Rest your shoulder lightly on the wall and look toward the open space.",

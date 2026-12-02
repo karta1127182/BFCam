@@ -43,6 +43,7 @@ test('uses detected cat geometry and retains a new human outline for person plus
   expect(pet.silhouette?.width).toBeCloseTo(.25);
   const combined = buildSubjectRecommendations({...input, objects: [cat]});
   expect(combined.every(item => item.pose === 'person-with-cat')).toBe(true);
+  expect(compositionTemplates[combined[0].templateIndex].id).toBe('high-low-subjects');
   expect(combined[0].silhouette).toBeDefined();
 });
 

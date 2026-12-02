@@ -44,7 +44,7 @@
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/silhouetteCatalog.test.ts](__tests__/silhouetteCatalog.test.ts) | 情境可同時改變模板、輪廓與濾鏡；確認連動範圍。 |
-| CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[src/components/GuideRenderer/GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | [__tests__/compositionScore.test.ts](__tests__/compositionScore.test.ts) | 現有 17 種模板，新增大景小人、視線留白、倒影構圖、填滿畫面、黃金分割。線條與輪廓分開控制；subjectScale 只縮放手動模板的已選輪廓，智慧偵測尺寸優先。引導線不代表相機已自動辨識或驗證倒影／視線。 |
+| CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[src/components/GuideRenderer/GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | [__tests__/compositionScore.test.ts](__tests__/compositionScore.test.ts) | 現有 18 種模板，包含人寵合照用的高低雙主體。線條與輪廓分開控制；subjectScale 只縮放手動模板的已選輪廓，智慧偵測尺寸優先。引導線不代表相機已自動辨識或驗證倒影／視線。 |
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/compositionRecommender.test.ts](__tests__/compositionRecommender.test.ts) | 推薦輪廓不等於動作已到位；前鏡頭須處理鏡像座標。 |
 | CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts)<br>[src/utils/geometryComposition.ts](src/utils/geometryComposition.ts) | [__tests__/sceneComposition.test.ts](__tests__/sceneComposition.test.ts)<br>[__tests__/geometryComposition.test.ts](__tests__/geometryComposition.test.ts) | 無人物時優先以 CMP-011 主線條分析推薦；標籤只作退回建議，並非完整深度或像素分割。 |
 | CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | [__tests__/subjectComposition.test.ts](__tests__/subjectComposition.test.ts) | 辨識不足時保留退回提示，不宣稱可靠辨識寵物朝向。 |
@@ -162,6 +162,14 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-02 | CMP-004、CMP-010、CMP-011；相關 CMP-002、CMP-005、SYS-001 | 智慧構圖新增九種可成為首選的規則，涵蓋頭部姿態、主體大小、前景位置、黃金分割交點、S 型邊線與疑似倒影。無足夠線索時沿用既有退回規則。 | TypeScript 與 36 組共 209 項測試通過，包含 18 種模板成為首選的測試。尚未實機驗收或重新產出 APK／AAB。 |
+| 2026-12-02 | CMP-002、CMP-005；相關 CMP-009、CMP-014、SYS-001 | 新增人像分類的「高低雙主體」，以高低兩個參考框搭配新版人寵姿勢。智慧構圖同時辨識到一人及獨立寵物時優先推薦。 | 相關 40 項測試通過。尚未實機驗收或重新產出 APK／AAB。 |
+| 2026-12-02 | OVL-004；相關 CMP-005、OVL-007、SYS-001 | 刪除男生樓梯錯步、女生樓梯扶欄、狗狗正面、狗狗坐姿與貓咪趴姿的輪廓資料、SVG 路徑與翻譯名稱。五個舊 ID 只用於讀取既有設定並轉換新版姿勢。 | 相關 43 項測試通過。尚未重新產出 APK／AAB 或實機驗收。 |
+| 2026-12-02 | OVL-004、OVL-007；相關 CMP-005 | 寵物選單採用六款新版紅色人寵輪廓，智慧構圖與舊設定的人寵合照共用新版圖。獨拍寵物參考線改為紅色。扶欄姿勢補入樓梯，場景選單只顯示有結果的選項，切換至不相容姿態時回到全部場景。 | 姿勢目錄、場景篩選、相機操作、主體構圖及構圖分類共 26 項測試通過。尚未實機驗收或重新產出 APK／AAB。 |
+| 2026-12-02 | OVL-004；相關 OVL-007、CMP-014、CMP-015 | 移除選單內兩款舊綠色樓梯人形，樓梯快捷搭配與構圖推薦改用紅色輪廓，舊設定載入時轉為對應姿勢。 | 姿勢目錄、場景篩選、構圖推薦與相機操作共 16 項測試通過。尚未實機驗收或重新產出 APK／AAB。 |
+| 2026-12-01 | PRO-002；相關 REL-002、REL-003 | 接入 Android RevenueCat Google Play 公開 SDK Key，版本升為 1.1.6（16）。 | TypeScript、15 項相關測試與正式 AAB 版本、內容及簽章驗證通過；商店交易與實機驗收待完成。 |
+| 2026-12-01 | REL-002；相關 REL-003、OVL-004 | Android 版本升為 1.1.5（15），納入六款新增姿勢。 | 正式 AAB 已產出並通過內容、版本及簽章驗證。APK、實機驗收與 Google Play 上傳尚未完成。 |
+| 2026-12-01 | OVL-004；相關 OVL-007 | 男生姿勢新增四款站姿及兩款坐姿。透明 PNG 內含紅色人物輪廓和綠色姿勢提示線，縮圖與取景預覽共用原色。 | 已確認六款素材的透明底與紅綠線條，姿勢目錄、場景篩選及相機控制共 10 項測試通過。正式 1.1.5 AAB 已確認包含六款素材，尚未實機驗收。 |
 | 2026-11-24 | OVL-004；相關 CMP-005、POS-002 | 重畫六款寵物紅線姿勢，改用新的視角、人物姿勢和人寵相對位置，沿用既有姿勢 ID。 | 實機驗收與 APK／AAB 尚未完成。 |
 | 2026-11-24 | OVL-004；相關 CMP-005、POS-002 | 寵物分類新增六款照片衍生的透明紅線姿勢，包含與狗同坐、餵狗、摸狗特寫、側抱貓、抱兔與抱貓互看。取景與縮圖共用。 | 實機驗收與 APK／AAB 尚未完成。 |
 | 2026-11-24 | OVL-004、OVL-007；相關 CMP-014、CMP-015 | 移除兩款手繪側肩輪廓，改用使用者照片轉製的透明紅線素材並保留原選擇 ID。共加入 22 款靠牆、樓梯與街拍姿勢。 | 實機驗收與 APK／AAB 尚未完成。 |

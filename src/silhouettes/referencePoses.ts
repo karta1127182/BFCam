@@ -6,6 +6,12 @@ export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'pet';
 const pose = (id: string, name: string, subject: ReferencePoseSubject, group: ReferencePoseGroup, source: ImageSourcePropType, mirrorSelfie = false, redOnly = false) => ({id, name, subject, group, source, mirrorSelfie, redOnly});
 
 export const referencePoses = [
+  pose('ref-guide-male-jacket-side', '男生夾克側身站姿', 'male', '站姿', require('../assets/poses/guide-male-jacket-side.png')),
+  pose('ref-guide-male-bench-seated', '男生長椅前傾坐姿', 'male', '坐姿', require('../assets/poses/guide-male-bench-seated.png')),
+  pose('ref-guide-male-collar-standing', '男生拉衣領站姿', 'male', '站姿', require('../assets/poses/guide-male-collar-standing.png')),
+  pose('ref-guide-male-arms-crossed', '男生抱臂交叉腿站姿', 'male', '站姿', require('../assets/poses/guide-male-arms-crossed.png')),
+  pose('ref-guide-male-stool-lean', '男生方凳托臉坐姿', 'male', '坐姿', require('../assets/poses/guide-male-stool-lean.png')),
+  pose('ref-guide-male-athletic-stance', '男生連帽衫開腿站姿', 'male', '站姿', require('../assets/poses/guide-male-athletic-stance.png')),
   pose('ref-pet-dog-sit-together', '跪坐摸狗狗背', 'pet', '坐姿', require('../assets/poses/photo-pet-dog-sit-together.png'), false, true),
   pose('ref-pet-dog-treat', '單膝跪姿餵狗', 'pet', '坐姿', require('../assets/poses/photo-pet-dog-treat.png'), false, true),
   pose('ref-pet-dog-pet-hands', '摸摸狗狗特寫', 'pet', '站姿', require('../assets/poses/photo-pet-dog-pet-hands.png'), false, true),

@@ -78,6 +78,7 @@ test('includes first and second-version compositions from the product plan', () 
     'reflection',
     'fill-frame',
     'golden-ratio',
+    'high-low-subjects',
   ]);
 });
 

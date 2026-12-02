@@ -21,7 +21,7 @@ test('filtered selection retains original indices and saved template identity', 
 });
 test('suggests selectable poses for walls and stairs and respects the detected group size', () => {
   expect(suggestedCompositionPoses('negative-space').map(pose => pose.id)).toEqual(['male-wall-shoulder', 'female-wall-shoulder', 'ref-mixed-11']);
-  expect(suggestedCompositionPoses('leading-lines').map(pose => pose.id)).toEqual(['male-stair-step', 'female-stair-step', 'ref-female-c-08']);
+  expect(suggestedCompositionPoses('leading-lines').map(pose => pose.id)).toEqual(['ref-photo-stairs-rail', 'ref-photo-stairs-side', 'ref-female-c-08']);
   expect(suggestedCompositionPoses('leading-lines', 2).map(pose => pose.id)).toEqual(['ref-final-06', 'ref-final-21', 'ref-final-09']);
   expect(suggestedCompositionPoses('leading-lines', 0)).toEqual([]);
   expect(suggestedCompositionPoses('unknown-template')).toEqual([]);
@@ -35,6 +35,16 @@ test('every composition offers three distinct selectable poses for each supporte
   }
 });
 test('guided scenes offer compatible, restorable photo combinations', () => {
+  expect(parseCameraPreferences({activeScenarioId: 'stairs', templateId: 'leading-lines', pose: 'female-stair-step'}))
+    .toMatchObject({activeScenarioId: 'stairs', pose: 'ref-photo-stairs-side'});
+  for (const [oldPose, newPose] of [
+    ['male-stair-step', 'ref-photo-stairs-rail'],
+    ['dog-front', 'ref-pet-dog-pet-hands'],
+    ['dog-sitting', 'ref-pet-dog-sit-together'],
+    ['cat-resting', 'ref-pet-cat-face-to-face'],
+  ]) {
+    expect(parseCameraPreferences({pose: oldPose}).pose).toBe(newPose);
+  }
   for (const scene of guidedScenes) {
     expect(guidedSceneTemplateIndex(scene)).toBeGreaterThanOrEqual(0);
     const options = guidedSceneOptions(scene);
@@ -46,7 +56,7 @@ test('guided scenes offer compatible, restorable photo combinations', () => {
   }
 });
 test('new guides and scaled silhouettes stay inside normalized bounds', () => {
-  for (const id of ['wide-scene-person','gaze-space','reflection','fill-frame','golden-ratio']) {
+  for (const id of ['wide-scene-person','gaze-space','reflection','fill-frame','golden-ratio','high-low-subjects']) {
     const template = getCompositionTemplate(id);
     expect(template.id).toBe(id);
     for (const guide of template.guides) for (const value of Object.values(guide)) if(typeof value === 'number') {

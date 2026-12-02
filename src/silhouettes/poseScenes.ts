@@ -37,7 +37,7 @@ export function poseSceneIds(item: SilhouetteCatalogItem): PoseSceneId[] {
   if (selfie) scenes.push('selfie');
   if (couple) scenes.push('date');
   if (/靠牆/.test(name)) scenes.push('wall');
-  if (/樓梯/.test(name)) scenes.push('stairs');
+  if (/樓梯|扶欄/.test(name)) scenes.push('stairs');
   return scenes;
 }
 

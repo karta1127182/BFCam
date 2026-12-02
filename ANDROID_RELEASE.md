@@ -1,6 +1,22 @@
 # Android 上傳包與簽署
 
-目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `1.1.3`，versionCode `13`（Release 與 ClosedTesting 共用）。
+目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `1.1.6`，versionCode `16`（Release 與 ClosedTesting 共用）。
+
+## 2026-12-01：版本 1.1.6（16）
+
+- PRO-002、REL-002：接入 Android 的 RevenueCat Google Play 公開 SDK Key，升版為 1.1.6（16）。
+- REL-002、REL-003：正式 AAB 為 `artifacts/BFCam-1.1.6-upload.aab`，214,936,432 bytes，SHA-256 `494adcd8d4a09e31efcf506f8b79bbe66181282a2cc472eadf2bb7406b46cc84`。
+- TypeScript、付款及額度 15 項測試、發行版 Lint、bundletool、888 項內容簽章及 R8 保留驗證通過。已核對套件版本、非偵錯及 App 內公開 SDK Key。
+- RevenueCat 的 Google Play 憑證三項驗證通過，三個 Google Play 商品已綁定 `bfcam_pro` 權限，Monthly、Annual、Lifetime 的套件與商品配對已核對。
+- 2026-12-02 10:43（台灣時間），RevenueCat 顯示已收到 Google Play RTDN 通知。實際購買、退款撤銷及恢復購買仍待裝置驗收。
+
+## 2026-12-01：版本 1.1.5（15）
+
+- REL-002：Android 版本由 1.1.4（14）升為 1.1.5（15）。
+- OVL-004、OVL-007：加入六款透明背景的紅色男生姿勢輪廓，附綠色提示線。
+- REL-002、REL-003：正式 AAB 為 `artifacts/BFCam-1.1.5-upload.aab`，214,936,597 bytes，SHA-256 `a7399f70d4e118ec3e6c190d0c6a6b850aae53f1fa4931ef7346c4b3628786dd`。
+- `bundleRelease`、發行版 Lint、bundletool 結構檢查與 888 個內容項目的上傳憑證簽章驗證通過。套件 ID 為 `com.bfcam`，並確認 R8 保留 236 張姿勢圖（含本次新增六張）及 7 個 ML Kit 註冊元件。
+- 尚未建置 APK、實機驗收或上傳 Google Play。
 
 ## 2026-11-23：版本 1.1.3（13）
 

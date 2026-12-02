@@ -847,6 +847,7 @@ export function CameraScreen() {
             faces: bounds, width: oriented.width, height: oriented.height,
             pose: nextPose, labels, objects: objectDetection.objects, mirrored: position === 'front',
             geometryImage,
+            faceAngles: faces.length === 1 ? {pitch: faces[0].pitchAngle, yaw: faces[0].yawAngle} : undefined,
           });
           if (!nextRecommendations.length && geometry) {
             nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖', reason: '請依構圖參考線調整取景'});

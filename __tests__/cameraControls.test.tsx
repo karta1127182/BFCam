@@ -74,6 +74,9 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('咖啡廳').props.accessibilityState.selected).toBe(true);
     await act(async () => {button('男 · 坐姿輪廓').props.onPress();});
     expect(button('咖啡廳').props.accessibilityState.selected).toBe(true);
+    await act(async () => {button('男 · 對鏡拍輪廓').props.onPress();});
+    expect(button('全部場景').props.accessibilityState.selected).toBe(true);
+    expect(button('咖啡廳')).toBeUndefined();
     await act(async () => {button('清除姿勢篩選').props.onPress();});
     expect(button('全部輪廓').props.accessibilityState.selected).toBe(true);
     expect(button('全部場景').props.accessibilityState.selected).toBe(true);
@@ -106,8 +109,8 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('情境').props.onPress();});
     await act(async () => {button('樓梯').props.onPress();});
     expect(props.onApplyGuidedScene).not.toHaveBeenCalled();
-    await act(async () => {button('女生樓梯扶欄').props.onPress();});
-    expect(props.onApplyGuidedScene).toHaveBeenCalledWith(expect.objectContaining({templateId: 'leading-lines'}), 'female-stair-step');
+    await act(async () => {button('女生樓梯側坐托臉').props.onPress();});
+    expect(props.onApplyGuidedScene).toHaveBeenCalledWith(expect.objectContaining({templateId: 'leading-lines'}), 'ref-photo-stairs-side');
     expect(props.onSelectTemplate).toHaveBeenCalledTimes(1);
     expect(props.onSelectPose).not.toHaveBeenCalled();
     await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive />);});

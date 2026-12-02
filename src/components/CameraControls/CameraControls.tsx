@@ -820,7 +820,12 @@ export function CameraControls(
                     accessibilityRole="tab"
                     accessibilityLabel={`${silhouetteCategory} · ${group}輪廓`}
                     accessibilityState={{selected: silhouettePoseGroup === group}}
-                    onPress={() => setSilhouettePoseGroup(group)}
+                    onPress={() => {
+                      setSilhouettePoseGroup(group);
+                      if (poseScene && !filterPoseCatalog(selectablePoseCatalog, silhouetteCategory, group, poseScene).length) {
+                        setPoseScene(null);
+                      }
+                    }}
                     style={[styles.poseGroupTab, silhouettePoseGroup === group && styles.activePoseGroup]}>
                     <Text style={[styles.categoryTabLabel, silhouettePoseGroup === group && styles.activeCategoryTabLabel]}>
                       {group}
@@ -836,6 +841,7 @@ export function CameraControls(
                 <Pressable accessibilityRole="tab" accessibilityLabel="全部場景" accessibilityState={{selected: poseScene === null}} onPress={() => setPoseScene(null)} style={[styles.categoryTab, poseScene === null && styles.activeCategoryTab]}><Text style={styles.categoryTabLabel}>全部場景</Text></Pressable>
                 {poseScenes.map(scene => {
                   const count = filterPoseCatalog(selectablePoseCatalog, silhouetteCategory, silhouettePoseGroup, scene.id).length;
+                  if (!count) return null;
                   return <Pressable key={scene.id} accessibilityRole="tab" accessibilityLabel={scene.label} accessibilityState={{selected: poseScene === scene.id}} onPress={() => setPoseScene(scene.id)} style={[styles.categoryTab, poseScene === scene.id && styles.activeCategoryTab]}><Text style={[styles.categoryTabLabel, poseScene === scene.id && styles.activeCategoryTabLabel]}>{scene.label} · {count}</Text></Pressable>;
                 })}
               </ScrollView>

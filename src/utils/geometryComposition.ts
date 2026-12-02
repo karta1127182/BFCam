@@ -6,9 +6,69 @@ export type GeometryDecision = {templateIndex: number; title: string; reason: st
 export type GrayImage = {width: number; height: number; pixels: number[]};
 type Point = {x: number; y: number};
 export type ImageLine = {a: Point; b: Point; strength: number};
-const decision = (id: string, title: string, reason: string): GeometryDecision => ({
+export const decision = (id: string, title: string, reason: string): GeometryDecision => ({
   templateIndex: compositionTemplates.findIndex(t => t.id === id), title, reason,
 });
+
+function validGrayImage({width, height, pixels}: GrayImage) {
+  return Number.isInteger(width) && Number.isInteger(height)
+    && width >= 16 && width <= 128 && height >= 16 && height <= 128
+    && Array.isArray(pixels) && pixels.length === width * height
+    && pixels.every(pixel => Number.isFinite(pixel) && pixel >= 0 && pixel <= 255);
+}
+
+export function recommendReflectionComposition(image: GrayImage): GeometryDecision | null {
+  if (!validGrayImage(image)) return null;
+  const {width, height, pixels} = image;
+  for (const fraction of [.5, .46, .54]) {
+    const axis = Math.round((height - 1) * fraction);
+    let structure = 0;
+    let matches = 0;
+    let mirroredRowChanges = 0;
+    for (let offset = 3; offset < Math.min(axis, height - axis - 1); offset += 2) {
+      for (let x = 1; x < width - 1; x++) {
+        const upper = (axis - offset) * width + x;
+        const lower = (axis + offset) * width + x;
+        const rowChange = pixels[upper + width] - pixels[upper - width];
+        const mirroredChange = pixels[lower - width] - pixels[lower + width];
+        if (Math.abs(rowChange) >= 48 && Math.abs(rowChange - mirroredChange) < 55) mirroredRowChanges++;
+        const gradient = pixels[upper + 1] - pixels[upper - 1];
+        if (Math.abs(gradient) < 48) continue;
+        structure++;
+        if (Math.abs(gradient - (pixels[lower + 1] - pixels[lower - 1])) < 55) matches++;
+      }
+    }
+    if (structure >= Math.max(12, height / 2) && matches / structure >= .68
+      && mirroredRowChanges >= Math.max(8, width * .15)) {
+      return decision('reflection', '倒影構圖', '水面或反射場景出現上下相近的輪廓，可將反射分界對齊中線。');
+    }
+  }
+  return null;
+}
+
+function recommendCurveComposition({width, height, pixels}: GrayImage): GeometryDecision | null {
+  const bands = Array.from({length: 4}, (_, band) => {
+    let total = 0;
+    let rows = 0;
+    const start = Math.floor(height * (.1 + .2 * band));
+    const end = Math.floor(height * (.3 + .2 * band));
+    for (let y = start; y < end; y++) {
+      const edges: number[] = [];
+      for (let x = 1; x < width - 1; x++) {
+        if (Math.abs(pixels[y * width + x + 1] - pixels[y * width + x - 1]) >= 65) edges.push(x);
+      }
+      if (edges.length < 2 || edges[edges.length - 1] - edges[0] > width * .15) continue;
+      total += (edges[0] + edges[edges.length - 1]) / (2 * width);
+      rows++;
+    }
+    return rows >= (end - start) * .7 ? total / rows : NaN;
+  });
+  const [first, second, third] = bands.slice(1).map((x, i) => x - bands[i]);
+  if ([first, second, third].every(offset => Math.abs(offset) >= .085) && first * second < 0 && second * third < 0) {
+    return decision('s-curve', 'S 型', '畫面有連續往復彎曲的邊線，可沿曲線安排視覺動線。');
+  }
+  return null;
+}
 
 /** Coordinates are compared in pixels, independently of subject position and image aspect. */
 export function recommendSkeletonComposition(pose: NormalizedPose | null, width: number, height: number, mirrored = false): GeometryDecision | null {
@@ -51,8 +111,7 @@ export function recommendSkeletonComposition(pose: NormalizedPose | null, width:
 /** Small, upright grayscale image -> edge points -> Hough peaks -> supported segments. */
 export function extractDominantLines(image: GrayImage): ImageLine[] {
   const {width: w, height: h, pixels} = image;
-  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || h < 16 || w > 128 || h > 128
-    || !Array.isArray(pixels) || pixels.length !== w * h || pixels.some(p => !Number.isFinite(p) || p < 0 || p > 255)) return [];
+  if (!validGrayImage(image)) return [];
   const edges: Array<Point & {weight: number}> = [];
   for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
     const i = y * w + x;
@@ -99,6 +158,9 @@ export function extractDominantLines(image: GrayImage): ImageLine[] {
 }
 
 export function recommendLineComposition(image: GrayImage): GeometryDecision | null {
+  if (!validGrayImage(image)) return null;
+  const curve = recommendCurveComposition(image);
+  if (curve) return curve;
   const lines = extractDominantLines(image);
   if (!lines.length) return null;
   const angle = (l: ImageLine) => Math.atan2(Math.abs((l.b.y - l.a.y) * image.height), Math.abs((l.b.x - l.a.x) * image.width));

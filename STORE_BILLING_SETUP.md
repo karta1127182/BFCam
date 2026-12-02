@@ -1,6 +1,8 @@
 # BFCam 商店購買設定
 
-App 已整合 `react-native-purchases` 11.0.0，使用 RevenueCat 代管商店收據驗證與權限狀態。Android 商店商品已於 2026-11-05 建立並啟用；RevenueCat 後台、公開 SDK key 與商店購買測試尚未完成，不能視為已可收款。
+App 已整合 `react-native-purchases` 11.0.0，使用 RevenueCat 驗證商店收據並管理購買權限。Android 商店商品已於 2026-11-05 建立並啟用，Android 公開 SDK Key 已接入 1.1.6（16）。
+
+2026-12-02 從 RevenueCat 後台截圖確認 Google Play 憑證三項驗證通過，月訂閱、年訂閱、終身買斷均已綁定 `bfcam_pro` 權限，三個標準套件與對應商品已核對。Google Play RTDN 已連線，RevenueCat 顯示 10:43（台灣時間）收到通知。實際購買、退款撤銷及恢復購買仍待裝置驗收。
 
 ## Android 後台實際完成狀態（2026-11-05）
 
@@ -18,7 +20,7 @@ App 已整合 `react-native-purchases` 11.0.0，使用 RevenueCat 代管商店�
 
 證據：`artifacts/play-monthly-20261105.png`、`artifacts/play-annual-20261105.png`、`artifacts/play-lifetime-20261105.png`。這些是後台設定證據，尚未驗證裝置購買、試用資格、續訂、退款或恢復購買。
 
-政策頁已上線並填入 `src/config/billing.ts`，見 `GITHUB_PAGES_SETUP.md`。下一步：連接 RevenueCat 的 Google Play 憑證、匯入三個商品、建立 `bfcam_pro` entitlement/offering 與標準 package，再設定公開 SDK key、重新打包並做商店測試。Google 付款頁仍提示可註冊 15% 服務費計畫，本次未代為接受服務費條款、設定帳戶群組或新增銀行收款方式。
+政策頁已上線並填入 `src/config/billing.ts`，見 `GITHUB_PAGES_SETUP.md`。2026-11-05 的後台檢查仍有 Google Play 憑證、商品匯入、`bfcam_pro` entitlement/offering、標準方案及商店測試待完成。當時 Google 付款頁顯示可註冊 15% 服務費計畫。
 
 ## 1. 建立商店商品
 

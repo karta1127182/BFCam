@@ -1,4 +1,3 @@
-import {View} from '../../i18n/components';
 import React, {useEffect} from 'react';
 import {Image, StyleSheet} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
@@ -162,7 +161,6 @@ const silhouettePaths: Record<Exclude<SilhouetteDefinition['variant'], Reference
 };
 
 const silhouetteViewBoxes: Partial<Record<Exclude<SilhouetteDefinition['variant'], ReferencePoseId | 'person-with-dog' | 'person-with-cat'>, string>> = {
-  'dog-front': '0 0 100 100', 'dog-sitting': '0 0 100 100', 'cat-resting': '0 0 100 100',
   'street-coat': '0 0 100 248',
   'half-body': '0 0 100 175',
   bust: '0 0 100 125',
@@ -182,7 +180,7 @@ const silhouetteViewBoxes: Partial<Record<Exclude<SilhouetteDefinition['variant'
 
 const humanVariants = new Set<SilhouetteDefinition['variant']>([
   'male-seated', 'male-backpack', 'male-long-coat', 'female-seated', 'female-handbag', 'female-umbrella', 'group-three', 'family-three',
-  'female-prone', 'male-stair-step', 'female-stair-step',
+  'female-prone',
   'full-body', 'half-body', 'bust', 'headshot', 'side', 'hand-on-hip', 'looking-back', 'sitting',
   'walking', 'arms-crossed', 'waving', 'kneeling', 'selfie', 'street-coat',
   'male-suit', 'male-pocket', 'male-lean', 'female-dress', 'female-cross-leg', 'female-street-side',
@@ -202,10 +200,15 @@ export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']
     </Svg>;
   }
 
-  if (variant === 'person-with-dog' || variant === 'person-with-cat') return <View style={styles.composite}>
-    <View style={styles.compositePerson}><PoseDrawing variant="full-body" /></View>
-    <View style={styles.compositePet}><PoseDrawing variant={variant === 'person-with-cat' ? 'cat' : 'dog'} /></View>
-  </View>;
+  if (variant === 'person-with-dog' || variant === 'person-with-cat') {
+    return <PoseDrawing variant={variant === 'person-with-cat' ? 'ref-pet-cat-face-to-face' : 'ref-pet-dog-sit-together'} />;
+  }
+
+  if (variant === 'dog' || variant === 'cat') {
+    return <Svg viewBox={silhouetteViewBoxes[variant] ?? '0 0 100 240'} width="100%" height="100%">
+      <Path d={silhouettePaths[variant]} {...silhouetteStroke} fill="none" stroke={wallPoseColor} />
+    </Svg>;
+  }
 
   return <Svg viewBox={silhouetteViewBoxes[variant] ?? '0 0 100 240'} width="100%" height="100%">
     <Path d={silhouettePaths[variant]} fill="none" stroke="rgba(4,35,18,0.72)" strokeWidth={4.8} strokeLinejoin="round" />
@@ -286,9 +289,6 @@ export function Silhouette({definition, containerWidth, containerHeight, opacity
 }
 
 const styles = StyleSheet.create({
-  composite: {flex: 1, flexDirection: 'row', alignItems: 'flex-end'},
-  compositePerson: {width: '52%', height: '100%'},
-  compositePet: {width: '48%', height: '42%'},
   container: {position: 'absolute'},
   referencePose: {width: '100%', height: '100%'},
 });

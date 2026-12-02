@@ -20,7 +20,14 @@ const pkg = (overrides: Record<string, unknown> = {}) => ({packageType: 'MONTHLY
   defaultOption: {freePhase: {billingPeriod: {iso8601: 'P3D'}, billingCycleCount: 1}},
 }, ...overrides}) as unknown as PurchasesPackage;
 
-afterEach(() => {billingConfig.androidPublicKey = ''; billingConfig.iosPublicKey = ''; billingConfig.termsUrl = ''; billingConfig.privacyUrl = ''; jest.clearAllMocks();});
+beforeEach(() => {
+  billingConfig.androidPublicKey = '';
+  billingConfig.iosPublicKey = '';
+  billingConfig.termsUrl = '';
+  billingConfig.privacyUrl = '';
+});
+
+afterEach(() => {jest.clearAllMocks();});
 
 test('missing store configuration cannot start billing or fake entitlement', async () => {
   expect(billingConfigured()).toBe(false);

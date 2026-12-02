@@ -68,3 +68,45 @@ test('people take priority over background, while empty scenes use lines without
   expect(buildSubjectRecommendations({...input, pose: null})[0].showSilhouette).toBe(false);
   expect(id(buildSubjectRecommendations({...input, pose: null, labels: [{text: 'Person', confidence: .95}]})[0])).toBe('centered');
 });
+
+test('every manual template is reachable as the first smart recommendation', () => {
+  const sample: Parameters<typeof buildSubjectRecommendations>[0] = {
+    faces: [], width: 1000, height: 1000, pose: null, labels: [], objects: [], mirrored: false,
+  };
+  const face = {x: 300, y: 190, width: 140, height: 180};
+  const landscape = [{text: 'Mountain', confidence: .95}];
+  const bottle = [{text: 'Bottle', confidence: .95}];
+  const curved = {width: 96, height: 96, pixels: Array.from({length: 96 * 96}, (_, i) => {
+    const y = Math.floor(i / 96) / 96;
+    return Math.abs(i % 96 - 96 * (.5 + .18 * Math.sin((y - .30) * Math.PI / .19))) < 1 ? 240 : 20;
+  })};
+  const reflection = {width: 96, height: 96, pixels: Array.from({length: 96 * 96}, (_, i) => {
+    const distance = Math.abs(Math.floor(i / 96) - 48);
+    return distance >= 6 && distance <= 35 && i % 96 > 20 + distance / 2 && i % 96 < 65 ? 220 : 20;
+  })};
+  const cases: Record<string, Partial<typeof sample>> = {
+    'rule-of-thirds': {geometryImage: image([[.05, .4, .95, .4]])},
+    centered: {pose: skeleton()},
+    'negative-space': {pose: skeleton({rightWrist: [.95, .3]})},
+    diagonal: {geometryImage: image([[.1, .85, .9, .15]])},
+    frame: {geometryImage: image([[.2, .15, .2, .85], [.8, .15, .8, .85], [.2, .15, .8, .15], [.2, .85, .8, .85]])},
+    'low-angle': {faces: [face], faceAngles: {pitch: -24, yaw: 0}},
+    'high-angle': {faces: [face], faceAngles: {pitch: 24, yaw: 0}},
+    triangle: {pose: skeleton({leftAnkle: [.2, .9], rightAnkle: [.8, .9]})},
+    's-curve': {geometryImage: curved},
+    'leading-lines': {geometryImage: image([[.1, .95, .5, .3], [.9, .95, .5, .3]])},
+    symmetry: {geometryImage: image([[.2, .1, .2, .9], [.8, .1, .8, .9]])},
+    foreground: {labels: landscape, objects: [{x: .01, y: .64, width: .25, height: .32, labels: [{text: 'Plant', confidence: .9}]}]},
+    'wide-scene-person': {labels: landscape, faces: [{...face, width: 80, height: 100}]},
+    'gaze-space': {faces: [face], faceAngles: {pitch: 0, yaw: 32}},
+    reflection: {labels: [{text: 'Lake', confidence: .9}], geometryImage: reflection},
+    'fill-frame': {labels: bottle, objects: [{x: .14, y: .22, width: .72, height: .52, labels: bottle}]},
+    'golden-ratio': {labels: bottle, objects: [{x: .518, y: .282, width: .20, height: .20, labels: bottle}]},
+    'high-low-subjects': {faces: [face], objects: [{x: .62, y: .55, width: .22, height: .24, labels: [{text: 'Dog', confidence: .92}]}]},
+  };
+  expect(Object.keys(cases)).toEqual(compositionTemplates.map(template => template.id));
+  for (const [expected, override] of Object.entries(cases)) {
+    expect([expected, id(buildSubjectRecommendations({...sample, ...override})[0] ?? null)]).toEqual([expected, expected]);
+  }
+  expect(id(buildSubjectRecommendations({...sample, labels: [{text: 'Lake', confidence: .9}], geometryImage: image([])})[0])).not.toBe('reflection');
+});

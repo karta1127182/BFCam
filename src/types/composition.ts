@@ -37,7 +37,7 @@ export type SilhouetteDefinition = {
   variant: ReferencePoseId
     | 'full-body' | 'half-body' | 'bust' | 'headshot' | 'side' | 'hand-on-hip' | 'looking-back' | 'sitting'
     | 'walking' | 'arms-crossed' | 'waving' | 'kneeling' | 'selfie' | 'street-coat'
-    | 'male-wall-shoulder' | 'female-wall-shoulder' | 'male-stair-step' | 'female-stair-step'
+    | 'male-wall-shoulder' | 'female-wall-shoulder'
     | 'male-suit' | 'male-pocket' | 'male-lean' | 'female-dress' | 'female-cross-leg' | 'female-street-side'
     | 'couple-side-by-side' | 'couple-staggered' | 'couple-facing' | 'couple-sit-stand' | 'couple-holding-hands'
     | 'food-plate' | 'coffee-dessert' | 'table-setting'
@@ -46,7 +46,7 @@ export type SilhouetteDefinition = {
     | 'male-seated' | 'male-backpack' | 'male-long-coat'
     | 'female-seated' | 'female-handbag' | 'female-umbrella' | 'female-prone'
     | 'group-three' | 'family-three'
-    | 'dog-front' | 'dog-sitting' | 'cat-resting' | 'person-with-dog' | 'person-with-cat';
+    | 'person-with-dog' | 'person-with-cat';
   x: number;
   y: number;
   width: number;
