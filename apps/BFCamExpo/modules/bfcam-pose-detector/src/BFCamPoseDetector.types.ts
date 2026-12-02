@@ -27,6 +27,12 @@ export type NativePoseResult = {
   landmarks: NativePoseLandmark[];
 };
 
+export type NativePeoplePoseResult = {
+  width: number;
+  height: number;
+  people: NativePoseLandmark[][];
+};
+
 export type NativeFacePoint = {x: number; y: number};
 export type NativeDetectedFace = {
   bounds: {x: number; y: number; width: number; height: number};

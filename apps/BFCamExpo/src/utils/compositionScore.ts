@@ -11,7 +11,11 @@ export type CompositionScore = {
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
-export function scoreFaceComposition(faces: NormalizedFaceBounds[], template: CompositionTemplate): CompositionScore | null {
+export function scoreFaceComposition(
+  faces: NormalizedFaceBounds[],
+  template: CompositionTemplate,
+  target?: {x: number; y: number; expectedArea: number},
+): CompositionScore | null {
   if (!faces.length) return null;
   const left = Math.min(...faces.map(face => face.x));
   const top = Math.min(...faces.map(face => face.y));
@@ -19,16 +23,16 @@ export function scoreFaceComposition(faces: NormalizedFaceBounds[], template: Co
   const bottom = Math.max(...faces.map(face => face.y + face.height));
   const centerX = (left + right) / 2;
   const centerY = (top + bottom) / 2;
-  const targetX = template.silhouette.x;
-  const targetY = clamp(template.silhouette.y - template.silhouette.height * .3, .12, .6);
+  const targetX = target?.x ?? template.silhouette.x;
+  const targetY = target?.y ?? clamp(template.silhouette.y - template.silhouette.height * .3, .12, .6);
   const offsetX = centerX - targetX;
   const offsetY = centerY - targetY;
   const distance = Math.hypot(offsetX, offsetY);
-  const position = Math.round(clamp(50 - distance * 110, 0, 50));
+  const position = Math.round(clamp(50 - distance * 90, 0, 50));
 
   const area = (right - left) * (bottom - top);
-  const expectedArea = template.silhouette.variant === 'half-body' ? .12 : .07;
-  const sizeDifference = Math.abs(area - expectedArea) / expectedArea;
+  const expectedArea = target?.expectedArea ?? (template.silhouette.variant === 'half-body' ? .12 : .07);
+  const sizeDifference = Math.max(0, Math.abs(Math.log(area / expectedArea)) - Math.log(1.8));
   const size = Math.round(clamp(25 - sizeDifference * 18, 0, 25));
 
   const minimumMargin = Math.min(left, top, 1 - right, 1 - bottom);

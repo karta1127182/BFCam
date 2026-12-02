@@ -9,11 +9,11 @@
 | CAM-001 | 相機預覽與權限 | [src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-002 | 相機錯誤恢復 | [src/utils/cameraErrors.ts](src/utils/cameraErrors.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-003 | 快門與照片取得 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| CAM-004 | 倍率與超廣角切換 | [src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| CAM-004 | 倍率與超廣角切換 | [src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts) | iOS 拍照倍率與超廣角位於取景底部，最多三個快捷鍵；其他倍率可用雙指縮放。透過該列換鏡或倍率時保留智慧構圖並重新判定。 |
 | CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 本次同步：獨立主畫面輪廓調整、旋轉／重設；保留濾鏡入口，選單可垂直捲動。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
-| CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 收合工具與倍率後可繼續拍攝、翻轉及調整閃光。 |
+| CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 收合工具仍可使用取景上的浮動倍率；Android 收合工具時同步收起倍率。 |
 | CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts) | 保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 |
@@ -21,16 +21,16 @@
 | CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts) | 同步背景構圖策略；原生回傳全部物件框而非僅美食。 |
 | CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | 同步人物／寵物策略；原生 cat／dog 物件標籤是否可用須實機確認，不足時退回基本推薦。 |
 | CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx) | 盤杯各 0～4、五種排列、三種角度及 iOS CoreMotion 自動角度；可拖曳縮放與旋轉的 SVG 輪廓。 |
-| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts) | 同步上下提示修正；構圖評分與姿勢判定分離。 |
-| CMP-008 | 智慧構圖狀態與清除 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 使用 Expo 分析取消旗標與重新分析 revision；未直接移入舊 RN 相機狀態實作。 |
+| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts) | 取景以人臉位置、大小與邊距評分。分數達 60 且連續兩次有效可觸發自動快門；姿勢辨識提供選用提示。 |
+| CMP-008 | 智慧構圖狀態與清除 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 讀取場景後由使用者選構圖，選完直接進入姿勢清單；可返回上一步或直接重試場景。 |
 | CMP-009 | 構圖分類瀏覽 | [src/templates/categories.ts](src/templates/categories.ts) | 新增靠牆、樓梯構圖分類；篩選保留原陣列索引，並補上 Expo 額外模板的分類。 |
 | CMP-010 | 人物骨架選構圖 | [geometryComposition.ts](src/utils/geometryComposition.ts) | 依肩、髖與肢體關節決定推薦模板。 |
 | CMP-011 | 背景主線條 | [compositionFrame.ts](src/utils/compositionFrame.ts) | 以低解析灰階畫面辨識風景、建築或未分類畫面的主要線條。 |
 | CMP-012 | 實際主體輪廓與骨架 | [smartSubjectGeometry.ts](src/utils/smartSubjectGeometry.ts) | 顯示偵測骨架或可信的物件像素邊界。 |
 | CMP-013 | 主體追蹤與穩定提示 | [liveComposition.ts](src/utils/liveComposition.ts) | 錄影以預覽快照維持主要人臉與提示，拍照沿用 Expo 的歷史穩定流程。 |
-| CMP-014 | 構圖推薦姿勢 | [poseSuggestions.ts](src/templates/poseSuggestions.ts) | 來源的 17 種模板可搭配單人或雙人姿勢；保留 Expo 額外模板。 |
+| CMP-014 | 構圖推薦姿勢 | [poseSuggestions.ts](src/templates/poseSuggestions.ts) | 提供模板推薦與其他可選單人／多人姿勢；姿勢卡標示自動快門支援；選定姿勢後關閉提示面板，取景顯示構圖分數、提示與參考輪廓。 |
 | CMP-015 | 場景快速搭配 | [guidedCapture.ts](src/scenarios/guidedCapture.ts) | 靠牆、樓梯、咖啡廳可一次套用模板與姿勢，重開 App 後保留搭配與位置。 |
-| OVL-001 | 輪廓調整入口與鎖定 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整，開始時收合面板並停止智慧追蹤。 |
+| OVL-001 | 輪廓調整入口與鎖定 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
 | OVL-003 | 輪廓旋轉與重設 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 |
 | OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦改用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。 |
@@ -40,7 +40,7 @@
 | POS-001 | 分步姿勢教學 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | 同步分步教學；選姿勢、換鏡頭、重設後重啟。 |
 | POS-002 | 基本動作自動判定 | [src/utils/poseReadiness.ts](src/utils/poseReadiness.ts) | 同步基本動作判定；連續兩次符合才到位；坐姿／多人／對鏡等不支援項目請自行確認。 |
 | POS-003 | 原生關節、標籤與物件辨識 | [src/utils/poseDetection.ts](src/utils/poseDetection.ts) | 已有 Expo ML Kit 原生辨識；本次擴充分享、提醒與 iOS CoreMotion 水平儀。 |
-| POS-004 | 姿勢教學收合與展開 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| POS-004 | 姿勢教學收合與展開 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | iOS 可將教學縮成取景右側 48 點人形按鈕，保留教學步驟與已開啟的姿勢判定；展開接續原步驟。 |
 | EDT-001 | 編輯器分頁與互動 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-002 | 濾鏡與強度 | [src/filters/index.ts](src/filters/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
@@ -94,3 +94,115 @@
 | 智慧構圖、姿勢與美食 | 推薦清單可捲動並標示目前模板。教學導覽與美食選項可換行。 |
 | 修圖與輸出 | 返回改用圖示與 VoiceOver 標籤，更多選單避開安全區，重設前在同一選單確認。儲存及分享準備期間防止重送，VoiceOver 可切換原圖比較。 |
 | Pro 方案 | 關閉按鈕固定在頂列，方案內容可捲動，商店處理中顯示進度並停用互斥操作。 |
+
+## 2026-12-02 iOS 快速拍照
+
+主要 CAM-006／008、CMP-008。相關 CAM-003／004／005、OVL-001～003、SYS-001。
+
+iOS 拍照預設收合進階工具。相簿、快門和翻轉置於底部，倍率與智慧構圖常駐，閃光燈移到頂部。拍攝工具提供具名入口，輪廓調整中收合工具仍可完成、旋轉或重設。
+
+
+## 2026-12-02 智慧構圖選擇與關節快門
+
+主要 CMP-008／014、POS-002／003。相關 CAM-003／006、OVL-004、SYS-001／002。
+
+- 智慧構圖依序讀取場景、推薦構圖、選構圖、選姿勢、偵測人體關節。場景掃描未入鏡的人可在選定姿勢後入鏡。
+- [參考關節](src/silhouettes/referenceJoints.ts)先收錄自然站姿、抱胸站姿、坐姿及男生西裝扶頷站姿。其他姿勢仍可選擇並顯示可辨識的即時骨架，維持手動快門。
+- [關節比對](src/utils/referencePoseMatch.ts)以所選姿勢為參考，檢查關節缺漏、信心與相對位置。自動快門需使用者開啟，且連續兩次單人關節比對通過；倒數完成時再次檢查狀態的新鮮度。
+
+## 2026-12-02 姿勢選擇與骨架標定
+
+主要 CMP-008／014、OVL-004。相關 POS-002／003、CAM-003、SYS-001。
+
+- 所有推薦構圖都直接進入姿勢選擇。選擇前畫面尚未偵測到人時，仍提供單人姿勢；自動快門會在選姿勢後檢查即時畫面確實只有一張臉及關節相符。
+- 新增八張輪廓的人工關節標記，使用原圖像素座標疊加。新標記供骨架預覽並保留手動快門；原有四款關節快門維持可用。
+
+## 2026-12-02 姿勢選定後的構圖分數
+
+主要 CMP-007、POS-003。相關 CMP-008／014、POS-002、CAM-003。
+
+姿勢一選定就同時偵測骨架與人臉。依所選構圖沿用舊版位置、大小與安全邊距分數；分數與提示集中在智慧構圖面板。辨識不到人臉時仍可顯示已偵測的骨架。自動快門仍依開關、所選姿勢的參考關節和連續確認。
+
+## 2026-12-02 背景關節辨識
+
+主要 POS-003、CMP-007。相關 CMP-008／014、POS-002、OVL-004。
+
+選定姿勢即在背景偵測關節與人臉；取景顯示原本輪廓、舊版構圖分數及文字提示。姿勢清單及取景省略動態骨架與參考關節標記。既有關節資料與自動快門條件繼續供程式比對。
+
+## 2026-12-02 姿勢選定後回到取景
+
+主要 CMP-007／008／014、POS-003。相關 POS-002、CAM-003、OVL-004。
+
+選姿勢前可切換自動快門，選定後立即關閉提示面板。取景使用舊版構圖分數徽章及即時偵測的骨架，並保留參考輪廓。快門仍依所選姿勢、開關與連續比對判定。
+
+## 2026-12-02 評分徽章持續顯示
+
+主要 CMP-007，相關 CMP-008、POS-003。
+
+選定姿勢立即顯示徽章。人臉與骨架可各自更新；有有效人臉時使用原有構圖分數，只有骨架時顯示關節辨識分數，皆未取得時顯示等待入鏡。快門的參考關節及連續比對條件沿用既有判定。
+
+## 2026-12-02 智慧構圖流程檢查
+
+主要 CMP-008、CAM-003，相關 CMP-007、POS-002／003。
+
+- 相機暫忙時等待下一次場景掃描機會；人臉辨識失敗時，仍可使用可用的場景辨識結果。
+- 倒數結束時若相機正在取樣，短暫等待。自動快門仍須維持有效且連續的關節比對；手動取消自動倒數後，重新對齊才再啟動。
+- 追蹤中斷清除舊分數與骨架；無法分析時在分數徽章顯示原因。
+
+## 2026-12-02 關節辨識分數與即時提示
+
+主要 POS-003、CMP-007，相關 CMP-008、POS-002。
+
+關節辨識分數依畫面內有效關節的覆蓋、信心與安全空間計算，畫面外關節不計入。智慧構圖收起選擇面板後，分數徽章內保留構圖與關節提示，包括腳部出框、姿勢需調整和關節已對齊。自動快門條件沿用原有連續比對。
+
+## 2026-12-02 智慧構圖中的輪廓操作
+
+主要 OVL-001～004、CMP-008。相關 CAM-003、CMP-007／014、POS-002／003。
+
+調整或更換姿勢輪廓時保留所選構圖和智慧構圖。更換姿勢後重新以新姿勢作為自動快門參考。編輯輪廓時暫停自動快門，完成後重新累計有效關節比對；手動快門仍可用。現行關節比對只檢查姿勢形狀，畫面上的輪廓拖曳、縮放及旋轉目前沒有納入快門位置判斷。
+
+## 2026-12-02 自動快門的站位及大小
+
+主要 CMP-008、POS-002。相關 CAM-003、CMP-007、OVL-001～004。
+
+使用取景中實際輪廓的移動、縮放和旋轉計算目標關節。站位至少容許取景寬度的 12% 與高度的 10%；人物關節範圍的對角長約可為目標的 65%～150%。明顯偏離時提示移動方向或距離。支援的姿勢須動作及取景位置連續兩次通過，自動快門才觸發；構圖分數繼續供畫面參考。
+
+## 2026-12-02 自動快門容許遮擋與構圖門檻
+
+主要 CMP-007／008、POS-002。相關 CAM-003、OVL-001～004、POS-003。
+
+單人自動快門可在部分關節遮擋或出框時運作。13 個參考關節中至少辨識 8 個且肩髖需有 3 個，姿勢、站位與大小仍須相符。畫面所示構圖分數以目前輪廓為目標，達 65／100 並連續兩次符合才拍。徽章會顯示門檻、等待原因、即將拍攝或倒數狀態；只取得關節辨識分數時不視為構圖分數達標。
+
+## 2026-12-02 iOS 取景浮動倍率
+
+主要 CAM-004／006，相關 CAM-008、CMP-008、SYS-002。
+
+拍照倍率移到取景下緣，以半透明圓角列呈現。選中倍率用金色底，狹窄時可水平捲動。工具選單或智慧構圖選擇面板顯示時，暫藏浮動倍率避免互相遮擋。
+
+## 2026-12-02 iOS 倍率圓形按鈕
+
+主要 CAM-004／006，相關 CAM-008、SYS-002。
+
+取景浮動倍率以獨立圓形按鈕呈現，選中的按鈕用 BFCam 香檳金描邊並更新雙指縮放後的實際倍率。保留超廣角快速切換、水平捲動及 VoiceOver 標籤。
+
+## 2026-12-02 精簡 iOS 倍率快捷鍵
+
+主要 CAM-004／006，相關 CAM-008、SYS-002。
+
+浮動倍率僅保留裝置可用的 1×、2× 和超廣角，最多三個按鈕。1× 與 2× 皆不可用時，使用該鏡頭第一個可用倍率。其他倍率以雙指縮放操作；目前倍率仍會即時顯示。
+
+## 2026-12-02 構圖觸發快門與 iOS 姿勢教學收合
+
+CAM-003、CMP-007、POS-004，相關 CMP-012、CMP-013、CMP-014、OVL-001、OVL-004。
+
+- 智慧構圖依人臉的位置、大小與邊距評分，輪廓調整完成後以新位置為參考。開啟自動快門時需連續兩次達 60 分，倒數完成時仍須有近期達標紀錄。單人構圖需一張臉，雙人與群組構圖可接受至少一張，以容許遮擋。
+- 關節比對只提供姿勢提示。取景保留參考輪廓與構圖分數，隱藏即時關節；無人臉時顯示等待構圖分數。188 款單人、36 款雙人及 5 款人寵參考圖有人體關節資料；純寵物特寫沿用手動拍攝。
+- iOS 取景右側可收合姿勢教學，重新展開可接續原步驟。判定開啟時收合按鈕顯示狀態點。
+
+## 2026-12-02 精簡 iOS 姿勢教學入口
+
+POS-004、CMP-007，相關 CAM-008。人物輪廓顯示時，iOS 以取景右側的收合人形圖示作為教學入口，移除工具列按鈕。構圖分數卡以中性色邊框顯示，保留分數與自動快門提示。
+
+## 2026-12-02 iOS 取景按鈕與提示外觀
+
+CAM-006、CAM-008，相關 CAM-003、CAM-004、CMP-006、CMP-007。相簿、快門與翻轉鏡頭在同一列，智慧構圖與拍攝工具共用一列。展開後的五項工具平均排列，取景倍率集中為一組。美食提示框和快門就緒狀態採暖色系，與構圖提示卡的中性色外框搭配。

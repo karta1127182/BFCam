@@ -107,6 +107,10 @@ public class BFCamPoseDetectorModule: Module {
     OnDestroy { self.modelLock.lock();self.poseClient=nil;self.faceClient=nil;self.labelClient=nil;self.objectClient=nil;self.modelLock.unlock(); DispatchQueue.main.async { self.motion.stopDeviceMotionUpdates(); BFCamRuntime.endExport() } }
 
 
+    AsyncFunction("detectPeople") { (uri: String) throws -> [String: Any] in
+      try BFCamGroupPose.detect(uri)
+    }
+
     AsyncFunction("detect") { (uri: String, promise: Promise) in
       let path: String
 

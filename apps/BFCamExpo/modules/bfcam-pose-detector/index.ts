@@ -3,4 +3,4 @@
 export { default } from './src/BFCamPoseDetectorModule';
 export * from './src/BFCamPoseDetector.types';
 
-export {isBFCamNativeAvailable} from './src/BFCamPoseDetectorModule';
+export {isBFCamNativeAvailable, isGroupPoseAvailable} from './src/BFCamPoseDetectorModule';

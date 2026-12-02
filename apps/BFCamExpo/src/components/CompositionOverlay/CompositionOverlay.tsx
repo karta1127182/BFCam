@@ -6,6 +6,7 @@ import {Silhouette} from '../Silhouette/Silhouette';
 import {DetectionOverlay} from '../DetectionOverlay/DetectionOverlay';
 import {CompositionScoreBadge} from '../CompositionScoreBadge/CompositionScoreBadge';
 import {scoreFaceComposition} from '../../utils/compositionScore';
+import type {OutlinePlacementReader} from '../../utils/referencePoseMatch';
 import type {CompositionTemplate} from '../../types/composition';
 import type {NormalizedFaceBounds} from '../../utils/compositionRecommender';
 import type {SharedValue} from 'react-native-reanimated';
@@ -24,6 +25,8 @@ type Props = {
   silhouetteResetKey: number;
   detectedFaces: NormalizedFaceBounds[];
   smartCompositionActive: boolean;
+  showReferenceOutline?: boolean;
+  onOutlinePlacementReader?: (reader: OutlinePlacementReader | null) => void;
   subjectGeometry: SmartSubjectGeometry | null;
   mirrored: boolean;
   cameraZoom: SharedValue<number>;
@@ -40,9 +43,8 @@ export function CompositionOverlay(props: Props) {
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={onLayout}>
       {props.guidesVisible && <GuideRenderer guides={props.template.guides} />}
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
-      {props.smartCompositionActive && props.silhouetteVisible && props.subjectGeometry && <PoseDetectionOverlay geometry={props.subjectGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}
       <CompositionScoreBadge score={props.showScore === false ? null : score} />
-      {!props.smartCompositionActive && props.silhouetteVisible && size.width > 0 && size.height > 0 && (
+      {(!props.smartCompositionActive || props.showReferenceOutline) && props.silhouetteVisible && size.width > 0 && size.height > 0 && (
         <Silhouette
           definition={props.foodComposition ? {...props.template.silhouette, width: Math.min(size.width * .9, size.height * .7) / size.width, height: Math.min(size.width * .9, size.height * .7) / size.height} : props.template.silhouette}
           drawing={props.foodComposition ? <FoodCompositionDrawing config={props.foodComposition} /> : undefined}
@@ -53,8 +55,10 @@ export function CompositionOverlay(props: Props) {
           resetKey={props.silhouetteResetKey}
           cameraZoom={props.cameraZoom}
           followZoom={props.followZoom}
+          onPlacementReader={props.onOutlinePlacementReader}
         />
       )}
+      {props.smartCompositionActive && props.silhouetteVisible && props.subjectGeometry && <PoseDetectionOverlay geometry={props.subjectGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}
     </View>
   );
 }

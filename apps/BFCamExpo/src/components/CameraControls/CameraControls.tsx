@@ -1,8 +1,8 @@
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {Animated, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, Maximize, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
@@ -40,6 +40,9 @@ const RECENT_POSES_KEY = '@bfcam/recent-poses/v1';
 type Props = {
   hintTop: number;
   onDockHeight: (height: number) => void;
+  dockHeight: number;
+  hideFloatingZoom: boolean;
+  onOpenLibrary: () => void;
   onApplyGuidedScene: (scene: GuidedScene, pose: SilhouetteDefinition['variant']) => void;
   onOpenPlans: () => void;
   coachingKey: string;
@@ -161,7 +164,8 @@ export function CameraControls(
     }).start();
   };
 
-  const [toolsExpanded, setToolsExpanded] = useState(true);
+  const isIOS = Platform.OS === 'ios';
+  const [toolsExpanded, setToolsExpanded] = useState(!isIOS);
   const [panel, setPanel] =
     useState<
       | 'scenario'
@@ -259,21 +263,81 @@ export function CameraControls(
   );
 
   const tabButton = (label: string, Icon: LucideIcon, action: () => void, selected = false, disabled = false, smart = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={[styles.tab, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={({pressed}) => [styles.tab, isIOS && styles.iosTab, isIOS && selected && styles.iosControlSelected, pressed && styles.pressedControl, disabled && styles.disabled]}>
       <View style={smart ? [styles.smartIconContainer, selected && styles.smartIconActive] : styles.tabIcon}>
       <Icon size={smart ? 20 : 21} color={selected ? colors.primary : colors.textSecondary} strokeWidth={1.8} />
       </View>
       <Text numberOfLines={1} style={[styles.tabLabel, selected && styles.tabLabelActive]}>{label}</Text>
-      {selected && <View style={styles.activeIndicator} />}
+      {selected && !isIOS && <View style={styles.activeIndicator} />}
     </Pressable>
   );
 
+  const choosePose = (id: SilhouetteDefinition['variant']) => {
+    props.onSelectPose(id);
+    if (props.smartCompositionActive) setPanel(null);
+  };
+
   const cameraAction = (label: string, Icon: LucideIcon, action: () => void, selected = false, disabled = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={[styles.cameraAction, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={({pressed}) => [styles.cameraAction, isIOS && styles.iosCameraAction, pressed && styles.pressedControl, disabled && styles.disabled]}>
       <Icon size={22} color={selected ? colors.primary : colors.text} strokeWidth={1.8} />
-      <Text style={[styles.cameraActionLabel, selected && styles.tabLabelActive]}>{label}</Text>
+      {!isIOS && <Text style={[styles.cameraActionLabel, selected && styles.tabLabelActive]}>{label}</Text>}
     </Pressable>
   );
+
+  const coachingPose = poseCatalog.find(item => item.id === props.template.silhouette.variant && item.category === '人物');
+  const adjustingOutline = !props.silhouetteLocked && props.silhouetteVisible;
+  const showHint = !props.cameraError && (!props.cameraReady ||
+    (!props.smartCompositionActive && (!isIOS || toolsExpanded || adjustingOutline)));
+  const smartDisabled = props.isCapturing || props.isDetecting ||
+    (!props.cameraReady && !props.smartCompositionActive);
+
+  const commonZoom = props.zoomOptions.filter(zoom => {
+    const factor = zoom * props.zoomDisplayFactor;
+    return Math.abs(factor - 1) < .01 || Math.abs(factor - 2) < .01;
+  });
+  const visibleZoomOptions = isIOS ? (commonZoom.length ? commonZoom : props.zoomOptions.slice(0, 1)) : props.zoomOptions;
+  const hasZoomControls = Boolean(props.onToggleUltraWide) || visibleZoomOptions.length > 0;
+  const zoomDisabled = !props.cameraReady || props.isCapturing;
+  const closestZoom = visibleZoomOptions.reduce<number | undefined>((closest, option) =>
+    closest === undefined || Math.abs(option - props.zoomLevel) < Math.abs(closest - props.zoomLevel)
+      ? option : closest, undefined);
+  const currentZoomLabel = Number((props.zoomLevel * props.zoomDisplayFactor).toFixed(1)).toString();
+
+  const zoomButtons = <>
+    {props.onToggleUltraWide && <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.ultraWideActive ? '切換主鏡頭' : '切換超廣角'}
+      accessibilityState={{selected: props.ultraWideActive, disabled: zoomDisabled}}
+      disabled={zoomDisabled}
+      onPress={props.onToggleUltraWide}
+      style={isIOS ? [styles.floatingZoomTarget, zoomDisabled && styles.disabled]
+        : [styles.zoomPreset, props.ultraWideActive && styles.zoomSelected]}>
+      {isIOS ? <View style={[styles.floatingZoomCircle, props.ultraWideActive && styles.floatingZoomSelected]}>
+        <Maximize size={16} strokeWidth={1.8} color={props.ultraWideActive ? colors.primarySoft : colors.text} />
+      </View> : <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>
+        {props.ultraWideLabel ?? '超廣角'}
+      </Text>}
+    </Pressable>}
+    {visibleZoomOptions.map(zoom => {
+      const displayedZoom = zoom * props.zoomDisplayFactor;
+      const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
+      const selected = isIOS ? zoom === closestZoom : Math.abs(props.zoomLevel - zoom) < 0.08;
+      return <Pressable key={zoom} accessibilityRole="button" accessibilityLabel={`${label} 倍`}
+        accessibilityValue={isIOS && selected ? {text: `${currentZoomLabel} 倍`} : undefined}
+        accessibilityState={{selected, disabled: zoomDisabled}} disabled={zoomDisabled}
+        onPress={() => props.onZoom(zoom)}
+        style={isIOS ? [styles.floatingZoomTarget, zoomDisabled && styles.disabled]
+          : [styles.zoomPreset, selected && styles.zoomSelected]}>
+        {isIOS ? <View style={[styles.floatingZoomCircle, selected && styles.floatingZoomSelected]}>
+          <Text style={[styles.floatingZoomText, selected && styles.floatingZoomTextSelected]}>
+            {selected ? `${currentZoomLabel}×` : label}
+          </Text>
+        </View> : <Text style={[styles.zoomPresetText, selected && styles.zoomPresetTextActive]}>
+          {displayedZoom < 1 ? `${label}×` : label}
+        </Text>}
+      </Pressable>;
+    })}
+  </>;
 
   return (
     <View
@@ -291,7 +355,7 @@ export function CameraControls(
       )}
       {/* 智慧構圖啟用後由取景畫面顯示即時提示，避免兩組提示重疊。 */}
       {!!props.cameraError && <View style={{position: 'absolute', top: props.hintTop, left: insets.left + 14, right: insets.right + 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
-      {!props.cameraError && (!props.smartCompositionActive || !props.cameraReady) && <View
+      {showHint && <View
         pointerEvents="none"
         style={[
           styles.hint,
@@ -304,18 +368,34 @@ export function CameraControls(
         <Text style={styles.label}>
           {!props.cameraReady
               ? '相機準備中…'
-              : !props.silhouetteLocked &&
-                  props.silhouetteVisible
+              : adjustingOutline
                 ? '調整輪廓：拖曳移動 · 雙指改變大小'
                 : props.template
                     .description}
         </Text>
       </View>}
 
+      {isIOS && hasZoomControls && props.dockHeight > 0 && !props.hideFloatingZoom && !panel && !props.cameraError &&
+        <View pointerEvents="box-none" style={[styles.floatingZoomPosition, {
+          bottom: props.dockHeight + 10, left: insets.left + 14, right: insets.right + 14,
+        }]}>
+          <View pointerEvents="box-none" style={styles.floatingZoomContent}>{zoomButtons}</View>
+        </View>}
+
+      {isIOS && props.silhouetteVisible && !props.cameraError && coachingPose &&
+        <View pointerEvents="box-none" style={[styles.floatingCoaching, {
+          display: panel || props.hideFloatingZoom || adjustingOutline || props.dockHeight === 0 ? 'none' : 'flex',
+          bottom: props.dockHeight + (hasZoomControls ? 64 : 14),
+          left: insets.left + 14, right: insets.right + 14,
+        }]}>
+          <PoseCoaching key={props.coachingKey} pose={coachingPose} checkPose={props.checkPose} onStop={props.stopPoseCheck} collapsible />
+        </View>}
+
       <View
         onLayout={event => props.onDockHeight(event.nativeEvent.layout.height)}
         style={[
           styles.dock,
+          isIOS && styles.iosDock,
           {
             paddingLeft: insets.left,
             paddingRight: insets.right,
@@ -326,12 +406,34 @@ export function CameraControls(
               ),
           },
         ]}>
-        <Pressable accessibilityRole="button" accessibilityState={{expanded: toolsExpanded}}
-          accessibilityLabel={toolsExpanded ? '收合工具面板' : '展開工具面板'}
-          style={styles.toolToggle} hitSlop={{top: 6, bottom: 6}}
-          onPress={() => {setToolsExpanded(value => !value); setPanel(null);}}>
-          {toolsExpanded ? <ChevronDown size={18} color={colors.textSecondary} /> : <ChevronUp size={18} color={colors.textSecondary} />}
-        </Pressable>
+        <View style={[styles.captureTools, isIOS && styles.iosCaptureTools]}>
+          {isIOS && <Pressable accessibilityRole="button"
+            accessibilityState={{selected: props.smartCompositionActive, busy: props.isDetecting}}
+            disabled={smartDisabled}
+            onPress={() => {
+              setPanel(null);
+              if (props.smartCompositionActive) props.onClearComposition();
+              else {
+                setToolsExpanded(false);
+                props.onDetectComposition();
+              }
+            }} style={({pressed}) => [styles.toolShortcut, props.smartCompositionActive && styles.iosControlSelected,
+              pressed && styles.pressedControl, smartDisabled && styles.disabled]}>
+            <Aperture size={17} color={colors.primarySoft} />
+            <Text style={styles.shortcutLabel}>
+              {props.isDetecting ? '偵測中…' : props.smartCompositionActive ? '清除構圖' : '智慧構圖'}
+            </Text>
+          </Pressable>}
+          <Pressable accessibilityRole="button" accessibilityState={{expanded: toolsExpanded}}
+            accessibilityLabel={toolsExpanded ? '收合工具面板' : '展開工具面板'}
+            style={({pressed}) => isIOS ? [styles.toolShortcut, toolsExpanded && styles.iosControlSelected,
+              pressed && styles.pressedControl] : styles.toolToggle} hitSlop={isIOS ? undefined : {top: 6, bottom: 6}}
+            onPress={() => {setToolsExpanded(value => !value); setPanel(null);}}>
+            {toolsExpanded ? <ChevronDown size={17} color={colors.textSecondary} />
+              : <ChevronUp size={17} color={colors.textSecondary} />}
+            {isIOS && <Text style={styles.shortcutLabel}>拍攝工具</Text>}
+          </Pressable>
+        </View>
         {toolsExpanded && <>
         {panel && <ScrollView nestedScrollEnabled style={{maxHeight: windowHeight * .42}}>
         {panel === 'coaching' && <ScrollView style={{maxHeight: 260}}>
@@ -728,7 +830,7 @@ export function CameraControls(
               ),
             )}
           </ScrollView>
-          <CompositionPoseSuggestions templateId={props.template.id} onSelect={props.onSelectPose} />
+          <CompositionPoseSuggestions templateId={props.template.id} onSelect={choosePose} />
           <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
             {guidedScenes.map(scene => <View key={scene.id}>{button(scene.title, () => setGuidedScene(guidedScene?.id === scene.id ? null : scene), guidedScene?.id === scene.id)}</View>)}
           </ScrollView>
@@ -827,7 +929,7 @@ export function CameraControls(
                           .variant ===
                         pose.id,
                     }}
-                    onPress={() => {props.onSelectPose(pose.id); const next = [pose.id, ...recentPoseIds.filter(id => id !== pose.id)].slice(0, 12); setRecentPoseIds(next); AsyncStorage.setItem(RECENT_POSES_KEY, JSON.stringify(next)).catch(() => undefined);}}
+                    onPress={() => {choosePose(pose.id); const next = [pose.id, ...recentPoseIds.filter(id => id !== pose.id)].slice(0, 12); setRecentPoseIds(next); AsyncStorage.setItem(RECENT_POSES_KEY, JSON.stringify(next)).catch(() => undefined);}}
                     onLongPress={() => {const next = favoritePoseIds.includes(pose.id) ? favoritePoseIds.filter(id => id !== pose.id) : [pose.id, ...favoritePoseIds]; setFavoritePoseIds(next); AsyncStorage.setItem(FAVORITE_POSES_KEY, JSON.stringify(next)).catch(() => undefined);}}
                     style={[
                       styles.card,
@@ -976,7 +1078,7 @@ export function CameraControls(
             false
           }
           contentContainerStyle={
-            styles.tabs
+            [styles.tabs, isIOS && styles.iosTabs]
           }>
           {tabButton('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
 
@@ -1016,33 +1118,12 @@ export function CameraControls(
             panel === 'pose',
           )}
 
-          {/*
-            智慧構圖
-
-            未使用：
-              智慧構圖
-
-            使用中：
-              清除構圖
-          */}
-          {tabButton(
-            props.isDetecting
-              ? '偵測中…'
-              : props.smartCompositionActive
-                ? '清除構圖'
-                : '智慧',
+          {!isIOS && tabButton(
+            props.isDetecting ? '偵測中…' : props.smartCompositionActive ? '清除構圖' : '智慧',
             Aperture,
-
-            props.smartCompositionActive
-              ? props.onClearComposition
-              : props.onDetectComposition,
-
+            props.smartCompositionActive ? props.onClearComposition : props.onDetectComposition,
             props.smartCompositionActive,
-
-            props.isCapturing ||
-              props.isDetecting ||
-              (!props.cameraReady &&
-                !props.smartCompositionActive),
+            smartDisabled,
             true,
           )}
 
@@ -1060,58 +1141,27 @@ export function CameraControls(
 
         </ScrollView>
 
-        <View style={styles.quickTools}>
+        </>}
+        {(toolsExpanded || (isIOS && adjustingOutline)) && <View style={styles.quickTools}>
           {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {setPanel(null); props.onToggleSilhouetteLock();}, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
-          {button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'), panel === 'coaching', props.isCapturing || !props.silhouetteVisible)}
+          {!isIOS && toolsExpanded && button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'),
+            panel === 'coaching', props.isCapturing || !props.silhouetteVisible)}
           {!props.silhouetteLocked && <>
             {button('左轉 15°', () => props.onRotateSilhouette(-15), false, props.isCapturing)}
             {button('右轉 15°', () => props.onRotateSilhouette(15), false, props.isCapturing)}
             {button('重設輪廓', props.onResetSilhouette, false, props.isCapturing)}
           </>}
-        </View>
+        </View>}
 
-        <View style={styles.zoomRow}>
-          {props.onToggleUltraWide && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={props.ultraWideActive ? "切換主鏡頭" : "切換超廣角"}
-                accessibilityState={{selected: props.ultraWideActive, disabled: !props.cameraReady || props.isCapturing}}
-                disabled={!props.cameraReady || props.isCapturing}
-                onPress={props.onToggleUltraWide}
-                style={[styles.zoomPreset, props.ultraWideActive && styles.zoomSelected]}>
-                <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>{props.ultraWideLabel ?? '超廣角'}</Text>
-              </Pressable>
-            </>
-          )}
-          {props.zoomOptions.map((zoom) => {
-            const displayedZoom = zoom * props.zoomDisplayFactor;
-            const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
-            const selected = Math.abs(props.zoomLevel - zoom) < 0.08;
-            return (
-              <React.Fragment key={`zoom-${zoom}`}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${label} 倍`}
-                  accessibilityState={{selected, disabled: !props.cameraReady || props.isCapturing}}
-                  disabled={!props.cameraReady || props.isCapturing}
-                  onPress={() => props.onZoom(zoom)}
-                  style={[styles.zoomPreset, selected && styles.zoomSelected]}>
-                  <Text style={[styles.zoomPresetText, selected && styles.zoomPresetTextActive]}>{displayedZoom < 1 ? `${label}×` : label}</Text>
-                </Pressable>
-              </React.Fragment>
-            );
-          })}
-        </View>
-
-        </>}
+        {!isIOS && toolsExpanded && hasZoomControls && <View style={styles.zoomRow}>{zoomButtons}</View>}
 
         {/* 快門 */}
         <View
           style={
-            styles.shutterRow
+            [styles.shutterRow, isIOS && styles.iosShutterRow]
           }>
-          {cameraAction(
+          {isIOS ? cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting)
+          : cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
             props.flashEnabled ? Zap : ZapOff,
             props.onToggleFlash,
@@ -1138,7 +1188,7 @@ export function CameraControls(
             onPressIn={() => animateShutter(0.9)}
             onPressOut={() => animateShutter(1)}
             style={[
-              styles.shutterOuter,
+              styles.shutterOuter, isIOS && styles.iosShutterOuter,
 
               props.smartCompositionReady && styles.shutterReady,
 
@@ -1244,7 +1294,15 @@ const styles =
       fontWeight: '700',
     },
 
+    iosDock: {paddingTop: 6, borderTopLeftRadius: 18, borderTopRightRadius: 18, shadowOpacity: .24},
+    iosCaptureTools: {alignSelf: 'center', flexWrap: 'nowrap', gap: 2, paddingHorizontal: 3,
+      borderRadius: 24, backgroundColor: colors.card},
+    iosControlSelected: {backgroundColor: colors.primaryMuted},
+    pressedControl: {opacity: .7},
     toolToggle: {alignSelf: 'center', minWidth: 52, minHeight: 32, alignItems: 'center', justifyContent: 'center'},
+    captureTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8},
+    toolShortcut: {minHeight: 44, minWidth: 104, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 22},
+    shortcutLabel: {color: colors.text, fontSize: 13, fontWeight: '600'},
     quickTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 8, paddingBottom: 4},
 
     tabs: {
@@ -1263,6 +1321,8 @@ const styles =
       gap: 3,
     },
 
+    iosTabs: {flexGrow: 1, justifyContent: 'center', gap: 4, paddingTop: 6, paddingBottom: 4, paddingHorizontal: 10},
+    iosTab: {flexGrow: 1, flexBasis: 0, minWidth: 51, maxWidth: 90, borderRadius: 12},
     tabIcon: {height: 24, alignItems: 'center', justifyContent: 'center'},
     tabLabel: {color: '#AAB2B9', fontSize: 10, fontWeight: '500'},
     tabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
@@ -1282,8 +1342,11 @@ const styles =
       paddingTop: 2,
     },
 
-    cameraAction: {width: 70, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8},
-    cameraActionLabel: {color: '#AAB2B9', fontSize: 10, fontWeight: '500'},
+    iosShutterRow: {justifyContent: 'space-between', alignSelf: 'center', width: '100%', maxWidth: 360,
+      paddingHorizontal: 30, paddingTop: 8, paddingBottom: 2},
+    iosCameraAction: {minWidth: 48, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.card},
+    cameraAction: {minWidth: 64, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8},
+    cameraActionLabel: {color: colors.textSecondary, fontSize: 12, fontWeight: '500'},
 
     zoomRow: {
       minHeight: 36,
@@ -1298,6 +1361,14 @@ const styles =
       backgroundColor: '#202327',
     },
 
+    floatingCoaching: {position: 'absolute', alignItems: 'flex-end'},
+    floatingZoomPosition: {position: 'absolute', alignItems: 'center'},
+    floatingZoomContent: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 3, borderRadius: 24, backgroundColor: 'rgba(12,15,18,.86)'},
+    floatingZoomTarget: {minWidth: 44, minHeight: 46, alignItems: 'center', justifyContent: 'center'},
+    floatingZoomCircle: {minWidth: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5},
+    floatingZoomSelected: {backgroundColor: 'rgba(215,185,120,.2)'},
+    floatingZoomText: {color: colors.text, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums']},
+    floatingZoomTextSelected: {color: colors.primarySoft},
     zoomPreset: {minWidth: 39, minHeight: 34, borderRadius: 17, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
     zoomPresetText: {color: '#FFFFFF', fontSize: 13, fontWeight: '600', textShadowColor: 'rgba(0,0,0,.85)', textShadowRadius: 3},
     zoomSelected: {backgroundColor: '#E8CC94'},
@@ -1559,14 +1630,9 @@ const styles =
       backgroundColor: '#FFFFFF',
     },
 
-    shutterReady: {
-      borderColor: '#73E6A1',
-      backgroundColor: 'rgba(60,190,110,.18)',
-      shadowColor: '#73E6A1',
-      shadowOpacity: .55,
-    },
-
-    shutterInnerReady: {backgroundColor: '#73E6A1'},
+    iosShutterOuter: {width: 70, height: 70, borderRadius: 35, shadowOpacity: .12},
+    shutterReady: {borderColor: colors.primary, backgroundColor: colors.primaryMuted, shadowColor: colors.primary},
+    shutterInnerReady: {backgroundColor: colors.primarySoft},
 
     disabled: {
       opacity: 0.5,

@@ -1,6 +1,7 @@
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useState} from 'react';
 import {StyleSheet} from 'react-native';
+import {Minimize2, PersonStanding} from 'lucide-react-native';
 
 import type {SilhouetteCatalogItem} from '../../silhouettes/catalog';
 import {poseCoachingSteps} from '../../utils/poseCoaching';
@@ -9,9 +10,10 @@ import type {NormalizedPose} from '../../utils/poseDetection';
 import {colors, radii} from '../../theme';
 
 // Parent keys this component by pose and selection revision to reset all progress.
-export function PoseCoaching({pose, hint, notice, checkPose, onStop}: {pose: SilhouetteCatalogItem; hint?: string; notice?: string; checkPose?: () => Promise<NormalizedPose | null | undefined>; onStop?: () => void}) {
+export function PoseCoaching({pose, hint, notice, checkPose, onStop, collapsible = false}: {pose: SilhouetteCatalogItem; hint?: string; notice?: string; checkPose?: () => Promise<NormalizedPose | null | undefined>; onStop?: () => void; collapsible?: boolean}) {
   const steps = poseCoachingSteps(pose);
   const [step, setStep] = useState(0);
+  const [collapsed, setCollapsed] = useState(collapsible);
   const [tracking, setTracking] = useState(false);
   const [readiness, setReadiness] = useState<PoseReadiness | null>(null);
   useEffect(() => {
@@ -45,8 +47,20 @@ export function PoseCoaching({pose, hint, notice, checkPose, onStop}: {pose: Sil
   }, [tracking, checkPose, pose, onStop]);
   const support = assessPoseReadiness(pose, null);
   const complete = step >= steps.length;
-  return <View style={styles.card}>
-    <View style={styles.header}><Text style={styles.title}>{pose.name}</Text><Text style={styles.meta}>姿勢教學 · 自行確認</Text></View>
+  if (collapsible && collapsed) return <Pressable accessibilityRole="button" accessibilityLabel="展開姿勢教學"
+    accessibilityState={{expanded: false}} accessibilityHint={tracking ? '姿勢判定持續進行中' : '顯示目前姿勢的教學步驟'}
+    onPress={() => setCollapsed(false)} style={({pressed}) => [styles.collapsedIcon, pressed && styles.pressed]}>
+    <PersonStanding size={24} color={colors.primarySoft} strokeWidth={1.8} />
+    {tracking && <View pointerEvents="none" style={[styles.statusDot, {backgroundColor: readiness?.status === 'ready' ? colors.success : colors.primarySoft}]} />}
+  </Pressable>;
+  return <View style={[styles.card, collapsible && styles.floatingCard]}>
+    <View style={styles.header}><Text style={styles.title}>{pose.name}</Text><View style={styles.headerActions}>
+      <Text style={styles.meta}>姿勢教學 · 自行確認</Text>
+      {collapsible && <Pressable accessibilityRole="button" accessibilityLabel="縮小姿勢教學" accessibilityState={{expanded: true}}
+        onPress={() => setCollapsed(true)} style={({pressed}) => [styles.collapseButton, pressed && styles.pressed]}>
+        <Minimize2 size={18} color={colors.textSecondary} />
+      </Pressable>}
+    </View></View>
     <Text accessibilityLiveRegion="polite" style={styles.instruction}>{complete ? '教學已看完，請自行確認姿勢後拍攝。' : steps[step]}</Text>
     {checkPose && <View>
       <Text accessibilityLiveRegion="polite" style={styles.hint}>{readiness?.hint ?? (support.status === 'unsupported' ? support.hint : '開啟自動判定後，會定期檢查基本動作。')}</Text>
@@ -65,6 +79,12 @@ export function PoseCoaching({pose, hint, notice, checkPose, onStop}: {pose: Sil
 }
 const styles = StyleSheet.create({
   card: {marginHorizontal: 14, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4, borderRadius: radii.medium, backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.borderStrong},
+  floatingCard: {marginHorizontal: 0, paddingTop: 4},
+  headerActions: {flexDirection: 'row', alignItems: 'center', gap: 4},
+  collapseButton: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
+  collapsedIcon: {alignSelf: 'flex-end', width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.borderStrong},
+  statusDot: {position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 4},
+  pressed: {opacity: .75},
   header: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6},
   title: {fontSize: 13, color: colors.primarySoft, fontWeight: '700'},
   meta: {fontSize: 12, color: colors.textSecondary},

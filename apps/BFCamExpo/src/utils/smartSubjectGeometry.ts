@@ -84,5 +84,6 @@ export type SmartSubjectGeometry = {
   width: number;
   height: number;
   pose: NormalizedPose | null;
+  people?: readonly NormalizedPose[];
   edges: Edge[];
 };

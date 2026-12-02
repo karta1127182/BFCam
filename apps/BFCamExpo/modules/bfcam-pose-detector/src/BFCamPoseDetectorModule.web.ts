@@ -18,3 +18,4 @@ class BFCamPoseDetectorModule extends NativeModule<{}> {
 export default registerWebModule(BFCamPoseDetectorModule, 'BFCamPoseDetectorModule');
 
 export const isBFCamNativeAvailable = false;
+export const isGroupPoseAvailable = false;

@@ -1,11 +1,12 @@
 import {View} from '../../i18n/components';
 
-import React, {useEffect} from 'react';
+import React, {useEffect, useLayoutEffect} from 'react';
 import {Image, StyleSheet} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import type {SharedValue} from 'react-native-reanimated';
 import Svg, {Path} from 'react-native-svg';
+import type {OutlinePlacementReader} from '../../utils/referencePoseMatch';
 import type {SilhouetteDefinition} from '../../types/composition';
 import {clampOverlayTranslation, overlayScaleForZoom} from '../../utils/zoom';
 import {extraPosePaths} from '../../silhouettes/extraPoses';
@@ -22,6 +23,7 @@ type Props = {
   resetKey: number;
   cameraZoom: SharedValue<number>;
   followZoom: boolean;
+  onPlacementReader?: (reader: OutlinePlacementReader | null) => void;
 };
 
 const silhouetteStroke = {
@@ -216,7 +218,7 @@ export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']
   </Svg>;
 }
 
-export function Silhouette({drawing, definition, containerWidth, containerHeight, opacity, locked, resetKey, cameraZoom, followZoom}: Props) {
+export function Silhouette({drawing, definition, containerWidth, containerHeight, opacity, locked, resetKey, cameraZoom, followZoom, onPlacementReader}: Props) {
   const width = containerWidth * definition.width;
   const height = containerHeight * definition.height;
   const centerX = containerWidth * definition.x;
@@ -233,6 +235,22 @@ export function Silhouette({drawing, definition, containerWidth, containerHeight
     translateY.value = withTiming(0);
     scale.value = withTiming(1);
   }, [definition.id, definition.x, definition.y, resetKey, scale, translateX, translateY]);
+
+  const rotation = definition.rotation ?? 0;
+  useLayoutEffect(() => {
+    if (!onPlacementReader) return;
+    onPlacementReader(() => ({
+      viewport: {width: containerWidth, height: containerHeight},
+      width,
+      height,
+      centerX: centerX + translateX.value,
+      centerY: centerY + translateY.value,
+      scale: scale.value * (followZoom ? overlayScaleForZoom(cameraZoom.value) : 1),
+      rotation,
+    }));
+    return () => onPlacementReader(null);
+  }, [onPlacementReader, containerWidth, containerHeight, width, height, centerX, centerY,
+    translateX, translateY, scale, followZoom, cameraZoom, rotation]);
 
   const pan = Gesture.Pan()
     .enabled(!locked)
@@ -262,7 +280,7 @@ export function Silhouette({drawing, definition, containerWidth, containerHeight
       {translateX: translateX.value},
       {translateY: translateY.value},
       {scale: scale.value * (followZoom ? overlayScaleForZoom(cameraZoom.value) : 1)},
-      {rotate: `${definition.rotation ?? 0}deg`},
+      {rotate: `${rotation}deg`},
     ],
   }));
   return (
