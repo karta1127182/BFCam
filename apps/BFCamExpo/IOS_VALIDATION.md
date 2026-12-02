@@ -2,6 +2,24 @@
 
 更新：2026-12-02。對照本機 BFCam 1.1.4（`64f632c`），沿用 Expo SDK 58。功能編號見 [FEATURE_CATALOG.md](FEATURE_CATALOG.md)。
 
+## 2026-12-02 全 App 操作優化
+
+功能編號見 [功能目錄](FEATURE_CATALOG.md) 的「iOS 全 App 操作」。
+
+- 程式檢查：TypeScript、48 項 Node 測試、iOS Hermes 與素材匯出及簽章驗證通過。
+- iOS 測試包：沿用既有原生產物，置換 Hermes bundle 並重新簽署。iPhone 17 已安裝及啟動，五秒後仍偵測到 App 程序。
+- 實機畫面及操作待驗收：相機權限拒絕後匯入、相簿分頁與 iCloud 照片匯入、拍攝模式與麥克風、構圖推薦、姿勢教學、修圖重設與輸出、VoiceOver、大字體、Pro 商店流程。
+- 發行產物：本次僅安裝開發簽署的 .app。
+
+## 2026-12-02 相機介面優化
+
+功能編號 CAM-006、CAM-009，相關 CAM-001、CAM-008、SYS-002。
+
+- 程式檢查：TypeScript、48 項 Node 測試、iOS Hermes 與素材匯出通過。
+- iOS 測試包：沿用既有原生產物，置換 Hermes bundle 並重新簽署。簽章驗證通過，已安裝到 iPhone 17。
+- 實機驗收：iPhone 鎖定時 iOS 拒絕遠端啟動。解鎖後需確認拍照／錄影切換、提示出現時的取景穩定性，以及錄影狀態。
+- 發行產物：本次僅安裝開發簽署的 .app。
+
 ## 2026-12-02 驗證
 
 - TypeScript、46 項 Node 測試、iOS Hermes／圖片匯出、Expo iOS 權限設定檢查與變更的 Swift 檔案語法解析通過。

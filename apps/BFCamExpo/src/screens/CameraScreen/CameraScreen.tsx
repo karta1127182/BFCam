@@ -117,6 +117,7 @@ export function CameraScreen() {
   const premiumPanel = <PremiumTrialPanel bannerVisible={false} remaining={premium.remaining} status={premium.status} billing={premium.billing} visible={premium.plansVisible} onOpen={() => premium.setPlansVisible(true)} onClose={() => premium.setPlansVisible(false)} onRetry={premium.reload} />;
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
+  const [captureHeaderHeight, setCaptureHeaderHeight] = useState(44);
   const [videoDockHeight, setVideoDockHeight] = useState(0);
   const [photoDockHeight, setPhotoDockHeight] = useState(0);
   const [preferencesHydrated, setPreferencesHydrated] = useState(false);
@@ -138,6 +139,7 @@ export function CameraScreen() {
   const guidesEnabled = useRef(true);
   const [videoHint, setVideoHint] = useState('');
   const microphoneRequest = useRef(false);
+  const [changingMicrophone, setChangingMicrophone] = useState(false);
   const [videoAudio, setVideoAudio] = useState(false);
   const [microphone, requestMicrophone] = useMicrophonePermissions();
   const video = useVideoRecording(cameraRef, captureLock, appActive && videoMode);
@@ -303,7 +305,22 @@ export function CameraScreen() {
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isSharingEdit, setIsSharingEdit] = useState(false);
 
-  const [permission, requestPermission] = useCameraPermissions();
+  const [permission, requestPermission, refreshPermission] = useCameraPermissions();
+  const permissionInFlight = useRef(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+  const askCameraPermission = useCallback(async () => {
+    if (permissionInFlight.current) return;
+    permissionInFlight.current = true;
+    setRequestingPermission(true);
+    try {
+      await requestPermission();
+    } catch {
+      Alert.alert('無法確認相機權限');
+    } finally {
+      permissionInFlight.current = false;
+      setRequestingPermission(false);
+    }
+  }, [requestPermission]);
 
   useEffect(() => {
     setZoomCapabilities(fallbackCameraCapabilities);
@@ -436,9 +453,18 @@ export function CameraScreen() {
       !permissionRequestedRef.current
     ) {
       permissionRequestedRef.current = true;
-      requestPermission().catch(() => undefined);
+      void askCameraPermission();
     }
-  }, [permission, requestPermission]);
+  }, [permission, askCameraPermission]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active' && !permissionInFlight.current) {
+        void refreshPermission().catch(() => undefined);
+      }
+    });
+    return () => subscription.remove();
+  }, [refreshPermission]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -999,23 +1025,21 @@ export function CameraScreen() {
           請允許 BFCam 使用相機，才能顯示預覽並拍照。
         </Text>
 
-        {permission.canAskAgain ? (
-          <Text
-            style={styles.link}
-            onPress={() =>
-              requestPermission().catch(() => undefined)
-            }>
-            允許相機權限
-          </Text>
-        ) : (
-          <Text
-            style={styles.link}
-            onPress={() =>
-              Linking.openSettings()
-            }>
-            開啟系統設定
-          </Text>
-        )}
+        <Pressable accessibilityRole="button" accessibilityState={{busy: requestingPermission}}
+          disabled={requestingPermission} style={[styles.permissionAction, requestingPermission && {opacity: .5}]}
+          onPress={() => {
+            if (permission.canAskAgain) void askCameraPermission();
+            else void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));
+          }}>
+          <Text style={styles.link}>{requestingPermission ? '正在確認相機權限…'
+            : permission.canAskAgain ? '允許相機權限' : '開啟系統設定'}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" style={styles.permissionAction} disabled={requestingPermission}
+          onPress={() => setLibraryVisible(true)}>
+          <Text style={styles.link}>從相簿匯入照片</Text>
+        </Pressable>
+        <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)}
+          onPick={uri => openEditor(uri, 'library')} />
       </View>
     );
   }
@@ -1050,17 +1074,21 @@ export function CameraScreen() {
     ]);
   }
 
-  const headerBottom = insets.top + 58;
-  const modeLocked = isCapturing || isDetecting || countdown > 0 || ['recording', 'stopping', 'saving'].includes(video.state);
+  const captureHeaderTop = insets.top + 6;
+  const isIOS = Platform.OS === 'ios';
+  const headerBottom = captureHeaderTop + captureHeaderHeight + 8;
+  const photoHintTop = isIOS ? headerBottom + 6 : insets.top + 70;
+  const videoDockBottom = Math.max(videoDockHeight, insets.bottom);
+  const modeLocked = changingMicrophone || isCapturing || isDetecting || countdown > 0 || ['recording', 'stopping', 'saving'].includes(video.state);
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
   const videoWidth = Math.max(1, Math.min(
     window.width - insets.left - insets.right,
-    (window.height - headerBottom - Math.max(videoDockHeight, insets.bottom)) * videoAspect,
+    (window.height - headerBottom - videoDockBottom) * videoAspect,
   ));
   return (
     <View style={styles.container}>
       <View pointerEvents="box-none" style={videoMode
-        ? [styles.videoViewfinder, {top: headerBottom, bottom: videoDockHeight, left: insets.left, right: insets.right}]
+        ? [styles.videoViewfinder, {top: headerBottom, bottom: videoDockBottom, left: insets.left, right: insets.right}]
         : StyleSheet.absoluteFill}>
         <View pointerEvents="box-none" style={videoMode
           ? {width: videoWidth, height: videoWidth / videoAspect}
@@ -1127,7 +1155,7 @@ export function CameraScreen() {
           {smartHint}
         </Text>
       </View>}
-      {smartCompositionActive && !recommendations.length && <View style={{position:'absolute',top:insets.top+70,left:14,right:14,zIndex:35,gap:8,padding:12,borderRadius:14,backgroundColor:'#14202ddd'}}>
+      {smartCompositionActive && !recommendations.length && <View style={{position:'absolute',top:photoHintTop,left:insets.left+14,right:insets.right+14,zIndex:35,gap:8,padding:12,borderRadius:14,backgroundColor:'#14202ddd'}}>
         <Pressable accessibilityRole="button" disabled={isDetecting} onPress={detectComposition} style={{padding:12}}><Text style={{color:'#ffe49a'}}>重新分析</Text></Pressable>
         <Pressable accessibilityRole="switch" accessibilityState={{checked:autoCaptureEnabled}} onPress={()=>setAutoCaptureEnabled(value=>!value)} style={{padding:12}}><Text style={{color:'#ffe49a'}}>穩定後自動拍攝：{autoCaptureEnabled?'開':'關'}</Text></Pressable>
         {smartScene==='landscape'&&<Text style={{color:'white'}}>水平儀：{levelAngle===null?'此裝置尚無水平資料':`${levelAngle.toFixed(1)}°`}</Text>}
@@ -1138,7 +1166,11 @@ export function CameraScreen() {
       <RecommendationPanel
         recommendations={recommendations}
         personCount={Math.max(detectedFaces.length, subjectGeometry?.pose ? 1 : 0)}
-        templateId={template.id}
+        templateId={compositionTemplates[templateIndex].id}
+        top={photoHintTop}
+        bottom={photoDockHeight + 12}
+        left={insets.left + 14}
+        right={insets.right + 14}
         onSelectPose={selectPose}
         onDismiss={clearSmartComposition}
         onApply={recommendation => {
@@ -1155,14 +1187,16 @@ export function CameraScreen() {
 
       <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)} onPick={uri => openEditor(uri, 'library')} />
       <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
-      <View pointerEvents="box-none" style={[styles.captureHeader, {top: insets.top + 6, left: insets.left + 14, right: insets.right + 14}]}>
+      <View pointerEvents="box-none"
+        onLayout={event => setCaptureHeaderHeight(event.nativeEvent.layout.height)}
+        style={[styles.captureHeader, {top: captureHeaderTop, left: insets.left + 14, right: insets.right + 14}]}>
         <View style={styles.headerSide}>
           {!videoMode && <Pressable style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="從相簿匯入照片"
             disabled={isCapturing || isDetecting} onPress={() => setLibraryVisible(true)}>
             <Images size={21} strokeWidth={1.7} color="#F7F8F9" />
           </Pressable>}
         </View>
-        {Platform.OS === 'ios' && <View style={styles.modePicker}>
+        {isIOS && <View accessibilityRole="tablist" style={styles.modePicker}>
           <Pressable accessibilityRole="tab" accessibilityState={{selected: !videoMode, disabled: modeLocked}}
             disabled={modeLocked || !videoMode} onPress={() => changeCaptureMode(false)} style={[styles.mode, !videoMode && styles.modeSelected]}>
             <Text style={[styles.modeLabel, !videoMode && styles.modeLabelSelected]}>拍照</Text>
@@ -1183,13 +1217,14 @@ export function CameraScreen() {
       {videoMode ? <VideoControls
         state={video.state}
         ready={cameraReady && appActive}
+        changingMicrophone={changingMicrophone}
         audio={Boolean(videoAudio && microphone?.granted)}
         guides={videoGuides}
         hint={videoHint}
         error={video.error || cameraError}
         notice={video.notice}
         cameraError={Boolean(cameraError)}
-        bottom={insets.bottom}
+        insets={insets}
         onLayout={setVideoDockHeight}
         onCapture={() => {
           if (microphoneRequest.current) return;
@@ -1205,6 +1240,7 @@ export function CameraScreen() {
         onToggleAudio={async () => {
           if (captureLock.current || microphoneRequest.current) return;
           microphoneRequest.current = true;
+          setChangingMicrophone(true);
           try {
             const enable = !videoAudio && (microphone?.granted || (await requestMicrophone()).granted);
             if (!enable && !videoAudio) {
@@ -1217,17 +1253,19 @@ export function CameraScreen() {
             Alert.alert('無聲錄影', '請至系統設定允許麥克風權限。');
           } finally {
             microphoneRequest.current = false;
+            setChangingMicrophone(false);
           }
         }}
         onRetryCamera={() => {markStopped(); setCameraError(''); setCameraSession(value => value + 1);}}
         onFlip={() => {
-          if (captureLock.current) return;
+          if (captureLock.current || microphoneRequest.current) return;
           markStopped();
           setZoom(1);
           setSelectedLens(undefined);
           setPosition(value => value === 'back' ? 'front' : 'back');
         }}
       /> : <CameraControls
+        hintTop={photoHintTop}
         onDockHeight={setPhotoDockHeight}
         onApplyGuidedScene={(scene, poseId) => {
           const index = guidedSceneTemplateIndex(scene);
@@ -1447,7 +1485,7 @@ const styles = StyleSheet.create({
   headerEnd: {alignItems: 'flex-end'},
   headerIcon: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(14,17,20,.86)', borderWidth: 1, borderColor: 'rgba(255,255,255,.15)'},
   modePicker: {flexDirection: 'row', borderRadius: 24, padding: 3, backgroundColor: 'rgba(14,17,20,.88)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)'},
-  mode: {minWidth: 60, minHeight: 38, justifyContent: 'center', alignItems: 'center', borderRadius: 20},
+  mode: {minWidth: 60, minHeight: 44, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'center', borderRadius: 20},
   modeSelected: {backgroundColor: '#E8CC94'},
   modeLabel: {fontSize: 13, fontWeight: '600', color: '#E4E5E7'},
   modeLabelSelected: {color: '#212019', fontWeight: '800'},
@@ -1480,10 +1518,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  permissionAction: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    backgroundColor: '#20272D',
+  },
+
   link: {
     color: '#78b7ff',
     fontSize: 16,
     fontWeight: '600',
-    marginTop: 8,
   },
 });

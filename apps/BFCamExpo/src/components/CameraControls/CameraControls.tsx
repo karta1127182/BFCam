@@ -38,6 +38,7 @@ const FAVORITE_POSES_KEY = '@bfcam/favorite-poses/v1';
 const RECENT_POSES_KEY = '@bfcam/recent-poses/v1';
 
 type Props = {
+  hintTop: number;
   onDockHeight: (height: number) => void;
   onApplyGuidedScene: (scene: GuidedScene, pose: SilhouetteDefinition['variant']) => void;
   onOpenPlans: () => void;
@@ -289,14 +290,15 @@ export function CameraControls(
         />
       )}
       {/* 智慧構圖啟用後由取景畫面顯示即時提示，避免兩組提示重疊。 */}
-      {!!props.cameraError && <View style={{position: 'absolute', top: insets.top + 70, left: 14, right: 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
+      {!!props.cameraError && <View style={{position: 'absolute', top: props.hintTop, left: insets.left + 14, right: insets.right + 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
       {!props.cameraError && (!props.smartCompositionActive || !props.cameraReady) && <View
         pointerEvents="none"
         style={[
           styles.hint,
           {
-            top:
-              insets.top + 70,
+            top: props.hintTop,
+            marginLeft: insets.left,
+            marginRight: insets.right,
           },
         ]}>
         <Text style={styles.label}>
@@ -315,6 +317,8 @@ export function CameraControls(
         style={[
           styles.dock,
           {
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
             paddingBottom:
               Math.max(
                 insets.bottom,
@@ -324,7 +328,7 @@ export function CameraControls(
         ]}>
         <Pressable accessibilityRole="button" accessibilityState={{expanded: toolsExpanded}}
           accessibilityLabel={toolsExpanded ? '收合工具面板' : '展開工具面板'}
-          style={styles.toolToggle} hitSlop={{top: 8, bottom: 8}}
+          style={styles.toolToggle} hitSlop={{top: 6, bottom: 6}}
           onPress={() => {setToolsExpanded(value => !value); setPanel(null);}}>
           {toolsExpanded ? <ChevronDown size={18} color={colors.textSecondary} /> : <ChevronUp size={18} color={colors.textSecondary} />}
         </Pressable>
@@ -1240,7 +1244,7 @@ const styles =
       fontWeight: '700',
     },
 
-    toolToggle: {alignSelf: 'center', minWidth: 52, minHeight: 28, alignItems: 'center', justifyContent: 'center'},
+    toolToggle: {alignSelf: 'center', minWidth: 52, minHeight: 32, alignItems: 'center', justifyContent: 'center'},
     quickTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 8, paddingBottom: 4},
 
     tabs: {
@@ -1251,8 +1255,9 @@ const styles =
     },
 
     tab: {
-      width: 58,
-      height: 46,
+      minWidth: 58,
+      minHeight: 46,
+      paddingHorizontal: 6,
       alignItems: 'center',
       justifyContent: 'center',
       gap: 3,

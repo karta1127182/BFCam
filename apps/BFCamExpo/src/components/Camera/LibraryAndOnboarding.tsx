@@ -1,38 +1,119 @@
 import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {useRef, useState} from 'react';
-import {ActivityIndicator, FlatList, Modal} from 'react-native';
+import {ActivityIndicator, FlatList, Linking, Modal, ScrollView, StyleSheet} from 'react-native';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import * as Library from 'expo-media-library/legacy';
+import {colors, radii} from '../../theme';
 
-export function LibraryPicker({visible, onClose, onPick}: {visible: boolean; onClose: () => void; onPick: (uri: string) => Promise<void>}) {
- const [assets, setAssets] = useState<Library.Asset[]>([]);
- const [busy, setBusy] = useState(false);
- const [cursor, setCursor] = useState<string>();
- const [hasNext, setHasNext] = useState(true);
- const loading = useRef(false);
- const load = async (reset = false) => {
-  if (loading.current || (!reset && !hasNext)) return;
-  loading.current = true; setBusy(true);
-  try {
-   const permission = await Library.requestPermissionsAsync(false, ['photo']);
-   if (!permission.granted) throw new Error('需要相簿權限；也可只授權選取的照片。');
-   const page = await Library.getAssetsAsync({first: 60, after: reset ? undefined : cursor, mediaType: Library.MediaType.photo, sortBy: [Library.SortBy.creationTime]});
-   setAssets(previous => reset ? page.assets : [...previous, ...page.assets.filter(asset => !previous.some(item => item.id === asset.id))]);
-   setCursor(page.endCursor); setHasNext(page.hasNextPage);
-  } catch (error) {Alert.alert('無法開啟相簿', String(error));}
-  finally {loading.current = false; setBusy(false);}
- };
- return <Modal visible={visible} onShow={() => {void load(true);}} onRequestClose={onClose} animationType="slide">
-  <View style={{flex: 1, paddingTop: 48, paddingHorizontal: 14, backgroundColor: '#10151b'}}>
-   <Text style={{color: 'white', fontSize: 22}}>選擇照片 · 編輯後另存副本</Text>
-   <Pressable accessibilityRole="button" onPress={onClose} disabled={busy} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>返回相機</Text></Pressable>
-   <FlatList data={assets} numColumns={3} keyExtractor={item => item.id} onEndReached={() => {void load();}} onEndReachedThreshold={.4} ListEmptyComponent={!busy ? <Text style={{color: 'white'}}>目前沒有可存取的照片，可到系統設定調整授權。</Text> : undefined} renderItem={({item}) => <Pressable accessibilityRole="button" accessibilityLabel={`編輯 ${item.filename}`} disabled={busy} style={{width: '33.33%', aspectRatio: 1, padding: 3}} onPress={() => {
-    if (loading.current) return; loading.current = true; setBusy(true);
-    void Library.getAssetInfoAsync(item, {shouldDownloadFromNetwork: true}).then(info => onPick(info.localUri ?? info.uri)).then(onClose).catch(error => Alert.alert('無法匯入', String(error))).finally(() => {loading.current = false; setBusy(false);});
-   }}><Image source={{uri: item.uri}} style={{width: '100%', height: '100%'}} contentFit="cover" /></Pressable>} />
-   {busy && <ActivityIndicator accessibilityLabel="正在讀取照片" color="#ffe49a" />}
-  </View>
- </Modal>;
+export function LibraryPicker({visible, onClose, onPick}: {
+  visible: boolean;
+  onClose: () => void;
+  onPick: (uri: string) => Promise<void>;
+}) {
+  const [assets, setAssets] = useState<Library.Asset[]>([]);
+  const [busy, setBusy] = useState<'loading' | 'importing' | null>(null);
+  const [problem, setProblem] = useState<'permission' | 'load' | null>(null);
+  const [cursor, setCursor] = useState<string>();
+  const loading = useRef(false);
+
+  async function load(reset: boolean) {
+    if (loading.current || (!reset && !cursor)) return;
+    loading.current = true;
+    setBusy('loading');
+    setProblem(null);
+    if (reset) {
+      setAssets([]);
+      setCursor(undefined);
+    }
+    try {
+      const permission = await Library.requestPermissionsAsync(false, ['photo']);
+      if (!permission.granted) {
+        setProblem('permission');
+        return;
+      }
+      const page = await Library.getAssetsAsync({
+        first: 60,
+        after: reset ? undefined : cursor,
+        mediaType: Library.MediaType.photo,
+        sortBy: [Library.SortBy.creationTime],
+      });
+      setAssets(previous => reset ? page.assets : [...previous, ...page.assets.filter(asset =>
+        !previous.some(item => item.id === asset.id))]);
+      setCursor(page.hasNextPage ? page.endCursor : undefined);
+    } catch {
+      setProblem('load');
+    } finally {
+      loading.current = false;
+      setBusy(null);
+    }
+  }
+
+  async function pick(item: Library.Asset) {
+    if (loading.current) return;
+    loading.current = true;
+    setBusy('importing');
+    try {
+      const info = await Library.getAssetInfoAsync(item, {shouldDownloadFromNetwork: true});
+      await onPick(info.localUri ?? info.uri);
+      onClose();
+    } catch (error) {
+      Alert.alert('無法匯入', error instanceof Error ? error.message : String(error));
+    } finally {
+      loading.current = false;
+      setBusy(null);
+    }
+  }
+
+  function close() {
+    if (!loading.current) onClose();
+  }
+
+  return <Modal visible={visible} onShow={() => {void load(true);}}
+    onRequestClose={close} animationType="slide">
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.library}>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.title}>選擇照片</Text>
+          <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={close}
+            style={[styles.button, busy && styles.disabled]}>
+            <Text style={styles.action}>返回相機</Text>
+          </Pressable>
+        </View>
+        <FlatList data={assets} numColumns={3} keyExtractor={item => item.id}
+          contentContainerStyle={styles.gallery}
+          ListEmptyComponent={!busy && !problem
+            ? <Text style={styles.body}>目前沒有可存取的照片，可到系統設定調整授權。</Text> : undefined}
+          ListFooterComponent={<View style={styles.footer}>
+            {busy ? <>
+              <ActivityIndicator color={colors.primary} />
+              <Text accessibilityLiveRegion="polite" style={styles.body}>
+                {busy === 'importing' ? '正在匯入照片…' : '正在讀取照片'}
+              </Text>
+            </> : problem ? <>
+              <Text accessibilityLiveRegion="polite" style={styles.body}>
+                {problem === 'permission' ? '需要相簿權限；也可只授權選取的照片。' : '無法開啟相簿'}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => {void load(!cursor);}} style={styles.button}>
+                <Text style={styles.action}>重試</Text>
+              </Pressable>
+              {problem === 'permission' && <Pressable accessibilityRole="button" style={styles.button}
+                onPress={() => {void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));}}>
+                <Text style={styles.action}>開啟系統設定</Text>
+              </Pressable>}
+            </> : cursor ? <Pressable accessibilityRole="button" onPress={() => {void load(false);}} style={styles.button}>
+              <Text style={styles.action}>載入更多照片</Text>
+            </Pressable> : null}
+          </View>}
+          renderItem={({item}) => <Pressable accessibilityRole="button"
+            accessibilityLabel={item.filename} accessibilityHint="選擇照片 · 編輯後另存副本"
+            disabled={Boolean(busy)} style={styles.thumbnail} onPress={() => {void pick(item);}}>
+            <Image source={{uri: item.uri}} style={styles.image} contentFit="cover" />
+          </Pressable>}
+        />
+      </SafeAreaView>
+    </SafeAreaProvider>
+  </Modal>;
 }
 
 const steps = [
@@ -42,9 +123,51 @@ const steps = [
  ['編輯照片', '拍照後使用濾鏡、修容與裁切。修改會保存草稿；設定裡可重開這份導覽。'],
 ];
 export function QuickStart({visible, onClose}: {visible: boolean; onClose: () => void}) {
- const [step, setStep] = useState(0);
- return <Modal visible={visible} transparent onShow={() => setStep(0)} onRequestClose={onClose} animationType="fade"><View style={{flex: 1, justifyContent: 'center', backgroundColor: '#000b', padding: 24}}><View accessibilityViewIsModal style={{backgroundColor: '#19212b', padding: 22, borderRadius: 20, gap: 18}}>
-  <Text accessibilityRole="header" style={{color: '#ffe49a', fontSize: 23}}>{step + 1}/4 · {steps[step][0]}</Text><Text style={{color: 'white', fontSize: 17}}>{steps[step][1]}</Text>
-  <View style={{flexDirection: 'row', justifyContent: 'space-between'}}>{step > 0 && <Pressable accessibilityRole="button" onPress={() => setStep(value => value - 1)} style={{padding: 14}}><Text style={{color: 'white'}}>上一步</Text></Pressable>}<Pressable accessibilityRole="button" onPress={onClose} style={{padding: 14}}><Text style={{color: 'white'}}>略過</Text></Pressable><Pressable accessibilityRole="button" onPress={() => step === 3 ? onClose() : setStep(value => value + 1)} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>{step === 3 ? '開始使用' : '下一步'}</Text></Pressable></View>
- </View></View></Modal>;
+  const [step, setStep] = useState(0);
+  const isLast = step === steps.length - 1;
+  return <Modal visible={visible} transparent onShow={() => setStep(0)} onRequestClose={onClose} animationType="fade">
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.backdrop}>
+        <ScrollView contentContainerStyle={styles.onboardingLayout}>
+          <View accessibilityViewIsModal style={styles.card}>
+            <Text style={styles.body}>{step + 1} / {steps.length}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{steps[step][0]}</Text>
+            <Text style={styles.body}>{steps[step][1]}</Text>
+            <View style={styles.actions}>
+              {step > 0 && <Pressable accessibilityRole="button" style={styles.button}
+                onPress={() => setStep(value => Math.max(0, value - 1))}>
+                <Text style={styles.action}>上一步</Text>
+              </Pressable>}
+              {!isLast && <Pressable accessibilityRole="button" style={styles.button} onPress={onClose}>
+                <Text style={styles.action}>略過</Text>
+              </Pressable>}
+              <Pressable accessibilityRole="button" style={[styles.button, styles.primaryButton]}
+                onPress={() => isLast ? onClose() : setStep(value => Math.min(value + 1, steps.length - 1))}>
+                <Text style={styles.action}>{isLast ? '開始使用' : '下一步'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </SafeAreaProvider>
+  </Modal>;
 }
+
+const styles = StyleSheet.create({
+  library: {flex: 1, backgroundColor: colors.background},
+  header: {minHeight: 60, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong},
+  title: {flexShrink: 1, color: colors.text, fontSize: 22, fontWeight: '700'},
+  body: {color: colors.textSecondary, fontSize: 15},
+  action: {color: colors.primarySoft, fontSize: 14, fontWeight: '600'},
+  button: {minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center', borderRadius: radii.medium, backgroundColor: colors.card},
+  primaryButton: {backgroundColor: colors.primaryMuted, borderWidth: 1, borderColor: colors.primary},
+  disabled: {opacity: .45},
+  gallery: {padding: 12},
+  footer: {paddingVertical: 12, gap: 8, alignItems: 'center'},
+  thumbnail: {width: '33.33%', aspectRatio: 1, padding: 3},
+  image: {width: '100%', height: '100%', borderRadius: radii.small, backgroundColor: colors.card},
+  backdrop: {flex: 1, backgroundColor: colors.overlay},
+  onboardingLayout: {flexGrow: 1, justifyContent: 'center', padding: 20},
+  card: {width: '100%', maxWidth: 460, alignSelf: 'center', gap: 12, padding: 20, borderRadius: radii.large, backgroundColor: colors.surface},
+  actions: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8},
+});

@@ -1,5 +1,6 @@
 import React from 'react';
 import {ActivityIndicator, StyleSheet} from 'react-native';
+import type {EdgeInsets} from 'react-native-safe-area-context';
 import {Grid3X3, Mic, MicOff, SwitchCamera, type LucideIcon} from 'lucide-react-native';
 import {Pressable, Text, View} from '../../i18n/components';
 import {colors} from '../../theme';
@@ -8,12 +9,13 @@ type Props = {
   state: 'idle' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
   ready: boolean;
   audio: boolean;
+  changingMicrophone: boolean;
   guides: boolean;
   hint: string;
   error: string;
   notice: string;
   cameraError: boolean;
-  bottom: number;
+  insets: EdgeInsets;
   onLayout: (height: number) => void;
   onToggleAudio: () => void;
   onCapture: () => void;
@@ -42,22 +44,30 @@ export function VideoControls(props: Props) {
   const recording = state === 'recording';
   const retrySave = state === 'saveFailed';
   const busy = state === 'stopping' || state === 'saving';
-  const captureDisabled = busy || (!recording && !retrySave && !props.ready);
+  const captureDisabled = busy || props.changingMicrophone || (!recording && !retrySave && !props.ready);
   const action = retrySave ? '重試儲存' : recording ? '停止錄影' : '開始錄影';
 
-  return <View style={[styles.dock, {paddingBottom: Math.max(12, props.bottom)}]}
-    onLayout={event => props.onLayout(event.nativeEvent.layout.height)}>
+  const status = props.error || props.notice || (recording ? '錄影中' : !props.audio ? '無聲錄影' : '');
+  const {bottom, left, right} = props.insets;
+
+  return <View style={[styles.dock, {
+    paddingBottom: Math.max(12, bottom),
+    paddingLeft: left + 14,
+    paddingRight: right + 14,
+  }]} onLayout={event => props.onLayout(event.nativeEvent.layout.height)}>
     <View style={styles.status}>
-      <Text accessibilityLiveRegion="polite" numberOfLines={2} style={styles.statusText}>
-        {props.error || props.notice || (recording ? '錄影中' : !props.audio ? '無聲錄影' : '')}
-      </Text>
-      <Text numberOfLines={1} style={styles.statusText}>{props.hint}</Text>
+      <View style={styles.statusLine}>
+        {recording && <View style={styles.recordIndicator} />}
+        <Text accessibilityLiveRegion="polite" numberOfLines={2}
+          style={[styles.statusText, recording && styles.recordingText]}>{status || ' '}</Text>
+      </View>
+      <Text numberOfLines={1} style={styles.statusText}>{props.hint || ' '}</Text>
     </View>
     <View style={styles.row}>
       <View style={styles.side}>
         <VideoControl icon={Grid3X3} label="錄影引導" selected={props.guides} onPress={props.onToggleGuides} />
         <VideoControl icon={props.audio ? Mic : MicOff} label="麥克風" selected={props.audio}
-          disabled={busy || recording} onPress={props.onToggleAudio} />
+          disabled={busy || recording || props.changingMicrophone} onPress={props.onToggleAudio} />
       </View>
       <Pressable style={[retrySave ? styles.retry : styles.shutter, captureDisabled && styles.disabled]}
         accessibilityRole="button" accessibilityLabel={action} disabled={captureDisabled} onPress={props.onCapture}>
@@ -65,7 +75,7 @@ export function VideoControls(props: Props) {
           : <View style={[styles.recordDot, recording && styles.stopSquare]} />}
       </Pressable>
       <View style={[styles.side, styles.rightSide]}>
-        <VideoControl icon={SwitchCamera} label="翻轉" disabled={busy || recording} onPress={props.onFlip} />
+        <VideoControl icon={SwitchCamera} label="翻轉" disabled={busy || recording || props.changingMicrophone} onPress={props.onFlip} />
       </View>
     </View>
     {props.cameraError && !recording && !busy &&
@@ -76,7 +86,7 @@ export function VideoControls(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  dock: {position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#111316', paddingTop: 8, paddingHorizontal: 14, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong},
+  dock: {position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#111316', paddingTop: 8, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong},
   row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6},
   side: {flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4},
   rightSide: {justifyContent: 'flex-end'},
@@ -89,5 +99,8 @@ const styles = StyleSheet.create({
   retryLabel: {color: colors.text, fontSize: 13, fontWeight: '700'},
   disabled: {opacity: .42},
   status: {minHeight: 30, justifyContent: 'center'},
-  statusText: {color: colors.textSecondary, textAlign: 'center', fontSize: 12},
+  statusLine: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6},
+  statusText: {color: colors.textSecondary, textAlign: 'center', fontSize: 12, flexShrink: 1},
+  recordIndicator: {width: 7, height: 7, borderRadius: 4, backgroundColor: '#F45961'},
+  recordingText: {color: '#FF9B9F', fontWeight: '700'},
 });

@@ -1,6 +1,6 @@
 import {Pressable, Text, View} from '../i18n/components';
 import React from 'react';
-import {Modal, ScrollView, StyleSheet} from 'react-native';
+import {ActivityIndicator, Modal, ScrollView, StyleSheet} from 'react-native';
 import {closedTesting} from '../store/testingAccess';
 import {colors} from '../theme';
 import type {useStoreBilling} from '../hooks/useStoreBilling';
@@ -14,8 +14,17 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, bannerV
     {bannerVisible && <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.banner, topInset && {paddingTop: insets.top + 9, paddingLeft: insets.left + 16, paddingRight: insets.right + 16}]}><Text style={styles.bannerText}>{label} · 查看方案</Text></Pressable>}
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <SafeAreaProvider>
-        <SafeAreaView edges={{top: 'maximum', bottom: 'maximum', left: 'maximum', right: 'maximum'}} style={styles.backdrop}><ScrollView contentContainerStyle={styles.sheet}>
-        <Text style={styles.title}>BFCam-男友相機 Pro</Text>
+        <SafeAreaView edges={{top: 'maximum', bottom: 'maximum', left: 'maximum', right: 'maximum'}} style={styles.backdrop}>
+        <View accessibilityViewIsModal style={styles.sheet}>
+          <View style={styles.header}>
+            <Text accessibilityRole="header" style={styles.title}>BFCam-男友相機 Pro</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="關閉方案" onPress={onClose} style={styles.close}>
+              <Text style={styles.text}>×</Text>
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={styles.content}>
+        {(billing.busy || billing.status === 'loading') &&
+          <ActivityIndicator color={colors.primary} accessibilityLabel="正在讀取商店方案…" />}
         <Text style={styles.text}>智慧構圖＋一鍵美顏</Text>
         <Text style={styles.text}>{label}</Text>
         {!closedTesting && <Text style={styles.detail}>免費體驗共 20 張。使用任一 Pro 功能後，成功儲存或完成分享才計次；同一張照片使用兩個功能只算一次。預覽、辨識失敗與取消不扣次。</Text>}
@@ -39,7 +48,7 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, bannerV
         {!billing.hasLegalLinks && billing.plans.length > 0 && <Text style={styles.detail}>方案資訊尚未準備完成，暫不開放購買。</Text>}
         {!!billing.message && <Text accessibilityLiveRegion="polite" style={styles.detail}>{billing.message}</Text>}
         {billing.status !== 'unconfigured' && <Pressable accessibilityRole="button" disabled={billing.busy} onPress={billing.restore} style={styles.button}><Text style={styles.text}>恢復購買</Text></Pressable>}
-        {billing.hasManagement && <Pressable accessibilityRole="button" onPress={billing.manage} style={styles.button}><Text style={styles.text}>管理／取消訂閱</Text></Pressable>}
+        {billing.hasManagement && <Pressable accessibilityRole="button" disabled={billing.busy} onPress={billing.manage} style={[styles.button, billing.busy && styles.disabled]}><Text style={styles.text}>管理／取消訂閱</Text></Pressable>}
         {billing.status !== 'unconfigured' && <View style={styles.links}>
           <Pressable accessibilityRole="button" disabled={billing.busy} onPress={billing.redeem} style={styles.button}><Text style={styles.text}>兌換優惠碼</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={billing.busy} onPress={billing.refund} style={styles.button}><Text style={styles.text}>申請退款</Text></Pressable>
@@ -50,8 +59,8 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, bannerV
         {billing.hasLegalLinks && <View style={styles.links}><Pressable accessibilityRole="link" onPress={billing.terms}><Text style={styles.detail}>使用條款</Text></Pressable><Pressable accessibilityRole="link" onPress={billing.privacy}><Text style={styles.detail}>隱私權政策</Text></Pressable></View>}
         <Text style={styles.detail}>免費體驗用完或訂閱到期後，仍可使用基本拍照與手動修圖；已儲存的照片不受影響。</Text>
         {status === 'error' && <Pressable accessibilityRole="button" onPress={onRetry} style={styles.button}><Text style={styles.text}>重新讀取體驗紀錄</Text></Pressable>}
-        <Pressable accessibilityRole="button" onPress={onClose} style={styles.button}><Text style={styles.text}>返回拍照</Text></Pressable>
-      </ScrollView>
+        </ScrollView>
+        </View>
         </SafeAreaView>
       </SafeAreaProvider>
     </Modal>
@@ -62,11 +71,14 @@ const styles = StyleSheet.create({
   bannerText: {color: colors.textSecondary, fontSize: 12, lineHeight: 23},
   text: {color: colors.text, fontSize: 14, lineHeight: 23},
   detail: {color: colors.textSecondary, fontSize: 13, lineHeight: 22, marginTop: 8},
-  title: {color: colors.primarySoft, fontSize: 24, fontWeight: '700', marginBottom: 8},
-  backdrop: {flex: 1, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,.75)', paddingHorizontal: 20, paddingVertical: 48},
-  sheet: {backgroundColor: colors.card, padding: 22, borderRadius: 20},
+  title: {color: colors.primarySoft, fontSize: 22, fontWeight: '700', flexShrink: 1},
+  backdrop: {flex: 1, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,.75)', paddingHorizontal: 16, paddingVertical: 16},
+  sheet: {flexShrink: 1, width: '100%', maxWidth: 560, alignSelf: 'center', backgroundColor: colors.card, borderRadius: 20},
+  header: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong},
+  close: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.surface},
+  content: {padding: 16},
   plan: {padding: 14, marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12},
-  links: {flexDirection: 'row', justifyContent: 'space-around'},
+  links: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 8},
   disabled: {opacity: .45},
-  button: {padding: 14, alignItems: 'center', marginTop: 14, borderRadius: 12, backgroundColor: colors.primaryMuted},
+  button: {minHeight: 44, padding: 12, alignItems: 'center', justifyContent: 'center', marginTop: 14, borderRadius: 12, backgroundColor: colors.primaryMuted},
 });
