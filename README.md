@@ -2,6 +2,19 @@
 
 功能分類、固定編號、程式位置與修改紀錄格式見 [FEATURE_CATALOG.md](FEATURE_CATALOG.md)。後續需求與修改紀錄請引用功能編號，例如 `OVL-001`（輪廓調整入口）、`POS-002`（姿勢自動判定）。
 
+## BFCamExpo
+
+本工作區的 [apps/BFCamExpo](apps/BFCamExpo) 收錄 BFCamExpo 的 `e2e2e82` 版本。根目錄使用 React Native CLI 專案原有的指令，Expo SDK 58 版則在自己的目錄安裝及開發。兩個 App 各有自己的依賴、相機入口及原生建置設定。
+
+```sh
+cd apps/BFCamExpo
+npm ci
+npm run check
+npm run start:dev
+```
+
+使用 `npm run android` 或在 macOS 使用 `npm run ios -- --device` 建立原生開發版。相機擴充與姿勢偵測依賴原生模組，需使用開發版。功能與實機驗收範圍見 [Expo 功能目錄](apps/BFCamExpo/FEATURE_CATALOG.md) 及 [iOS 驗收紀錄](apps/BFCamExpo/IOS_VALIDATION.md)。
+
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
 # Getting Started

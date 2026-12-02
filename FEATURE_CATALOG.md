@@ -4,6 +4,8 @@
 
 ## 編號規則
 
+Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](apps/BFCamExpo/FEATURE_CATALOG.md) 與 [iOS 驗收紀錄](apps/BFCamExpo/IOS_VALIDATION.md)。相機入口（CAM-001、CAM-003）、輪廓操作（OVL-001～003）、照片調整（EDT-003）及建置相關功能（REL）請依實際要維護的 App 查閱對應目錄。
+
 - 格式為「分類代碼-三位流水號」，例如 OVL-001。每個編號永久對應同一項功能。
 - 新功能在原分類的最大編號後續編，不插號、不因畫面排序重新編號。
 - 停用或移除功能保留編號並標記狀態，不把舊編號分給新功能。

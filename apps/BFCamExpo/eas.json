@@ -1,0 +1,35 @@
+{
+  "cli": {
+    "version": ">= 16.0.0"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "BFCAM_CLOSED_TESTING": "false"
+      }
+    },
+    "closedTesting": {
+      "extends": "preview",
+      "env": {
+        "BFCAM_CLOSED_TESTING": "true"
+      },
+      "android": {
+        "gradleCommand": ":app:assembleRelease -PbfcamClosedTesting=true"
+      }
+    }
+  }
+}
