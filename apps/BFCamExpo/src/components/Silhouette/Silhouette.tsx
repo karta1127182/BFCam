@@ -1,7 +1,7 @@
 import {View} from '../../i18n/components';
 
 import React, {useEffect, useLayoutEffect} from 'react';
-import {Image, StyleSheet} from 'react-native';
+import {Image, Platform, StyleSheet} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import type {SharedValue} from 'react-native-reanimated';
@@ -196,9 +196,10 @@ const humanVariants = new Set<SilhouetteDefinition['variant']>([
 const wallPoseColor = '#FF372F';
 
 export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']}) {
+  const redOutline = Platform.OS === 'ios';
   if (isReferencePose(variant)) {
     const referencePose = getReferencePose(variant)!;
-    return <Image key={variant} source={referencePose.source} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={[styles.referencePose, (referencePose.redOnly || variant === 'ref-mixed-11') && {tintColor: wallPoseColor}]} />;
+    return <Image key={variant} source={referencePose.source} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={[styles.referencePose, (redOutline || referencePose.redOnly || variant === 'ref-mixed-11') && {tintColor: wallPoseColor}]} />;
   }
   if (variant === 'male-lean') {
     return <Svg viewBox={silhouetteViewBoxes[variant] ?? '0 0 100 240'} width="100%" height="100%">
@@ -206,15 +207,20 @@ export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']
     </Svg>;
   }
 
+  if (redOutline && (variant === 'person-with-dog' || variant === 'person-with-cat')) {
+    return <PoseDrawing variant={variant === 'person-with-cat' ? 'ref-pet-cat-face-to-face' : 'ref-pet-dog-sit-together'} />;
+  }
   if (variant === 'person-with-dog' || variant === 'person-with-cat') return <View style={styles.composite}>
     <View style={styles.compositePerson}><PoseDrawing variant="full-body" /></View>
     <View style={styles.compositePet}><PoseDrawing variant={variant === 'person-with-cat' ? 'cat' : 'dog'} /></View>
   </View>;
 
+  const stroke = redOutline ? wallPoseColor : silhouetteStroke.stroke;
+  const fill = redOutline ? 'rgba(255,55,47,0.10)' : silhouetteStroke.fill;
   return <Svg viewBox={silhouetteViewBoxes[variant] ?? '0 0 100 240'} width="100%" height="100%">
-    <Path d={silhouettePaths[variant]} fill="none" stroke="rgba(4,35,18,0.72)" strokeWidth={4.8} strokeLinejoin="round" />
-    <Path d={silhouettePaths[variant]} {...silhouetteStroke} fill={humanVariants.has(variant) ? 'rgba(11,15,18,0.58)' : silhouetteStroke.fill} fillRule="evenodd" />
-    {poseGuidePath(variant) && <Path d={poseGuidePath(variant)!} fill="none" stroke="#37E376" strokeWidth={2.2} strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+    <Path d={silhouettePaths[variant]} fill="none" stroke={redOutline ? 'rgba(32,8,8,0.72)' : 'rgba(4,35,18,0.72)'} strokeWidth={4.8} strokeLinejoin="round" />
+    <Path d={silhouettePaths[variant]} {...silhouetteStroke} stroke={stroke} fill={humanVariants.has(variant) ? 'rgba(11,15,18,0.58)' : fill} fillRule="evenodd" />
+    {poseGuidePath(variant) && <Path d={poseGuidePath(variant)!} fill="none" stroke={stroke} strokeWidth={2.2} strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
   </Svg>;
 }
 

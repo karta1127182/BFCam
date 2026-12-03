@@ -11,6 +11,7 @@ import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {ActivityIndicator, AppState, Animated, Vibration, Linking, StyleSheet, useWindowDimensions} from 'react-native';
 import {ChevronDown, Images, Zap, ZapOff} from 'lucide-react-native';
 import {CameraView, useCameraPermissions, useMicrophonePermissions} from 'expo-camera';
+import {Skia} from '@shopify/react-native-skia';
 import {File} from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -49,7 +50,7 @@ import {detectFaces} from '../../utils/faceDetection';
 import {friendlyCameraError} from '../../utils/cameraErrors';
 import {fallbackCameraCapabilities} from '../../utils/cameraCapabilities';
 import {cameraZoomOptions, normalizeRotation} from '../../utils/zoom';
-import {filters} from '../../filters';
+import {filterMatrix, filters} from '../../filters';
 import {
   defaultCameraPreferences,
   type RecordingResolution,
@@ -184,6 +185,13 @@ export function CameraScreen() {
     useState<string | null>(null);
 
   const [filterStrength, setFilterStrength] = useState(1);
+  const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
+  useEffect(() => {
+    shutterFilter.current = {index: filterIndex, strength: filterStrength};
+  }, [filterIndex, filterStrength]);
+  const previewFilterMatrix = useMemo(() =>
+    videoMode || filterIndex === 0 || filterStrength === 0 ? [] : filterMatrix(filterIndex, filterStrength),
+  [filterIndex, filterStrength, videoMode]);
   const [position, setPosition] =
     useState<'back' | 'front'>('back');
 
@@ -287,10 +295,12 @@ export function CameraScreen() {
   const [exportProgress, setExportProgress] = useState(0);
   const exportLock = useRef(false);
   const exportAbort = useRef<AbortController | null>(null);
-  const openEditor = useCallback(async (uri: string, kind: 'camera' | 'library') => {
+  const [capturedFilter, setCapturedFilter] = useState<typeof shutterFilter.current>();
+  const openEditor = useCallback(async (uri: string, kind: 'camera' | 'library', captureFilter?: typeof shutterFilter.current) => {
     const prepared = await prepareEditorImage(uri);
     photoAccess.current = {photoId: prepared.path, usedSmartComposition: kind === 'camera' && photoAccess.current.usedSmartComposition};
     setPreparedImage(prepared); setRestoredDraft(null); setSourceKind(kind);
+    setCapturedFilter(captureFilter);
     markStopped(); setPendingPhotoPath(prepared.path);
   }, [markStopped]);
   useEffect(() => {
@@ -852,6 +862,7 @@ export function CameraScreen() {
     }
 
     captureLock.current = true;
+    const captureFilter = shutterFilter.current;
     photoAccess.current.usedSmartComposition = smartCompositionActive;
     setIsCapturing(true);
     Vibration.vibrate(12);
@@ -872,7 +883,7 @@ export function CameraScreen() {
         throw new Error('相機尚未準備完成，請稍後再試。');
       }
 
-      try {await openEditor(photo.uri, 'camera');} finally {deleteTemporaryPhoto(photo.uri);}
+      try {await openEditor(photo.uri, 'camera', captureFilter);} finally {deleteTemporaryPhoto(photo.uri);}
     } catch (error) {
       Alert.alert(
         '無法拍照',
@@ -1133,6 +1144,29 @@ export function CameraScreen() {
     void cameraRef.current?.stopPreviewBFCamAsync().catch(() => undefined);
   }, []);
 
+  const sampleFilterPreview = useCallback(async () => {
+    const camera = cameraRef.current;
+    if (!camera || !cameraReady || !appActive || videoMode || !zoomCapabilities.previewFrames ||
+        !readyRef.current || captureLock.current || countdownTimer.current) return null;
+
+    captureLock.current = true;
+    let uri: string | null = null;
+    try {
+      uri = await camera.previewBFCamAsync();
+      if (!uri) {
+        await new Promise<void>(resolve => setTimeout(resolve, 250));
+        if (cameraRef.current === camera && readyRef.current) uri = await camera.previewBFCamAsync();
+      }
+      if (!uri) return null;
+      const data = await Skia.Data.fromURI(toFileUri(uri));
+      return Skia.Image.MakeImageFromEncoded(data);
+    } finally {
+      deleteTemporaryPhoto(uri);
+      if (!smartCompositionActive) void camera.stopPreviewBFCamAsync().catch(() => undefined);
+      captureLock.current = false;
+    }
+  }, [appActive, cameraReady, smartCompositionActive, videoMode, zoomCapabilities.previewFrames]);
+
   /**
    * 編輯頁
    */
@@ -1153,10 +1187,8 @@ export function CameraScreen() {
         saveLabel={sourceKind === 'camera' ? '儲存' : '另存副本'}
         saving={isSavingEdit}
         sharing={isSharingEdit}
-        initialFilterIndex={filterIndex}
-        initialFilterStrength={
-          filterStrength
-        }
+        initialFilterIndex={capturedFilter?.index ?? filterIndex}
+        initialFilterStrength={capturedFilter?.strength ?? filterStrength}
         onCancel={() => {
           void clearEditorDraft(); removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
           setPendingPhotoPath(null); setPreparedImage(null); setRestoredDraft(null);
@@ -1270,6 +1302,7 @@ export function CameraScreen() {
               : 'auto'
           }>
           <CameraPreview
+            previewFilterMatrix={previewFilterMatrix}
             key={`${position}-${cameraSession}-${selectedLens ?? "default"}-${videoMode ? "video" : appActive}-${videoAudio && videoMode}-${videoMode ? recordingResolution : ""}`}
             cameraRef={cameraRef}
             videoQuality={videoMode ? recordingResolution : undefined}
@@ -1308,7 +1341,7 @@ export function CameraScreen() {
           onOutlinePlacementReader={smartCompositionActive ? registerOutlinePlacement : undefined}
           showReferenceOutline={smartCompositionActive && (smartStep === 'tracking' || !silhouetteLocked)}
           subjectGeometry={
-            smartStep === 'tracking' ? null : subjectGeometry
+            isIOS || smartStep === 'tracking' ? null : subjectGeometry
           }
           mirrored={false}
           cameraZoom={zoom}
@@ -1511,14 +1544,24 @@ export function CameraScreen() {
           setCameraSession(value => value + 1);
         }}
         filterIndex={filterIndex}
+        sampleFilterPreview={sampleFilterPreview}
+        filterPreviewCameraKey={`${position}:${selectedLens ?? ''}`}
         filterStrength={
           filterStrength
         }
         onSelectFilter={index => {
+          shutterFilter.current = {
+            index,
+            strength: index !== 0 && index !== shutterFilter.current.index && shutterFilter.current.strength === 0
+              ? 1
+              : shutterFilter.current.strength,
+          };
           setFilterIndex(index);
+          setFilterStrength(shutterFilter.current.strength);
           setActiveScenarioId(null);
         }}
         onFilterStrength={value => {
+          shutterFilter.current = {...shutterFilter.current, strength: value};
           setFilterStrength(value);
           setActiveScenarioId(null);
         }}

@@ -167,6 +167,24 @@ for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) patch(fil
   readonly previewBFCam?: () => Promise<string | null>;
   readonly stopPreviewBFCam?: () => Promise<boolean>;
 `);
+// Live preview filters are optional on older builds and iOS-only.
+patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
+      AsyncFunction("setBFCamPreviewFilter") { (view: CameraView, matrix: [Double], promise: Promise) in
+        view.bfcamSetPreviewFilter(matrix, promise: promise)
+      }`);
+patch('ios/Current/CameraView.swift', '  var presetCamera = AVCaptureDevice.Position.back {', `  var bfcamFilterView: BFCamFilterView?
+  var presetCamera = AVCaptureDevice.Position.back {`);
+const filterMethod = `
+  async setBFCamPreviewFilterAsync(matrix) { return await this._cameraRef.current?.setBFCamPreviewFilter?.(matrix) ?? false; }
+`;
+patch('build/CameraView.js', 'export default class CameraView extends Component {', 'export default class CameraView extends Component {' + filterMethod);
+patch('src/CameraView.tsx', 'export default class CameraView extends Component<CameraViewProps> {', 'export default class CameraView extends Component<CameraViewProps> {' + filterMethod.replace('Async(matrix)', 'Async(matrix: number[])'));
+patch('build/CameraView.d.ts', 'export default class CameraView extends Component<CameraViewProps> {', `export default class CameraView extends Component<CameraViewProps> {
+  setBFCamPreviewFilterAsync(matrix: number[]): Promise<boolean>;
+`);
+for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
+  readonly setBFCamPreviewFilter?: (matrix: number[]) => Promise<boolean>;
+`);
 // Validate every anchor before writing any package file.
 for (const [target, source] of pending) fs.writeFileSync(target, source);
 for (const [source, target] of [['BFCamCameraExtensions.kt', 'android/src/main/java/expo/modules/camera/BFCamCameraExtensions.kt'], ['BFCamCameraExtensions.swift', 'ios/Current/BFCamCameraExtensions.swift']]) fs.copyFileSync(path.join(__dirname, 'native-camera', source), path.join(root, target));

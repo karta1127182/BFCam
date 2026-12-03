@@ -20,6 +20,8 @@ import {
   type SilhouetteCategory,
 } from '../../silhouettes/catalog';
 import {filters} from '../../filters';
+import {FilterStrip} from '../Filters/FilterStrip';
+import type {SkImage} from '@shopify/react-native-skia';
 import {
   scenarioPresets,
   type ScenarioPreset,
@@ -58,6 +60,8 @@ type Props = {
   activeScenarioId: string | null;
 
   filterIndex: number;
+  filterPreviewCameraKey: string;
+  sampleFilterPreview: () => Promise<SkImage | null>;
   filterStrength: number;
 
   onSelectFilter: (
@@ -169,10 +173,10 @@ export function CameraControls(
   const [panel, setPanel] =
     useState<
       | 'scenario'
+      | 'filters'
       | 'composition'
       | 'pose'
       | 'settings'
-      | 'filters'
       | 'coaching'
       | null
     >(null);
@@ -228,14 +232,23 @@ export function CameraControls(
     ),
   ];
 
-  const visibleFilters =
-    filterCategory === '全部'
-      ? filters
-      : filters.filter(
-          filter =>
-            filter.category ===
-            filterCategory,
-        );
+
+  const filterStrengthWidth = useRef(1);
+  const changeFilterStrength = (value: number) => {
+    if (Number.isFinite(value)) props.onFilterStrength(Math.round(Math.max(0, Math.min(1, value)) * 100) / 100);
+  };
+  const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
+  const {filterPreviewCameraKey, sampleFilterPreview} = props;
+
+  useEffect(() => {
+    setFilterPreview(null);
+    if (panel !== 'filters') return;
+    let active = true;
+    void sampleFilterPreview().then(image => {
+      if (active) setFilterPreview(image);
+    }).catch(() => undefined);
+    return () => {active = false;};
+  }, [filterPreviewCameraKey, panel, sampleFilterPreview]);
 
   const button = (
     label: string,
@@ -518,13 +531,9 @@ export function CameraControls(
         {/* 濾鏡 */}
         {panel === 'filters' && (
           <View>
-            <Text
-              style={
-                styles.filterNotice
-              }>
-              即時預覽 ·
-              拍照後仍可調整濾鏡與強度
-            </Text>
+            <View style={styles.filterPreviewRow}>
+              <Text style={styles.filterNotice}>{filterPreview ? '取景縮圖' : '色票預覽'}</Text>
+            </View>
 
             <ScrollView
               horizontal
@@ -571,146 +580,44 @@ export function CameraControls(
               )}
             </ScrollView>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={
-                false
-              }
-              contentContainerStyle={
-                styles.choices
-              }>
-              {visibleFilters.map(
-                filter => {
-                  const index =
-                    filters.indexOf(
-                      filter,
-                    );
+            <FilterStrip
+              category={filterCategory}
+              image={filterPreview}
+              disabled={props.isCapturing}
+              selectedIndex={props.filterIndex}
+              strength={props.filterStrength}
+              onSelect={props.onSelectFilter}
+            />
 
-                  return (
-                    <View
-                      key={
-                        filter.name
-                      }>
-                      {button(
-                        filter.name,
-                        () =>
-                          props.onSelectFilter(
-                            index,
-                          ),
-                        props.filterIndex ===
-                          index,
-                        props.isCapturing,
-                      )}
-                    </View>
-                  );
-                },
-              )}
-            </ScrollView>
-
-            <View
-              style={
-                styles.settings
-              }>
-              <Text
-                style={
-                  styles.label
-                }>
-                {
-                  filters[
-                    props.filterIndex
-                  ].name
-                }{' '}
-                · 強度{' '}
-                {Math.round(
-                  props.filterStrength *
-                    100,
-                )}
-                %
-              </Text>
-
-              {[0, 0.25, 0.5, 0.75, 1].map(
-                strength => (
-                  <Pressable
-                    key={strength}
-                    accessibilityRole="button"
-                    accessibilityLabel={`濾鏡強度 ${Math.round(strength * 100)}%`}
-                    accessibilityState={{
-                      selected:
-                        Math.abs(props.filterStrength - strength) < 0.01,
-                      disabled:
-                        props.isCapturing || props.filterIndex === 0,
-                    }}
-                    disabled={props.isCapturing || props.filterIndex === 0}
-                    onPress={() => props.onFilterStrength(strength)}
-                    style={[
-                      styles.percentCard,
-                      Math.abs(props.filterStrength - strength) < 0.01 && styles.selected,
-                    ]}>
-                    <View style={styles.percentTrack}>
-                      <View style={[styles.percentFill, {width: `${strength * 100}%`}]} />
-                    </View>
-                    <Text style={styles.percentText}>{Math.round(strength * 100)}%</Text>
-                  </Pressable>
-                ),
-              )}
-
-              {button(
-                '−',
-                () =>
-                  props.onFilterStrength(
-                    Math.max(
-                      0,
-                      Math.round(
-                        (props.filterStrength -
-                          0.1) *
-                          10,
-                      ) / 10,
-                    ),
-                  ),
-                false,
-                props.isCapturing ||
-                  props.filterIndex ===
-                    0 ||
-                  props.filterStrength <=
-                    0,
-              )}
-
-              {button(
-                '＋',
-                () =>
-                  props.onFilterStrength(
-                    Math.min(
-                      1,
-                      Math.round(
-                        (props.filterStrength +
-                          0.1) *
-                          10,
-                      ) / 10,
-                    ),
-                  ),
-                false,
-                props.isCapturing ||
-                  props.filterIndex ===
-                    0 ||
-                  props.filterStrength >=
-                    1,
-              )}
-
-              {button(
-                '重設',
-                () => {
-                  props.onSelectFilter(
-                    0,
-                  );
-
-                  props.onFilterStrength(
-                    1,
-                  );
-                },
-                false,
-                props.isCapturing,
-              )}
-            </View>
+            {props.filterIndex !== 0 && (
+              <View style={styles.filterStrengthRow}>
+                <Text style={styles.label}>{filters[props.filterIndex].name} · {Math.round(props.filterStrength * 100)}%</Text>
+                <View
+                  accessible
+                  accessibilityRole="adjustable"
+                  accessibilityLabel="濾鏡強度"
+                  accessibilityState={{disabled: props.isCapturing}}
+                  accessibilityValue={{min: 0, max: 100, now: Math.round(props.filterStrength * 100)}}
+                  accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
+                  onAccessibilityAction={event => {
+                    if (props.isCapturing) return;
+                    const delta = event.nativeEvent.actionName === 'increment' ? .05 : -.05;
+                    changeFilterStrength(props.filterStrength + delta);
+                  }}
+                  onLayout={event => {filterStrengthWidth.current = event.nativeEvent.layout.width;}}
+                  onStartShouldSetResponder={() => !props.isCapturing}
+                  onResponderGrant={event => changeFilterStrength(event.nativeEvent.locationX / filterStrengthWidth.current)}
+                  onResponderMove={event => {
+                    if (!props.isCapturing) changeFilterStrength(event.nativeEvent.locationX / filterStrengthWidth.current);
+                  }}
+                  style={styles.filterStrengthSlider}>
+                  <View pointerEvents="none" style={styles.filterStrengthTrack}>
+                    <View style={[styles.filterStrengthFill, {width: `${props.filterStrength * 100}%`}]} />
+                    <View style={[styles.filterStrengthThumb, {left: `${props.filterStrength * 100}%`}]} />
+                  </View>
+                </View>
+              </View>
+            )}
           </View>
         )}
 
@@ -794,13 +701,7 @@ export function CameraControls(
                             ],
                         },
                       ]}>
-                      <PoseDrawing
-                        variant={
-                          template
-                            .silhouette
-                            .variant
-                        }
-                      />
+                      <PoseDrawing variant={props.template.silhouette.variant} />
                     </View>
 
                     <GuideRenderer
@@ -1083,8 +984,9 @@ export function CameraControls(
           contentContainerStyle={
             [styles.tabs, isIOS && styles.iosTabs]
           }>
-          {tabButton('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
 
+
+          {tabButton('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
           {tabButton(
             '情境', Images,
             () =>
@@ -1257,6 +1159,7 @@ const styles =
       paddingVertical: 9,
     },
 
+    filterPreviewRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14},
     filterNotice: {
       color: '#c8d0d6',
       fontSize: 12,
@@ -1265,37 +1168,12 @@ const styles =
       paddingTop: 8,
     },
 
-    percentCard: {
-      width: 54,
-      height: 44,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 5,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: '#394149',
-      backgroundColor: '#202830',
-    },
 
-    percentTrack: {
-      width: 34,
-      height: 4,
-      borderRadius: 2,
-      overflow: 'hidden',
-      backgroundColor: '#4b555d',
-    },
-
-    percentFill: {
-      height: 4,
-      borderRadius: 2,
-      backgroundColor: '#e1bd78',
-    },
-
-    percentText: {
-      color: '#fff0cf',
-      fontSize: 11,
-      fontWeight: '700',
-    },
+    filterStrengthRow: {paddingHorizontal: 24, alignItems: 'stretch'},
+    filterStrengthSlider: {height: 44, justifyContent: 'center'},
+    filterStrengthTrack: {height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, justifyContent: 'center'},
+    filterStrengthFill: {height: 4, borderRadius: 2, backgroundColor: colors.primary},
+    filterStrengthThumb: {position: 'absolute', width: 18, height: 18, marginLeft: -9, borderRadius: 9, backgroundColor: colors.primarySoft},
 
     iosDock: {paddingTop: 6, borderTopLeftRadius: 18, borderTopRightRadius: 18, shadowOpacity: .24},
     iosCaptureTools: {alignSelf: 'center', flexWrap: 'nowrap', gap: 2, paddingHorizontal: 3,

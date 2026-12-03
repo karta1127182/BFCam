@@ -4,6 +4,8 @@ import CoreVideo
 import QuartzCore
 import AVFoundation
 import Foundation
+import Metal
+import UIKit
 import ExpoModulesCore
 
 extension CameraView {
@@ -63,27 +65,82 @@ extension CameraView {
     }
   }
 
+  // Called on sessionQueue. Filters and composition analysis share one video output.
+  private func bfcamPreviewFrames(aspect: CGFloat) -> BFCamPreviewFrames? {
+    guard let session, session.isRunning else { return nil }
+    if let frames = bfcamFrames, session.outputs.contains(frames.output) { return frames }
+
+    let frames = BFCamPreviewFrames(aspect: aspect)
+    session.beginConfiguration()
+    defer { session.commitConfiguration() }
+    guard session.canAddOutput(frames.output) else { return nil }
+    session.addOutput(frames.output)
+    if let connection = frames.output.connection(with: .video) {
+      if connection.isVideoOrientationSupported { connection.videoOrientation = .portrait }
+      if connection.isVideoMirroringSupported {
+        connection.automaticallyAdjustsVideoMirroring = false
+        connection.isVideoMirrored = presetCamera == .front
+      }
+    }
+    bfcamFrames = frames
+    return frames
+  }
+
   func bfcamPreview(_ promise: Promise) {
     let aspect = bounds.width / max(1, bounds.height)
     sessionQueue.async { [weak self] in
-      guard let self, let session = self.session, session.isRunning else {promise.resolve(nil);return}
-      if self.bfcamFrames == nil {
-        let frames = BFCamPreviewFrames(aspect: aspect)
-        session.beginConfiguration()
-        guard session.canAddOutput(frames.output) else {session.commitConfiguration();promise.reject("BFCAM_PREVIEW_UNAVAILABLE","此鏡頭無法同時提供分析預覽");return}
-        session.addOutput(frames.output)
-        if let connection = frames.output.connection(with: .video) {
-          if connection.isVideoOrientationSupported {connection.videoOrientation = .portrait}
-          if connection.isVideoMirroringSupported {connection.automaticallyAdjustsVideoMirroring=false;connection.isVideoMirrored=self.presetCamera == .front}
-        }
-        session.commitConfiguration(); self.bfcamFrames=frames
+      guard let self, let session = self.session, session.isRunning else { promise.resolve(nil); return }
+      guard let frames = self.bfcamPreviewFrames(aspect: aspect) else {
+        promise.reject("BFCAM_PREVIEW_UNAVAILABLE", "此鏡頭無法同時提供分析預覽")
+        return
       }
-      self.bfcamFrames?.output.connection(with: .video)?.isEnabled=true
-      do {promise.resolve(try self.bfcamFrames?.snapshot())}
-      catch {promise.reject("BFCAM_PREVIEW_FAILED",error.localizedDescription)}
+      frames.setSampling(true)
+      frames.output.connection(with: .video)?.isEnabled = true
+      do { promise.resolve(try frames.snapshot()) }
+      catch { promise.reject("BFCAM_PREVIEW_FAILED", error.localizedDescription) }
     }
   }
+
+  func bfcamSetPreviewFilter(_ matrix: [Double], promise: Promise) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { promise.resolve(false); return }
+      if matrix.isEmpty {
+        self.bfcamFilterView?.isHidden = true
+        self.bfcamFilterView?.reset()
+        self.sessionQueue.async { [weak self] in
+          self?.bfcamFrames?.setFilterView(nil)
+          promise.resolve(true)
+        }
+        return
+      }
+      guard matrix.count == 20, matrix.allSatisfy({ $0.isFinite }),
+        let renderer = self.bfcamFilterView ?? BFCamFilterView(cameraBounds: self.bounds) else {
+        promise.resolve(false)
+        return
+      }
+      if self.bfcamFilterView == nil {
+        self.bfcamFilterView = renderer
+        self.addSubview(renderer)
+      }
+      renderer.matrix = matrix
+      renderer.frame = self.bounds
+      renderer.isHidden = false
+      let aspect = self.bounds.width / max(1, self.bounds.height)
+      self.sessionQueue.async { [weak self] in
+        guard let self, let frames = self.bfcamPreviewFrames(aspect: aspect) else {
+          promise.resolve(false)
+          return
+        }
+        frames.setFilterView(renderer)
+        frames.output.connection(with: .video)?.isEnabled = true
+        DispatchQueue.main.async { renderer.whenRendered { promise.resolve($0) } }
+      }
+    }
+  }
+
   func bfcamDisposePreview() {
+    bfcamFilterView?.removeFromSuperview()
+    bfcamFilterView = nil
     sessionQueue.async {
       self.bfcamFrames?.output.setSampleBufferDelegate(nil,queue:nil)
       self.bfcamFrames=nil
@@ -92,21 +149,43 @@ extension CameraView {
   func bfcamStopPreview() {
     sessionQueue.async { [weak self] in
       guard let self, let frames=self.bfcamFrames else {return}
-      // Do not rebuild the capture graph while a still photo may be in flight.
-      frames.output.connection(with: .video)?.isEnabled=false
-      frames.clear()
+      frames.setSampling(false)
+      // Leave the shared output enabled while it renders a live filter.
+      if !frames.hasFilter { frames.output.connection(with: .video)?.isEnabled = false }
     }
   }
 
 }
 
-// Retain only a downsampled JPEG, never a capture-pool pixel buffer.
+// Analysis retains a downsampled JPEG. The renderer keeps at most one pending frame.
 final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   let output=AVCaptureVideoDataOutput()
   let aspect: CGFloat
   private let context=CIContext(options:[.cacheIntermediates:false])
   private let lock=NSLock()
   private var encoded: Data?
+  private var sampling = false
+  private weak var filterView: BFCamFilterView?
+
+  var hasFilter: Bool {
+    lock.lock(); defer { lock.unlock() }
+    return filterView != nil
+  }
+
+  func setFilterView(_ view: BFCamFilterView?) {
+    lock.lock()
+    filterView = view
+    let enabled = sampling || view != nil
+    lock.unlock()
+    output.connection(with: .video)?.isEnabled = enabled
+  }
+
+  func setSampling(_ value: Bool) {
+    lock.lock()
+    sampling = value
+    if !value { encoded = nil; timestamp = 0 }
+    lock.unlock()
+  }
   private var timestamp: CFTimeInterval=0
   private var lastFrame: CFTimeInterval=0
   init(aspect: CGFloat) {
@@ -117,7 +196,13 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   }
   func captureOutput(_ output: AVCaptureOutput,didOutput sampleBuffer: CMSampleBuffer,from connection: AVCaptureConnection) {
     let now=CACurrentMediaTime()
-    guard now-lastFrame>=0.25,let buffer=CMSampleBufferGetImageBuffer(sampleBuffer) else {return}
+    guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+    lock.lock()
+    let renderer = filterView
+    let needsSnapshot = sampling
+    lock.unlock()
+    renderer?.submit(buffer)
+    guard needsSnapshot, now - lastFrame >= 0.25 else { return }
     lastFrame=now
     let image=CIImage(cvPixelBuffer:buffer);let size=image.extent
     let width=min(size.width,size.height*aspect),height=min(size.height,size.width/max(0.01,aspect))
@@ -125,13 +210,139 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     let scale=min(1,1024/max(width,height))
     let resized=image.cropped(to:crop).transformed(by:CGAffineTransform(translationX:-crop.minX,y:-crop.minY)).transformed(by:CGAffineTransform(scaleX:scale,y:scale))
     let data=context.jpegRepresentation(of:resized,colorSpace:CGColorSpaceCreateDeviceRGB(),options:[:])
-    lock.lock();encoded=data;timestamp=now;lock.unlock()
+    lock.lock()
+    if sampling { encoded = data; timestamp = now }
+    lock.unlock()
   }
-  func clear() {lock.lock();encoded=nil;timestamp=0;lock.unlock()}
   func snapshot() throws -> String? {
     lock.lock();let data=encoded;let age=CACurrentMediaTime()-timestamp;lock.unlock()
     guard let data,age<2 else {return nil}
     let file=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("bfcam-preview-analysis-\(UUID().uuidString).jpg")
     try data.write(to:file);return file.absoluteString
+  }
+}
+
+
+// Metal uses the same color matrix as photo export and keeps Expo's original
+// camera layer underneath, including while the first filtered frame is pending.
+final class BFCamFilterView: UIView {
+  override class var layerClass: AnyClass { CAMetalLayer.self }
+  private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+  var matrix: [Double] = []
+  private let context: CIContext
+  private let commands: MTLCommandQueue
+  private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+  private let frameLock = NSLock()
+  private var pending: CVPixelBuffer?
+  private var drawScheduled = false
+  private var lastSubmitted = 0.0
+  private var renderGeneration = 0
+  private var hasRendered = false
+  private var firstFrame: ((Bool) -> Void)?
+
+  init?(cameraBounds: CGRect) {
+    guard let device = MTLCreateSystemDefaultDevice(), let commands = device.makeCommandQueue() else { return nil }
+    self.commands = commands
+    self.context = CIContext(mtlDevice: device, options: [
+      .workingColorSpace: NSNull(),
+      .cacheIntermediates: false
+    ])
+    super.init(frame: cameraBounds)
+    autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    isUserInteractionEnabled = false
+    isOpaque = false
+    metalLayer.device = device
+    metalLayer.pixelFormat = .bgra8Unorm
+    metalLayer.framebufferOnly = false
+    metalLayer.colorspace = colorSpace
+    metalLayer.zPosition = 1
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) is unsupported") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let scale = window?.screen.scale ?? contentScaleFactor
+    metalLayer.contentsScale = scale
+    metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+  }
+
+  func whenRendered(_ completion: @escaping (Bool) -> Void) {
+    if hasRendered { completion(true); return }
+    firstFrame?(false)
+    firstFrame = completion
+    renderGeneration += 1
+    let generation = renderGeneration
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+      guard let self, self.renderGeneration == generation else { return }
+      self.finishFirstFrame(false)
+    }
+  }
+
+  private func finishFirstFrame(_ success: Bool) {
+    let completion = firstFrame
+    firstFrame = nil
+    completion?(success)
+  }
+
+  func submit(_ buffer: CVPixelBuffer) {
+    frameLock.lock()
+    let now = CACurrentMediaTime()
+    guard !drawScheduled, now - lastSubmitted >= 1.0 / 30 else { frameLock.unlock(); return }
+    lastSubmitted = now
+    pending = buffer
+    drawScheduled = true
+    frameLock.unlock()
+    DispatchQueue.main.async { [weak self] in self?.drawFrame() }
+  }
+
+  func reset() {
+    frameLock.lock()
+    pending = nil
+    frameLock.unlock()
+    hasRendered = false
+    renderGeneration += 1
+    finishFirstFrame(false)
+  }
+
+  private func drawFrame() {
+    frameLock.lock()
+    let buffer = pending
+    pending = nil
+    drawScheduled = false
+    frameLock.unlock()
+    guard !isHidden, window != nil, matrix.count == 20, let buffer else { return }
+    layoutIfNeeded()
+    guard metalLayer.drawableSize.width > 0, metalLayer.drawableSize.height > 0,
+      let drawable = metalLayer.nextDrawable(), let command = commands.makeCommandBuffer() else { return }
+    let image = CIImage(cvPixelBuffer: buffer)
+    let bounds = CGRect(x: 0, y: 0, width: drawable.texture.width, height: drawable.texture.height)
+    let extent = image.extent
+    guard extent.width > 0, extent.height > 0 else { return }
+    let scale = max(bounds.width / extent.width, bounds.height / extent.height)
+    let fitted = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+    let centered = fitted.transformed(by: CGAffineTransform(
+      translationX: bounds.midX - fitted.extent.midX, y: bounds.midY - fitted.extent.midY))
+    func vector(_ start: Int) -> CIVector {
+      CIVector(x: matrix[start], y: matrix[start + 1], z: matrix[start + 2], w: matrix[start + 3])
+    }
+    let filtered = centered.applyingFilter("CIColorMatrix", parameters: [
+      "inputRVector": vector(0), "inputGVector": vector(5),
+      "inputBVector": vector(10), "inputAVector": vector(15),
+      "inputBiasVector": CIVector(x: matrix[4], y: matrix[9], z: matrix[14], w: matrix[19])
+    ])
+    context.render(filtered, to: drawable.texture, commandBuffer: command, bounds: bounds, colorSpace: colorSpace)
+    if !hasRendered {
+      command.addCompletedHandler { [weak self] result in
+        let success = result.status == .completed
+        DispatchQueue.main.async {
+          guard let self, success, !self.isHidden else { return }
+          self.hasRendered = true
+          self.finishFirstFrame(true)
+        }
+      }
+    }
+    command.present(drawable)
+    command.commit()
   }
 }

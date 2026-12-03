@@ -1,6 +1,6 @@
 import {Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {StyleSheet} from 'react-native';
+import {Platform, StyleSheet} from 'react-native';
 import {CameraView, type CameraType, type VideoQuality} from 'expo-camera';
 import {Gesture, GestureDetector, type GestureType} from 'react-native-gesture-handler';
 import {runOnJS, useAnimatedReaction, type SharedValue} from 'react-native-reanimated';
@@ -22,9 +22,10 @@ type Props = {
   torchEnabled: boolean;
   zoom: SharedValue<number>;
   isActive: boolean;
+  previewFilterMatrix: number[];
 };
 
-export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality}: Props) {
+export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
   const [cameraStarted, setCameraStarted] = useState(false);
   const [capabilities, setCapabilities] = useState(fallbackCameraCapabilities);
   const [expoZoom, setExpoZoom] = useState(0);
@@ -62,6 +63,37 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
       if (focusTimer.current) clearTimeout(focusTimer.current);
     };
   }, []);
+
+  const [previewFilterUnavailable, setPreviewFilterUnavailable] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !cameraStarted || !isActive) return;
+    let current = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const filtered = previewFilterMatrix.length > 0;
+    const camera = cameraRef.current;
+    if (!camera) return;
+
+    setPreviewFilterUnavailable(false);
+    const apply = async (attempt: number) => {
+      let applied = false;
+      try {
+        applied = await camera.setBFCamPreviewFilterAsync(previewFilterMatrix);
+      } catch {
+        // The native session can temporarily reject updates while starting.
+      }
+      if (!current || cameraRef.current !== camera) return;
+      if (filtered && !applied && attempt < 2) {
+        retry = setTimeout(() => {void apply(attempt + 1);}, 250);
+        return;
+      }
+      setPreviewFilterUnavailable(filtered && !applied);
+    };
+    void apply(0);
+    return () => {
+      current = false;
+      if (retry !== undefined) clearTimeout(retry);
+    };
+  }, [cameraRef, cameraStarted, isActive, position, previewFilterMatrix, selectedLens]);
 
   const syncZoom = useCallback((value: number) => {
     if (!cameraStarted) return;
@@ -179,6 +211,9 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
         flash={mode === 'picture' && torchEnabled ? position === 'front' ? 'screen' : capabilities.hasFlash ? 'on' : 'off' : 'off'}
         onCameraReady={handleStarted}
         onMountError={event => {setCameraStarted(false); onError(new Error(event.message));}} />}
+      {previewFilterMatrix.length > 0 && previewFilterUnavailable && <Text pointerEvents="none" style={styles.previewFilterMessage}>
+        即時濾鏡暫不可用，拍照後會套用。
+      </Text>}
       {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x - 24, top: focusPoint.y - 24}]} />}
       {meteringLocked && <Text pointerEvents="none" style={styles.focusMessage}>AE/AF 鎖定 · 點一下解除</Text>}
       {exposure !== 0 && <Text pointerEvents="none" style={[styles.focusMessage,{top: '55%'}]}>EV {exposure > 0 ? '+' : ''}{exposure.toFixed(1)}</Text>}
@@ -187,6 +222,7 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
   </GestureDetector>;
 }
 const styles = StyleSheet.create({
+  previewFilterMessage: {position: 'absolute', bottom: 12, alignSelf: 'center', color: '#fff0cf', backgroundColor: 'rgba(0,0,0,.7)', padding: 8, borderRadius: 8},
   fill: {flex: 1},
   focusRing: {position: 'absolute', width: 48, height: 48, borderRadius: 8, borderWidth: 2, borderColor: '#ffe49a', backgroundColor: 'rgba(255,228,154,.05)'},
   focusMessage: {position: 'absolute', top: '45%', alignSelf: 'center', color: '#fff0cf', backgroundColor: 'rgba(0,0,0,.65)', padding: 8, borderRadius: 8},
