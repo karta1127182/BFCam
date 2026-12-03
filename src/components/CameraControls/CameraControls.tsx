@@ -80,6 +80,7 @@ type Props = {
    * 智慧構圖目前是否啟用
    */
   smartCompositionActive: boolean;
+  canAdjustSmartPose?: boolean;
 
   onCapture: () => void;
   onVideoMode?: () => void;
@@ -145,7 +146,8 @@ export function CameraControls(
     >(null);
 
   const {height: windowHeight, width: windowWidth} = useWindowDimensions();
-  const canAdjustOutline = !props.foodComposition && !props.smartCompositionActive && !props.isDetecting;
+  const canAdjustOutline = !props.foodComposition && !props.isDetecting &&
+    (!props.smartCompositionActive || props.canAdjustSmartPose);
   const panelProgress = useRef(new Animated.Value(1)).current;
   const shutterScale = useRef(new Animated.Value(1)).current;
   const reduceMotion = useRef(false);

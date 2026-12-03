@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import type {PhotoGeometry, RetouchSettings} from '../../filters';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Check} from 'lucide-react-native';
+import {Camera, Check} from 'lucide-react-native';
 import {colors, radii} from '../../theme';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {
@@ -70,6 +70,7 @@ import {guidedScenes, guidedSceneTemplateIndex, type GuidedScene} from '../../sc
 import {SmartCompositionHint} from '../../components/SmartCompositionHint/SmartCompositionHint';
 import {createSmartCompositionResetState, createSmartCompositionRuntime, resetSmartCompositionRuntime} from '../../utils/smartCompositionState';
 import {compositionPlacementForPose} from '../../utils/posePlacement';
+import {autoCaptureCompositionMinimum, scoreFaceComposition} from '../../utils/compositionScore';
 
 export function CameraScreen() {
   const insets = useSafeAreaInsets();
@@ -194,7 +195,15 @@ export function CameraScreen() {
 
   const [smartGeometry, setSmartGeometry] = useState<SmartSubjectGeometry | null>(null);
   const [smartGeometryVisible, setSmartGeometryVisible] = useState(true);
-  const visibleSilhouette = smartCompositionActive ? smartGeometryVisible && smartGeometry !== null : silhouetteVisible;
+  const [smartReferencePose, setSmartReferencePose] = useState(false);
+  const smartCompositionRuntimeRef = useRef(createSmartCompositionRuntime());
+  const androidSmartComposition = Platform.OS === 'android' && smartCompositionActive;
+  const canAdjustSmartPose = androidSmartComposition &&
+    (smartReferencePose || Boolean(smartGeometry?.pose) ||
+      smartCompositionRuntimeRef.current.faceTracking || detectedFaces.length > 0);
+  const visibleSilhouette = smartCompositionActive && !smartReferencePose
+    ? smartGeometryVisible && (smartGeometry !== null || canAdjustSmartPose)
+    : silhouetteVisible;
 
   const [recommendations, setRecommendations] =
     useState<CompositionRecommendation[]>([]);
@@ -203,7 +212,6 @@ export function CameraScreen() {
   const lastAutoCaptureAt = useRef(-Infinity);
   const [sceneDetectionNotice, setSceneDetectionNotice] = useState('');
   const smartAnalysisRequestRef = useRef(0);
-  const smartCompositionRuntimeRef = useRef(createSmartCompositionRuntime());
 
   const resetSmartComposition = useCallback(() => {
     smartAnalysisRequestRef.current++;
@@ -212,6 +220,7 @@ export function CameraScreen() {
     setSmartCompositionActive(reset.smartCompositionActive);
     setDetectedFaces(reset.detectedFaces);
     setSmartGeometry(reset.smartGeometry);
+    setSmartReferencePose(false);
     setRecommendations(reset.recommendations);
     setSmartHint(reset.smartHint);
     setSceneDetectionNotice(reset.sceneDetectionNotice);
@@ -232,7 +241,8 @@ export function CameraScreen() {
     if (now - runtime.lastLiveFaceUpdate < 180) return;
     runtime.lastLiveFaceUpdate = now;
 
-    const tracked = updateLiveComposition(runtime.tracking, faces, now,
+    const trackingFaces = !videoMode && Platform.OS === 'android' && faces.length !== 1 ? [] : faces;
+    const tracked = updateLiveComposition(runtime.tracking, trackingFaces, now,
       videoMode ? compositionTemplates[0].silhouette : runtime.liveSilhouette ?? undefined, position === 'front');
     const hint = now - tracked.hintTime <= 450 ? tracked.hint : '';
     if (videoMode) setVideoHint(hint);
@@ -624,25 +634,28 @@ export function CameraScreen() {
   ]);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || !autoCaptureEnabled || !smartCompositionActive ||
+    if (!androidSmartComposition || !autoCaptureEnabled || !silhouetteLocked ||
       !appActive || !cameraReady || videoMode || pendingPhotoPath || isCapturing ||
       isDetecting || recommendations.length || trial.plansVisible) return;
 
     const timer = setInterval(() => {
       const {faceTracking, tracking} = smartCompositionRuntimeRef.current;
       const now = Date.now();
-      if (!readyRef.current || captureLock.current || !faceTracking ||
-        tracking.confidence < .6 || tracking.repeats < 2 ||
-        tracking.hint !== '保持不動' || tracking.candidate !== tracking.hint ||
-        now - tracking.hintTime > 450 || now - lastAutoCaptureAt.current < 6000) return;
+      if (!readyRef.current || captureLock.current || !faceTracking || !tracking.subject ||
+        tracking.confidence < .6 || now - tracking.time > 450 ||
+        now - lastAutoCaptureAt.current < 6000) return;
+
+      const faces = [tracking.subject];
+      const score = scoreFaceComposition(position === 'front' ? mirrorFaceBounds(faces) : faces, baseTemplate);
+      if ((score?.total ?? 0) < autoCaptureCompositionMinimum) return;
 
       lastAutoCaptureAt.current = now;
       void capture();
     }, 800);
 
     return () => clearInterval(timer);
-  }, [appActive, autoCaptureEnabled, cameraReady, capture, isCapturing, isDetecting,
-    pendingPhotoPath, recommendations.length, smartCompositionActive, trial.plansVisible, videoMode]);
+  }, [androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture,
+    isCapturing, isDetecting, pendingPhotoPath, position, recommendations.length, silhouetteLocked, trial.plansVisible, videoMode]);
 
   /**
    * 儲存編輯完成照片
@@ -782,6 +795,7 @@ export function CameraScreen() {
 
     setFoodComposition(null);
     setSmartGeometry(null);
+    setSmartReferencePose(false);
     setDetectedFaces([]);
     setRecommendations([]);
     resetSmartCompositionRuntime(smartCompositionRuntimeRef.current);
@@ -1109,7 +1123,12 @@ export function CameraScreen() {
     const nextPose = poseCatalog.find(item => item.id === value) ?? poseCatalog[0];
     setFoodComposition(null);
     setPose(nextPose.id);
-    resetSmartComposition();
+    if (androidSmartComposition) {
+      setSmartReferencePose(true);
+      setRecommendations([]);
+    } else {
+      resetSmartComposition();
+    }
     setSilhouetteVisible(true);
     setSilhouetteAnchor(compositionPlacementForPose(nextPose, targetTemplate.silhouette));
     setSilhouetteRotationOffset(0);
@@ -1208,7 +1227,7 @@ export function CameraScreen() {
         <View
           style={styles.cameraFill}
           pointerEvents={
-            !videoMode && !smartCompositionActive && !foodComposition && !silhouetteLocked &&
+            !videoMode && (!smartCompositionActive || smartReferencePose) && !foodComposition && !silhouetteLocked &&
             visibleSilhouette
               ? 'none'
               : 'auto'
@@ -1242,10 +1261,11 @@ export function CameraScreen() {
           foodComposition={foodComposition}
           detectedFoodAngle={detectedFoodAngle}
           template={smartCompositionActive ? baseTemplate : template}
+          referenceSilhouette={smartReferencePose ? template.silhouette : undefined}
           guidesVisible={guideVisible}
           silhouetteVisible={visibleSilhouette}
           silhouetteOpacity={overlayOpacity}
-          silhouetteLocked={smartCompositionActive || silhouetteLocked}
+          silhouetteLocked={silhouetteLocked}
           silhouetteResetKey={silhouetteResetKey}
           detectedFaces={detectedFaces}
           smartGeometry={smartGeometry}
@@ -1311,11 +1331,11 @@ export function CameraScreen() {
         {Platform.OS === 'android' && smartCompositionActive && !isDetecting && recommendations.length === 0 && (
           <Pressable
             accessibilityRole="switch"
-            accessibilityLabel="穩定後自動拍攝"
+            accessibilityLabel="構圖達 80 分自動拍攝"
             accessibilityState={{checked: autoCaptureEnabled}}
             onPress={() => setAutoCaptureEnabled(enabled => !enabled)}
             style={[styles.autoCaptureSwitch, autoCaptureEnabled && styles.autoCaptureSwitchActive]}>
-            <Text style={styles.autoCaptureSwitchText}>穩定後自動拍攝</Text>
+            <Camera size={20} color={autoCaptureEnabled ? colors.primarySoft : colors.textSecondary} />
           </Pressable>
         )}
 
@@ -1325,7 +1345,7 @@ export function CameraScreen() {
           checkPose={checkCoachingPose}
           initiallyCollapsed
         /> : <SmartCompositionHint
-          text={smartCompositionActive ? smartHint : (guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '')}
+          text={smartCompositionActive ? (androidSmartComposition ? '' : smartHint) : (guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '')}
           notice={smartCompositionActive ? sceneDetectionNotice : ''}
         />}
         </>}
@@ -1427,6 +1447,7 @@ export function CameraScreen() {
         smartCompositionActive={
           smartCompositionActive
         }
+        canAdjustSmartPose={canAdjustSmartPose}
         onDetectComposition={
           detectComposition
         }
@@ -1485,14 +1506,18 @@ export function CameraScreen() {
           )
         }
         onToggleSilhouette={() => {
-          if (smartCompositionActive) setSmartGeometryVisible(value => !value);
+          if (smartCompositionActive && !smartReferencePose) setSmartGeometryVisible(value => !value);
           else setSilhouetteVisible(value => !value);
         }}
-        onToggleSilhouetteLock={() =>
-          setSilhouetteLocked(
-            value => !value,
-          )
-        }
+        onToggleSilhouetteLock={() => {
+          if (canAdjustSmartPose && !smartReferencePose) {
+            setSmartReferencePose(true);
+            setRecommendations([]);
+            setSilhouetteVisible(true);
+            setSilhouetteAnchor(compositionPlacementForPose(selectedPose, baseTemplate.silhouette));
+          }
+          setSilhouetteLocked(value => !value);
+        }}
         onToggleFollowZoom={() =>
           setFollowZoom(
             value => !value,
@@ -1504,9 +1529,8 @@ export function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
-  autoCaptureSwitch: {position: 'absolute', top: 12, right: 12, zIndex: 26, minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radii.pill, backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.textSecondary},
-  autoCaptureSwitchActive: {borderColor: colors.primary, borderWidth: 2},
-  autoCaptureSwitchText: {color: colors.primarySoft, fontWeight: '700'},
+  autoCaptureSwitch: {position: 'absolute', top: 12, left: 14, zIndex: 26, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.overlay, borderWidth: 2, borderColor: colors.textSecondary},
+  autoCaptureSwitchActive: {borderColor: colors.primary},
   saveNotice: {position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 18, paddingVertical: 13, borderRadius: 24, backgroundColor: colors.overlay, zIndex: 50},
   saveNoticeText: {color: colors.text, fontSize: 14, fontWeight: '600'},
   container: {

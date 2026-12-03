@@ -2,6 +2,12 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `1.1.6`，versionCode `16`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-03：智慧構圖修正測試 APK
+
+- REL-001、REL-003，相關 CAM-003、CMP-007、CMP-008、OVL-001。沿用 1.1.7（17）原生 APK，替換含輪廓調整及 80 分自動快門的 Hermes bundle，並用既有上傳憑證簽署。
+- APK 為 `artifacts/BFCam-1.1.7-17-smart-composition.apk`，311,060,613 bytes。SHA-256 為 `7fb666f780f4e357e5af6dc9eef5cb04c365de2df6e17f6fea4113a412d8815b`。
+- 已核對套件 `com.bfcam`、版本 1.1.7（17）、四種 ABI、v2／v3 簽章及 16 KB ZIP 對齊。手機安裝與實拍尚未驗收。
+
 ## 2026-12-03：版本 1.1.7（17）手機測試 APK
 
 - REL-001、REL-003，相關 CAM-003、REL-002：從本機 `BFCam-1.1.7-auto-shutter-upload.aab` 使用 bundletool 產生通用 APK，沿用既有上傳憑證。

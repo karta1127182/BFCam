@@ -1,14 +1,14 @@
 import {Text, View} from '../../i18n/components';
 import React from 'react';
 import {StyleSheet} from 'react-native';
-import type {CompositionScore} from '../../utils/compositionScore';
+import {autoCaptureCompositionMinimum, type CompositionScore} from '../../utils/compositionScore';
 import {colors, radii} from '../../theme';
 
 type Props = {score: CompositionScore | null};
 
 export function CompositionScoreBadge({score}: Props) {
   if (!score) return null;
-  const tone = score.total >= 80 ? styles.good : score.total >= 60 ? styles.fair : styles.needsWork;
+  const tone = score.total >= autoCaptureCompositionMinimum ? styles.good : score.total >= 60 ? styles.fair : styles.needsWork;
   return <View pointerEvents="none" style={[styles.badge, tone]}>
     <View style={styles.row}><Text style={styles.label}>構圖</Text><Text style={styles.score}>{score.total}</Text><Text style={styles.maximum}>/100</Text></View>
   </View>;

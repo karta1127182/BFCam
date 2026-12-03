@@ -32,10 +32,10 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     overlayOpacity: .4, silhouetteLocked: true, silhouetteVisible: true, followZoom: false,
     zoomLevel: 1, zoomOptions: [1, 2], zoomDisplayFactor: 1, onZoom: noop,
     template: getCompositionTemplate('centered'), smartCompositionActive: false,
-    onCapture: jest.fn(), onVideoMode: jest.fn(), onDetectComposition: noop, onClearComposition: noop, onSelectTemplate: jest.fn(),
+    onCapture: jest.fn(), onVideoMode: jest.fn(), onDetectComposition: noop, onClearComposition: jest.fn(), onSelectTemplate: jest.fn(),
     onSelectPose: jest.fn(), onApplyScenario: noop, onApplyGuidedScene: jest.fn(), onCycleOpacity: noop, onFlip: noop, onNextTemplate: noop,
     onResetSilhouette: noop, onRotateSilhouette: noop, onToggleFlash: noop, onToggleGuide: noop,
-    onToggleSilhouette: noop, onToggleSilhouetteLock: noop, onToggleFollowZoom: noop,
+    onToggleSilhouette: noop, onToggleSilhouetteLock: jest.fn(), onToggleFollowZoom: noop,
   };
   let renderer: ReactTestRenderer | undefined;
   const button = (label: string) => renderer!.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === label)!;
@@ -115,6 +115,12 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(props.onSelectPose).not.toHaveBeenCalled();
     await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive />);});
     expect(button('調整輪廓')).toBeUndefined();
+    await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive canAdjustSmartPose />);});
+    await act(async () => {button('調整輪廓').props.onPress();});
+    expect(props.onToggleSilhouetteLock).toHaveBeenCalledTimes(2);
+    expect(props.onClearComposition).not.toHaveBeenCalled();
+    await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive canAdjustSmartPose silhouetteLocked={false} />);});
+    expect(button('完成調整')).toBeDefined();
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();

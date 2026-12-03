@@ -9,7 +9,7 @@ import {DetectionOverlay} from '../DetectionOverlay/DetectionOverlay';
 import {CompositionScoreBadge} from '../CompositionScoreBadge/CompositionScoreBadge';
 import {scoreFaceComposition} from '../../utils/compositionScore';
 import {mirrorFaceBounds} from '../../utils/sceneComposition';
-import type {CompositionTemplate} from '../../types/composition';
+import type {CompositionTemplate, SilhouetteDefinition} from '../../types/composition';
 import type {NormalizedFaceBounds} from '../../utils/compositionRecommender';
 import type {SharedValue} from 'react-native-reanimated';
 import {PoseDetectionOverlay} from '../PoseDetectionOverlay/PoseDetectionOverlay';
@@ -19,6 +19,7 @@ type Props = {
   foodComposition?: FoodComposition | null;
   detectedFoodAngle?: FoodAngle;
   template: CompositionTemplate;
+  referenceSilhouette?: SilhouetteDefinition;
   guidesVisible: boolean;
   silhouetteVisible: boolean;
   silhouetteOpacity: number;
@@ -37,21 +38,22 @@ export function CompositionOverlay(props: Props) {
   const onLayout = (event: LayoutChangeEvent) => setSize(event.nativeEvent.layout);
   const displayFaces = props.mirrored ? mirrorFaceBounds(props.detectedFaces) : props.detectedFaces;
   const score = scoreFaceComposition(displayFaces, props.template);
+  const reference = props.referenceSilhouette ?? (!props.smartCompositionActive ? props.template.silhouette : undefined);
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={onLayout}>
       {!props.foodComposition && props.guidesVisible && <GuideRenderer guides={props.template.guides} />}
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
-      {props.smartCompositionActive && props.silhouetteVisible && props.smartGeometry &&
+      {props.smartCompositionActive && !reference && props.silhouetteVisible && props.smartGeometry &&
         <PoseDetectionOverlay geometry={props.smartGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}
       <CompositionScoreBadge score={score} />
       {props.foodComposition && props.silhouetteVisible && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, {opacity: props.silhouetteOpacity}]}><FoodCompositionDrawing config={props.foodComposition} detectedAngle={props.detectedFoodAngle} /></View>
       )}
-      {!props.smartCompositionActive && !props.foodComposition && props.silhouetteVisible && size.width > 0 && (
+      {reference && !props.foodComposition && props.silhouetteVisible && size.width > 0 && (
         <Silhouette
-          key={props.template.silhouette.variant}
-          definition={props.template.silhouette}
+          key={reference.variant}
+          definition={reference}
           containerWidth={size.width}
           containerHeight={size.height}
           opacity={props.silhouetteOpacity}

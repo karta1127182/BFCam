@@ -9,6 +9,8 @@ export type CompositionScore = {
   hint: string;
 };
 
+export const autoCaptureCompositionMinimum = 80;
+
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 export function scoreFaceComposition(faces: NormalizedFaceBounds[], template: CompositionTemplate): CompositionScore | null {
