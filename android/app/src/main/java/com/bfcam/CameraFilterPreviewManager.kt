@@ -1,11 +1,8 @@
 package com.bfcam
 
-import android.graphics.Canvas
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
-import android.view.TextureView
 import android.view.View
-import android.view.ViewGroup
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
@@ -39,43 +36,9 @@ class CameraFilterPreviewManager : ReactViewManager() {
 }
 
 private class CameraFilterPreviewView(context: ThemedReactContext) : ReactViewGroup(context) {
-  private var preview: TextureView? = null
-  private var paint: Paint? = null
-
-  fun updateFilter(next: Paint?) {
-    paint = next
-    updatePreview(force = true)
-    invalidate()
-  }
-
-  override fun dispatchDraw(canvas: Canvas) {
-    // CameraX can replace its TextureView when reconnecting the camera.
-    if (paint != null) updatePreview()
-    super.dispatchDraw(canvas)
-  }
-
-  override fun onDetachedFromWindow() {
-    preview?.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-    preview = null
-    super.onDetachedFromWindow()
-  }
-
-  private fun updatePreview(force: Boolean = false) {
-    val next = if (paint != null) findTexture(this) else null
-    if (!force && preview === next) return
-    if (preview !== next) preview?.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-    preview = next
-    next?.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
-  }
-
-  private fun findTexture(view: View): TextureView? {
-    if (view is TextureView) return view
-    if (view is ViewGroup) {
-      for (index in 0 until view.childCount) {
-        val texture = findTexture(view.getChildAt(index))
-        if (texture != null) return texture
-      }
-    }
-    return null
+  fun updateFilter(paint: Paint?) {
+    // Compose the camera subtree so CameraX can replace its preview view freely.
+    setLayerType(if (paint == null) View.LAYER_TYPE_NONE else View.LAYER_TYPE_HARDWARE, paint)
+    if (paint != null) setLayerPaint(paint)
   }
 }

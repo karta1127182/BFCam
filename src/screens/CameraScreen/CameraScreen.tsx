@@ -10,7 +10,6 @@ import React, {
 import type {PhotoGeometry, RetouchSettings} from '../../filters';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Check} from 'lucide-react-native';
-import {Skia} from '@shopify/react-native-skia';
 import {colors, radii} from '../../theme';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {
@@ -540,25 +539,6 @@ export function CameraScreen() {
 
     description: `${baseTemplate.description} ${selectedPose.hint}`,
   };
-
-  const sampleFilterPreview = useCallback(async () => {
-    if (!appActive || !readyRef.current || captureLock.current) return null;
-    captureLock.current = true;
-    try {
-      const photo = await photoOutput.capturePhoto({flashMode: 'off', enableShutterSound: false}, {});
-      try {
-        const image = await photo.toImageAsync();
-        try {
-          const scale = Math.min(1, 240 / Math.max(image.width, image.height));
-          const thumbnail = await image.resizeAsync(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
-          try {
-            const {buffer} = await thumbnail.toEncodedImageDataAsync('jpg', 80);
-            return Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer)));
-          } finally {thumbnail.dispose();}
-        } finally {image.dispose();}
-      } finally {photo.dispose();}
-    } finally {captureLock.current = false;}
-  }, [appActive, photoOutput]);
 
   // Shares the capture lock with shutter and smart composition; never exports these samples.
   const checkCoachingPose = useCallback(async () => {
@@ -1158,7 +1138,6 @@ export function CameraScreen() {
       setRecommendations([]);
       setRecommendedPosePersonCount(null);
       setSilhouetteLocked(false);
-      setAutoCaptureEnabled(false);
     } else {
       resetSmartComposition();
     }
@@ -1428,8 +1407,6 @@ export function CameraScreen() {
         cameraError={cameraError}
         onRetryCamera={restartCamera}
         filterIndex={filterIndex}
-        sampleFilterPreview={sampleFilterPreview}
-        filterPreviewCameraId={device.id}
         filterStrength={
           filterStrength
         }
@@ -1479,6 +1456,11 @@ export function CameraScreen() {
           smartCompositionActive
         }
         canAdjustSmartPose={canAdjustSmartPose}
+        autoCaptureEnabled={autoCaptureEnabled}
+        onToggleAutoCapture={androidSmartComposition ? () => {
+          autoCaptureArmedAt.current = autoCaptureEnabled ? Infinity : Date.now();
+          setAutoCaptureEnabled(!autoCaptureEnabled);
+        } : undefined}
         onDetectComposition={
           detectComposition
         }
@@ -1552,9 +1534,8 @@ export function CameraScreen() {
             setRecommendations([]);
             setRecommendedPosePersonCount(null);
           }
-          if (androidSmartComposition && canAdjustSmartPose) {
-            if (!silhouetteLocked) autoCaptureArmedAt.current = Date.now();
-            setAutoCaptureEnabled(!silhouetteLocked);
+          if (androidSmartComposition && autoCaptureEnabled) {
+            autoCaptureArmedAt.current = silhouetteLocked ? Infinity : Date.now();
           }
           setSilhouetteLocked(!silhouetteLocked);
         }}

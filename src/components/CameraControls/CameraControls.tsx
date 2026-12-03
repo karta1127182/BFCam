@@ -1,9 +1,8 @@
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
-import type {SkImage} from '@shopify/react-native-skia';
+import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, Check, ChevronDown, Ellipsis, Grid3X3, Images, PersonStanding, SwitchCamera, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, Check, ChevronDown, Ellipsis, Grid3X3, Images, PersonStanding, SwitchCamera, Timer, TimerOff, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {guidedScenes, guidedSceneOptions, guidedSceneTemplateIndex, type GuidedScene} from '../../scenarios/guidedCapture';
 import {compositionTemplates} from '../../templates';
@@ -45,8 +44,6 @@ type Props = {
 
   filterIndex: number;
   filterStrength: number;
-  sampleFilterPreview?: () => Promise<SkImage | null>;
-  filterPreviewCameraId?: string;
 
   onSelectFilter: (
     index: number,
@@ -84,6 +81,8 @@ type Props = {
    * 智慧構圖目前是否啟用
    */
   smartCompositionActive: boolean;
+  autoCaptureEnabled?: boolean;
+  onToggleAutoCapture?: () => void;
   canAdjustSmartPose?: boolean;
 
   onCapture: () => void;
@@ -190,24 +189,6 @@ export function CameraControls(
     filterCategory,
     setFilterCategory,
   ] = useState('全部');
-  const {sampleFilterPreview, cameraReady, filterPreviewCameraId} = props;
-  const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewRevision, setPreviewRevision] = useState(0);
-  useEffect(() => {
-    setFilterPreview(null);
-    setPreviewLoading(false);
-    if (panel !== 'filters' || !cameraReady || !sampleFilterPreview) return;
-    let current = true;
-    setPreviewLoading(true);
-    sampleFilterPreview().then(image => {
-      if (current) setFilterPreview(image);
-    }).catch(() => undefined).finally(() => {
-      if (current) setPreviewLoading(false);
-    });
-    return () => {current = false;};
-  }, [panel, cameraReady, sampleFilterPreview, filterPreviewCameraId, previewRevision]);
-
   const [silhouettePoseGroup, setSilhouettePoseGroup] =
     useState<SilhouettePoseGroup | null>(null);
 
@@ -286,6 +267,15 @@ export function CameraControls(
     </Pressable>
   );
 
+  const toolsToggle = <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={toolsCollapsed ? '展開工具面板' : '收合工具面板'}
+    accessibilityState={{expanded: !toolsCollapsed}}
+    onPress={() => {setPanel(null); setToolsCollapsed(value => !value);}}
+    style={styles.toolsToggle}>
+    <ChevronDown size={18} color={colors.textSecondary} style={{transform: [{rotate: toolsCollapsed ? '180deg' : '0deg'}]}} />
+  </Pressable>;
+
   return (
     <View
       pointerEvents="box-none"
@@ -341,15 +331,7 @@ export function CameraControls(
               ),
           },
         ]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={toolsCollapsed ? '展開工具面板' : '收合工具面板'}
-          accessibilityState={{expanded: !toolsCollapsed}}
-          onPress={() => {setPanel(null); setToolsCollapsed(value => !value);}}
-          style={styles.toolsToggle}>
-          <ChevronDown size={18} color={colors.textSecondary} style={{transform: [{rotate: toolsCollapsed ? '180deg' : '0deg'}]}} />
-          {Platform.OS !== 'ios' && <Text style={styles.toolsToggleLabel}>{toolsCollapsed ? '展開工具面板' : '收合工具面板'}</Text>}
-        </Pressable>
+        {!toolsCollapsed && toolsToggle}
 
         {!toolsCollapsed && <>
         {panel && <Animated.View style={{opacity: panelProgress, transform: [{translateY: panelProgress.interpolate({inputRange: [0, 1], outputRange: [12, 0]})}]}}>
@@ -455,18 +437,9 @@ export function CameraControls(
         {/* 濾鏡 */}
         {panel === 'filters' && (
           <View>
-            <View style={styles.filterPreviewRow}>
-              <Text style={styles.filterNotice}>{filterPreview ? '取景預覽' : '色票預覽'}</Text>
-              {previewLoading && <ActivityIndicator size="small" color={colors.primary} />}
-              {sampleFilterPreview && button('重新取樣', () => setPreviewRevision(value => value + 1), false,
-                !cameraReady || previewLoading || props.isCapturing || props.isDetecting)}
-            </View>
-
             <ScrollView
               horizontal
-              showsHorizontalScrollIndicator={
-                true
-              }
+              showsHorizontalScrollIndicator={false}
               contentContainerStyle={
                 styles.categoryTabs
               }>
@@ -507,8 +480,8 @@ export function CameraControls(
               )}
             </ScrollView>
 
-            <FilterStrip cameraCarousel category={filterCategory} image={filterPreview} selectedIndex={props.filterIndex}
-              strength={props.filterStrength} disabled={props.isCapturing || previewLoading} onSelect={index => {
+            <FilterStrip cameraCarousel category={filterCategory} selectedIndex={props.filterIndex}
+              strength={props.filterStrength} disabled={props.isCapturing} onSelect={index => {
                 if (index !== 0 && index !== props.filterIndex && props.filterStrength === 0) props.onFilterStrength(1);
                 props.onSelectFilter(index);
               }} />
@@ -972,12 +945,23 @@ export function CameraControls(
         </Animated.View>}
 
         {/* Keep outline editing reachable without opening a tools panel. */}
-        {canAdjustOutline && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickAdjust}>
-          {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {
+        {(canAdjustOutline || props.onToggleAutoCapture) && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickAdjust}>
+          {props.onToggleAutoCapture && <Pressable
+            accessibilityRole="switch"
+            accessibilityLabel="自動快門"
+            accessibilityState={{checked: Boolean(props.autoCaptureEnabled)}}
+            onPress={props.onToggleAutoCapture}
+            style={[styles.control, styles.autoCaptureControl, props.autoCaptureEnabled && styles.selected]}>
+            {props.autoCaptureEnabled
+              ? <Timer size={18} color={colors.primary} />
+              : <TimerOff size={18} color={colors.textSecondary} />}
+            <Text style={[styles.label, props.autoCaptureEnabled && styles.controlLabelSelected]}>自動快門</Text>
+          </Pressable>}
+          {canAdjustOutline && button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {
             setPanel(null);
             props.onToggleSilhouetteLock();
           }, !props.silhouetteLocked, !props.silhouetteVisible)}
-          {!props.silhouetteLocked && <>
+          {canAdjustOutline && !props.silhouetteLocked && <>
             {button(
               '左轉 15°',
               () =>
@@ -1137,6 +1121,7 @@ export function CameraControls(
           style={
             styles.shutterRow
           }>
+          {toolsCollapsed && toolsToggle}
           {cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
             props.flashEnabled ? Zap : ZapOff,
@@ -1153,11 +1138,11 @@ export function CameraControls(
             accessibilityLabel="拍照"
             accessibilityState={{
               disabled:
-                props.isCapturing || previewLoading ||
+                props.isCapturing ||
                 !props.cameraReady,
             }}
             disabled={
-              props.isCapturing || previewLoading ||
+              props.isCapturing ||
               !props.cameraReady
             }
             onPress={
@@ -1166,7 +1151,7 @@ export function CameraControls(
             style={[
               styles.shutterOuter,
 
-              (props.isCapturing || previewLoading ||
+              (props.isCapturing ||
                 !props.cameraReady) &&
                 styles.disabled,
             ]}>
@@ -1221,10 +1206,10 @@ const styles =
     actionText: {color: colors.primarySoft, fontSize: 12},
     emptyPoses: {color: colors.textSecondary, padding: 12, fontSize: 13},
 
+    autoCaptureControl: {flexDirection: 'row', alignItems: 'center', gap: 6},
     quickAdjust: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: 4},
 
     toolsToggle: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18},
-    toolsToggleLabel: {color: colors.textSecondary, fontSize: 12, fontWeight: '600'},
     panelHeader: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12},
     panelEyebrow: {color: colors.textMuted, fontSize: 12, letterSpacing: 1.5, fontWeight: '600'},
     panelTitle: {color: colors.text, fontSize: 20, fontWeight: '700', marginTop: 4},
@@ -1252,8 +1237,6 @@ const styles =
       paddingVertical: 9,
     },
 
-    filterPreviewRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14},
-    filterNotice: {color: colors.textSecondary, fontSize: 12},
     filterStrengthControls: {gap: 4, paddingVertical: 6, paddingHorizontal: 12},
     filterStrengthOptions: {gap: 6, alignItems: 'center'},
 

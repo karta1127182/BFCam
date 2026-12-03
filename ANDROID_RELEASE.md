@@ -2,6 +2,14 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `1.1.8`，versionCode `18`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-03：自動快門開關與編輯工具 1.1.8（18）
+
+- REL-001～REL-003，相關 CAM-003、CAM-006、CAM-008、EDT-001～004。包含 Android 智慧構圖自動快門開關、相機即時濾鏡、工具列收合與編輯介面調整。
+- APK：`artifacts/BFCam-1.1.8-18-auto-shutter-controls.apk`，309,366,995 bytes，SHA-256 `b55098a1be54216f248562c755b1326c0064e6fd3d70dab60272975db9c8e654`。
+- AAB：`artifacts/BFCam-1.1.8-18-auto-shutter-controls.aab`，214,951,926 bytes，SHA-256 `7d19418fd1fd07e3064ea2f17c77b05987425baecaba17c6a5ebb13a7dc1d304`。
+- Release 建置及 Lint 通過。兩包均為 `com.bfcam` 1.1.8（18），含四種 ABI，內嵌 Hermes bundle 與本次建置產物一致。APK 的 v2 簽章與 16 KB ZIP 對齊通過。AAB 的 bundletool 結構和 888 項內容簽章通過，兩包憑證均符合既有上傳憑證。
+- 實機安裝、取景效果與 Google Play 上傳尚未執行。
+
 ## 2026-12-03：推薦姿勢修正版 APK 1.1.8（18）
 
 - REL-001、REL-003，相關 CMP-014、CMP-008、OVL-001。重新建置含推薦姿勢修正的 Release APK。

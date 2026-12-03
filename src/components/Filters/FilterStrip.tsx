@@ -27,7 +27,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     category === '全部' || filter.category === category || filter === filters[0]), [category]);
   const list = useRef<FlatList<(typeof filters)[number]>>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
-  const gesture = useRef({active: false, released: false, x: 0});
+  const gesture = useRef({active: false, released: false, x: 0, index: -1});
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sidePadding = Math.max(0, (viewportWidth - cameraItemWidth) / 2);
   const selectedPosition = Math.max(0, options.indexOf(filters[selectedIndex]));
@@ -50,13 +50,18 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     gesture.current.active = false;
   }, [category, clearSettleTimer, disabled]);
 
+  const selectAtOffset = (offset: number) => {
+    const position = Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
+    const index = filters.indexOf(options[position]);
+    if (disabled || index < 0 || index === gesture.current.index) return;
+    gesture.current.index = index;
+    onSelect(index);
+  };
   const finishScroll = (offset: number) => {
     clearSettleTimer();
     if (!gesture.current.active || !gesture.current.released) return;
+    selectAtOffset(offset);
     gesture.current.active = false;
-    const position = Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
-    const index = filters.indexOf(options[position]);
-    if (!disabled && index >= 0 && index !== selectedIndex) onSelect(index);
   };
   const scheduleSelection = () => {
     clearSettleTimer();
@@ -67,6 +72,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     key={category}
     ref={list}
     horizontal
+    showsHorizontalScrollIndicator={false}
     style={styles.list}
     initialNumToRender={6}
     windowSize={5}
@@ -75,7 +81,6 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     contentContainerStyle={cameraCarousel ? [styles.carousel, {paddingHorizontal: sidePadding}] : styles.strip}
     {...(cameraCarousel ? {
       onLayout: event => setViewportWidth(event.nativeEvent.layout.width),
-      showsHorizontalScrollIndicator: false,
       decelerationRate: 'fast' as const,
       snapToInterval: cameraItemWidth,
       scrollEnabled: !disabled,
@@ -90,10 +95,12 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
         clearSettleTimer();
         gesture.current.active = true;
         gesture.current.released = false;
+        gesture.current.index = selectedIndex;
       },
       onScroll: event => {
         if (!gesture.current.active) return;
         gesture.current.x = event.nativeEvent.contentOffset.x;
+        selectAtOffset(gesture.current.x);
         if (gesture.current.released) scheduleSelection();
       },
       onScrollEndDrag: event => {

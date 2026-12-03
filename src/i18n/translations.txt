@@ -270,6 +270,9 @@ BFCam-男友相機|BFCam|BFCam|BFCam
 旋轉 90°|Rotate 90°|90°回転|90° 회전
 水平翻轉|Mirror|左右反転|좌우 반전
 原始比例|Original ratio|元の比率|원본 비율
+比例|Aspect ratio|比率|비율
+翻轉／旋轉|Flip / Rotate|反転・回転|반전 / 회전
+重設調整|Reset adjustment|調整をリセット|조정 초기화
 復原|Undo|元に戻す|실행 취소
 重做|Redo|やり直す|다시 실행
 濾鏡|Filters|フィルター|필터
@@ -292,6 +295,7 @@ S 型|S-curve|S字|S자
 引導線|Leading lines|リーディングライン|유도선
 對稱|Symmetry|対称|대칭
 前景|Foreground|前景|전경
+自動快門|Auto shutter|自動シャッター|자동 셔터
 穩定後自動拍攝|Auto capture when steady|構図が安定したら自動撮影|구도가 안정되면 자동 촬영
 構圖穩定，可以拍攝。|Composition is steady. Ready to shoot.|構図が安定しました。撮影できます。|구도가 안정적입니다. 촬영하세요.
 主體太靠近邊緣，請多留一點安全空間。|Subject is near the edge. Leave more space.|被写体が端に近すぎます。余白を増やしてください。|피사체가 가장자리에 너무 가깝습니다. 여백을 더 남기세요.

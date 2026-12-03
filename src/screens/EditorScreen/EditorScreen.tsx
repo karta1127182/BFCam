@@ -1,10 +1,10 @@
 import {Alert, Pressable, Text, View} from '../../i18n/components';
 import {oneTapBeautyValues, type BeautyLevel} from '../../utils/oneTapBeauty';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AccessibilityInfo, BackHandler, LayoutAnimation, PanResponder, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {AccessibilityInfo, BackHandler, LayoutAnimation, PanResponder, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {Canvas, Circle, ColorMatrix, FillType, Group, Image as SkiaImage, Line, Paint, RoundedRect, RuntimeShader, Skia, useImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {ChevronDown, ChevronUp, Crop, Ellipsis, Redo2, SlidersHorizontal, Sparkles, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
+import {Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
 import {darkCircleMatrix, cropAspectRatio, editMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, type CropAspect, type FaceRegion, type HealSpot, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {FilterStrip} from '../../components/Filters/FilterStrip';
@@ -35,6 +35,11 @@ type RetouchTool = 'smooth' | 'whiten' | 'rosy' | 'brightEyes' | 'teeth' | 'dark
 type RetouchContourKey = 'FACE' | 'LEFT_EYE' | 'RIGHT_EYE' | 'LEFT_EYEBROW_TOP' | 'LEFT_EYEBROW_BOTTOM' | 'RIGHT_EYEBROW_TOP' | 'RIGHT_EYEBROW_BOTTOM' | 'UPPER_LIP_TOP' | 'UPPER_LIP_BOTTOM' | 'LOWER_LIP_TOP' | 'LOWER_LIP_BOTTOM' | 'NOSE_BRIDGE' | 'NOSE_BOTTOM';
 type RetouchFace = {bounds: FaceRegion; eyes: Array<{x: number; y: number}>; contours: Partial<Record<RetouchContourKey, Array<{x: number; y: number}>>>; hasLandmarks: boolean; hasContours: boolean};
 const adjustmentLabels: Record<AdjustmentKey, string> = {exposure: '曝光', contrast: '對比', saturation: '飽和', temperature: '色溫', highlights: '高光', shadows: '陰影', fade: '褪色'};
+const adjustmentIcons: Record<AdjustmentKey, LucideIcon> = {
+  exposure: Sun, contrast: Contrast, saturation: Droplets, temperature: Thermometer,
+  highlights: SunDim, shadows: Moon, fade: Blend,
+};
+const cropAspects: CropAspect[] = ['original', '1:1', '4:3', '3:2', '9:16'];
 const combineContour = (top?: Array<{x: number; y: number}>, bottom?: Array<{x: number; y: number}>) => top?.length && bottom?.length ? [...top, ...[...bottom].reverse()] : [];
 const skinMaskForFace = (face?: RetouchFace): SkinMask | null => {
   const outer = face?.contours.FACE;
@@ -64,6 +69,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
   const reduceMotion = useRef(false);
   const [moreVisible, setMoreVisible] = useState(false);
   const [toolsExpanded, setToolsExpanded] = useState(true);
+  const [cropMenu, setCropMenu] = useState<'aspect' | 'transform' | null>(null);
   const retouchActive = toolsExpanded && section === 'retouch';
   const discardPromptOpen = useRef(false);
   const requestDiscard = useCallback(() => {
@@ -88,6 +94,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     setColorDraft(null);
     if (!reduceMotion.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMoreVisible(false);
+    setCropMenu(null);
     setToolsExpanded(expanded => !expanded);
   };
   useEffect(() => {
@@ -99,6 +106,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     setColorDraft(null);
     if (!reduceMotion.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMoreVisible(false);
+    if (next !== section) setCropMenu(null);
     updateSection(next);
   };
   const [faceAnalysis, setFaceAnalysis] = useState<'detecting' | 'ready' | 'empty' | 'error'>('detecting');
@@ -444,16 +452,12 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     return () => {active = false;};
   }, [faceDetector, path]);
 
-  const android = Platform.OS === 'android';
   const bottomInset = Math.max(insets.bottom, 10);
   const toggleLabel = toolsExpanded ? '收合工具面板' : '展開工具面板';
   const toolsToggle = <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel}
     accessibilityState={{expanded: toolsExpanded}} onPress={toggleTools}
-    style={[styles.toolsToggle, android
-      ? toolsExpanded ? styles.panelToggle : styles.previewToggle
-      : {paddingBottom: bottomInset}]}>
+    style={[styles.toolsToggle, !toolsExpanded && {paddingBottom: bottomInset}]}>
     {toolsExpanded ? <ChevronDown size={18} color={colors.text} /> : <ChevronUp size={18} color={colors.text} />}
-    {Platform.OS !== 'ios' && <Text style={styles.buttonText}>{toggleLabel}</Text>}
   </Pressable>;
 
   return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
@@ -499,10 +503,9 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     </Canvas>
     {image && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: 500, now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5)))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
     </View>
-    {android && !toolsExpanded && toolsToggle}
     </View>
     {toolsExpanded && <>
-    {android && toolsToggle}
+    {toolsToggle}
     <View style={styles.historyRow}>
       <View style={styles.historyActions}>{historyAction('復原', Undo2, undo, !undoStack.length || !!colorDraft)}{historyAction('重做', Redo2, redo, !redoStack.length || !!colorDraft)}</View>
       <Pressable accessibilityRole="button" onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)} style={styles.compare}><Text style={styles.buttonText}>按住比較原圖</Text></Pressable>
@@ -523,9 +526,9 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
           onCommit={value => {if (value !== strength) commit({...edit, strength: value});}} />
       </View>
     </View> : section === 'retouch' ? <ScrollView
-      style={[styles.retouchTools, {height: visibleRetouchSheetHeight, bottom: (android ? 68 : 104) + bottomInset}]}
+      style={[styles.retouchTools, {height: visibleRetouchSheetHeight, bottom: 68 + bottomInset}]}
       contentContainerStyle={styles.retouchToolsContent}
-      showsVerticalScrollIndicator
+      showsVerticalScrollIndicator={false}
       nestedScrollEnabled
       keyboardShouldPersistTaps="handled">
       <View accessibilityRole="adjustable" accessibilityLabel="修容工具面板高度" accessibilityHint="上下拖曳以展開或收合" style={styles.sheetHandleArea} {...retouchSheetPan.panHandlers}>
@@ -546,20 +549,23 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
       ))}</View>
       <Text style={styles.retouchHint}>手動工具不會自動抓五官；只有「一鍵美顏」使用人臉定位。</Text>
     </ScrollView> : section === 'adjust' ? <View style={styles.adjustmentTools}>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.categories}>
-        {(Object.keys(adjustmentLabels) as AdjustmentKey[]).map(key => (
-          <Pressable key={key} accessibilityRole="tab" accessibilityState={{selected: adjustmentTool === key}}
-            onPress={() => {setColorDraft(null); setAdjustmentTool(key);}} disabled={!!colorDraft} style={[styles.category, adjustmentTool === key && styles.selected]}>
-            <Text style={styles.buttonText}>{adjustmentLabels[key]}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <View style={styles.optionRow}>
+        {(Object.keys(adjustmentLabels) as AdjustmentKey[]).map(key => {
+          const Icon = adjustmentIcons[key];
+          const selected = adjustmentTool === key;
+          return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={adjustmentLabels[key]}
+            accessibilityState={{selected, disabled: !!colorDraft}} disabled={!!colorDraft}
+            onPress={() => setAdjustmentTool(key)} style={[styles.optionIcon, selected && styles.selected]}>
+            <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />
+          </Pressable>;
+        })}
+      </View>
       <View style={styles.strengthControl}>
         <View style={styles.sliderLabelRow}>
           <Text style={styles.sliderLabel}>{adjustmentLabels[adjustmentTool]}</Text>
           <View style={styles.sliderValueActions}>
             <Text style={styles.sliderValue}>{Math.round(previewAdjustments[adjustmentTool] * 100)}%</Text>
-            {button('重設', () => setAdjustment(adjustmentTool, 0), false, adjustments[adjustmentTool] === 0 || !!colorDraft)}
+            {historyAction('重設調整', RotateCcw, () => setAdjustment(adjustmentTool, 0), adjustments[adjustmentTool] === 0 || !!colorDraft)}
           </View>
         </View>
         <ColorSlider key={adjustmentTool} label={adjustmentLabels[adjustmentTool]} min={-1} value={previewAdjustments[adjustmentTool]}
@@ -567,17 +573,27 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
           onCommit={value => setAdjustment(adjustmentTool, value)} />
       </View>
     </View> : <View style={styles.cropTools}>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.categories}>
-        {(['original', '1:1', '4:3', '3:2', '9:16'] as CropAspect[]).map(aspect => <View key={aspect}>
-          {button(aspect === 'original' ? '原始比例' : aspect,
-            () => {if (geometry.cropAspect !== aspect) commit({...edit, geometry: {...geometry, cropAspect: aspect}});},
-            geometry.cropAspect === aspect)}
-        </View>)}
-      </ScrollView>
-      <View style={styles.adjustRow}>
-        {button('旋轉 90°', () => commit({...edit, geometry: {...geometry, rotation: ((geometry.rotation + 90) % 360) as PhotoGeometry['rotation']}}))}
-        {button('水平翻轉', () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored)}
+      <View style={styles.optionRow}>
+        {editorTab('比例', Proportions, () => setCropMenu(menu => menu === 'aspect' ? null : 'aspect'), cropMenu === 'aspect')}
+        {editorTab('翻轉／旋轉', FlipHorizontal2, () => setCropMenu(menu => menu === 'transform' ? null : 'transform'), cropMenu === 'transform')}
       </View>
+      {cropMenu === 'aspect' && <View style={styles.optionRow}>
+        {cropAspects.map(aspect => {
+          const selected = geometry.cropAspect === aspect;
+          const ratio = cropAspectRatio(aspect, rotatedSourceAspect);
+          const label = aspect === 'original' ? '原始比例' : aspect;
+          return <Pressable key={aspect} accessibilityRole="button" accessibilityLabel={label}
+            accessibilityState={{selected}} style={[styles.optionIcon, selected && styles.selected]}
+            onPress={() => {if (!selected) commit({...edit, geometry: {...geometry, cropAspect: aspect}});}}>
+            <View style={[styles.aspectIcon, {width: 18 * Math.min(1, ratio), height: 18 / Math.max(1, ratio), borderColor: selected ? colors.primarySoft : colors.textSecondary}]} />
+            <Text style={styles.buttonText}>{label}</Text>
+          </Pressable>;
+        })}
+      </View>}
+      {cropMenu === 'transform' && <View style={styles.optionRow}>
+        {editorTab('旋轉 90°', RotateCw, () => commit({...edit, geometry: {...geometry, rotation: ((geometry.rotation + 90) % 360) as PhotoGeometry['rotation']}}))}
+        {editorTab('水平翻轉', FlipHorizontal2, () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored)}
+      </View>}
     </View>}
     <View style={styles.bottomTabs}>
       {editorTab('濾鏡', WandSparkles, () => setSection('filters'), section === 'filters')}
@@ -586,7 +602,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
       {editorTab('裁切', Crop, () => setSection('crop'), section === 'crop')}
     </View>
     </>}
-    {android ? <View style={[styles.panelSafeArea, {height: bottomInset}]} /> : toolsToggle}
+    {toolsExpanded ? <View style={[styles.panelSafeArea, {height: bottomInset}]} /> : toolsToggle}
   </View>;
 }
 
@@ -611,7 +627,9 @@ const styles = StyleSheet.create({
   category: {paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: 'transparent'},
   filterTools: {minHeight: 168},
   adjustmentTools: {paddingBottom: 10},
-  adjustRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10},
+  optionRow: {flexDirection: 'row', alignItems: 'stretch', gap: 4, paddingHorizontal: 10, paddingTop: 4},
+  optionIcon: {flex: 1, minWidth: 0, minHeight: 48, borderWidth: 1, borderColor: 'transparent', borderRadius: radii.medium, alignItems: 'center', justifyContent: 'center', gap: 4},
+  aspectIcon: {borderWidth: 1.5, borderRadius: 2},
   strengthControl: {paddingHorizontal: 18, paddingTop: 6},
   strengthBar: {height: 30, justifyContent: 'center', borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.025)'},
   strengthFill: {position: 'absolute', left: 0, height: 5, borderRadius: 3, backgroundColor: '#D7B978'},
@@ -657,9 +675,7 @@ const styles = StyleSheet.create({
   sliderResetText: {color: colors.textSecondary, fontSize: 12, fontWeight: '700'},
   retouchHint: {color: '#727C84', fontSize: 12, paddingHorizontal: 16, paddingTop: 2},
   retouchWarning: {color: '#E8A0A0', fontSize: 12, lineHeight: 16, paddingHorizontal: 16},
-  toolsToggle: {minHeight: 44, paddingTop: 8, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface},
-  panelToggle: {paddingTop: 0, borderTopWidth: 1, borderColor: colors.border},
-  previewToggle: {position: 'absolute', top: 8, right: 12, paddingTop: 0, paddingHorizontal: 12, borderRadius: radii.pill, backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.border},
+  toolsToggle: {minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border},
   panelSafeArea: {backgroundColor: colors.surface},
   bottomTabs: {zIndex: 30, marginTop: 'auto', paddingTop: 8, flexDirection: 'row', justifyContent: 'space-evenly', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
   editorTab: {flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3},

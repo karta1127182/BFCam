@@ -6,7 +6,7 @@ import {CameraControls} from '../src/components/CameraControls/CameraControls';
 import {compositionTemplates, getCompositionTemplate} from '../src/templates';
 
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 24, bottom: 16, left: 0, right: 0})}));
-jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'Check', 'ChevronDown', 'Ellipsis', 'Grid3X3', 'Images', 'PersonStanding', 'SwitchCamera', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
+jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'Check', 'ChevronDown', 'Ellipsis', 'Grid3X3', 'Images', 'PersonStanding', 'SwitchCamera', 'Timer', 'TimerOff', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
 jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
@@ -26,11 +26,9 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const remove = jest.fn();
   const subscription = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {back = handler as () => boolean; return {remove};});
   const noop = jest.fn();
-  const sampleFilterPreview = jest.fn().mockResolvedValue(null);
   const props: React.ComponentProps<typeof CameraControls> = {
     foodComposition: null, onFoodComposition: noop, cameraReady: true, cameraError: '', activeScenarioId: null,
     filterIndex: 0, filterStrength: 1, onSelectFilter: noop, onFilterStrength: noop,
-    sampleFilterPreview,
     canUseFlash: true, flashEnabled: false, guideVisible: true, isCapturing: false, isDetecting: false,
     overlayOpacity: .4, silhouetteLocked: true, silhouetteVisible: true, followZoom: false,
     zoomLevel: 1, zoomOptions: [1, 2], zoomDisplayFactor: 1, onZoom: noop,
@@ -44,6 +42,17 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const button = (label: string) => renderer!.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === label)!;
   try {
     await act(async () => {renderer = create(<CameraControls {...props} />);});
+    expect(button('自動快門')).toBeUndefined();
+    const onToggleAutoCapture = jest.fn();
+    await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive autoCaptureEnabled={false} onToggleAutoCapture={onToggleAutoCapture} />);});
+    expect(button('自動快門').props.accessibilityState.checked).toBe(false);
+    await act(async () => {button('自動快門').props.onPress();});
+    expect(onToggleAutoCapture).toHaveBeenCalledTimes(1);
+    await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive autoCaptureEnabled onToggleAutoCapture={onToggleAutoCapture} />);});
+    expect(button('自動快門').props.accessibilityState.checked).toBe(true);
+    await act(async () => {button('自動快門').props.onPress();});
+    expect(onToggleAutoCapture).toHaveBeenCalledTimes(2);
+    await act(async () => {renderer!.update(<CameraControls {...props} />);});
     // Editing is available immediately, without opening More.
     expect(button('調整輪廓')).toBeDefined();
     await act(async () => {button('調整輪廓').props.onPress();});
@@ -56,8 +65,8 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('左轉 15°')).toBeUndefined();
     await act(async () => {button('濾鏡').props.onPress();});
     expect(button('濾鏡').props.accessibilityState.selected).toBe(true);
-    expect(sampleFilterPreview).toHaveBeenCalledTimes(1);
     expect(button('濾鏡強度 50%')).toBeDefined();
+    expect(button('重新取樣')).toBeUndefined();
     expect(button('原圖').props.accessibilityState.selected).toBe(true);
     await act(async () => {button('暖色').props.onPress();});
     expect(props.onSelectFilter).toHaveBeenCalledWith(2);
@@ -67,6 +76,8 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(props.onSelectFilter).toHaveBeenLastCalledWith(2);
     await act(async () => {
       carousel.props.onScrollBeginDrag();
+      carousel.props.onScroll(snap);
+      expect(props.onSelectFilter).toHaveBeenLastCalledWith(4);
       carousel.props.onScrollEndDrag(snap);
       carousel.props.onMomentumScrollEnd(snap);
     });
@@ -77,9 +88,6 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
       await new Promise<void>(resolve => setTimeout(() => resolve(), 150));
     });
     expect(props.onSelectFilter).toHaveBeenLastCalledWith(3);
-    expect(sampleFilterPreview).toHaveBeenCalledTimes(1);
-    await act(async () => {button('重新取樣').props.onPress();});
-    expect(sampleFilterPreview).toHaveBeenCalledTimes(2);
     await act(async () => {button('收合面板').props.onPress();});
     expect(button('濾鏡強度 50%')).toBeUndefined();
     await act(async () => {button('構圖').props.onPress();});

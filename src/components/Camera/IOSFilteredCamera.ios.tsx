@@ -1,10 +1,13 @@
-import React, {useCallback, useEffect, useImperativeHandle, useRef} from 'react';
+import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
+import {createSynchronizable} from 'react-native-worklets';
 import {Skia} from '@shopify/react-native-skia';
 import {CommonResolutions} from 'react-native-vision-camera';
 import {SkiaCamera, type SkiaCameraProps, type SkiaCameraRef} from 'react-native-vision-camera-skia';
 import type {IOSFilteredCameraProps} from './IOSFilteredCamera';
 
 export function IOSFilteredCamera({ref, colorMatrix, onStarted, onStopped, onError, isActive, ...props}: IOSFilteredCameraProps) {
+  const [liveMatrix] = useState(() => createSynchronizable(colorMatrix));
+  useEffect(() => {liveMatrix.setBlocking(colorMatrix);}, [colorMatrix, liveMatrix]);
   const camera = useRef<SkiaCameraRef>(null);
   const firstFrameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearFirstFrameTimer = useCallback(() => {
@@ -24,14 +27,15 @@ export function IOSFilteredCamera({ref, colorMatrix, onStarted, onStopped, onErr
   const renderFrame = useCallback<SkiaCameraProps['onFrame']>((frame, render) => {
     'worklet';
     try {
+      const matrix = liveMatrix.getBlocking();
       render(({canvas, frameTexture}) => {
-        if (!colorMatrix) {
+        if (!matrix) {
           canvas.drawImage(frameTexture, 0, 0);
           return;
         }
         const paint = Skia.Paint();
         try {
-          const filter = Skia.ColorFilter.MakeMatrix(colorMatrix);
+          const filter = Skia.ColorFilter.MakeMatrix(matrix);
           try {
             paint.setColorFilter(filter);
             canvas.drawImage(frameTexture, 0, 0, paint);
@@ -39,7 +43,7 @@ export function IOSFilteredCamera({ref, colorMatrix, onStarted, onStopped, onErr
         } finally { paint.dispose(); }
       });
     } finally { frame.dispose(); }
-  }, [colorMatrix]);
+  }, [liveMatrix]);
 
   return <SkiaCamera
     {...props}
