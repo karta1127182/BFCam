@@ -20,7 +20,13 @@ export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilit
   const [previewSize, setPreviewSize] = useState({width: 0, height: 0});
   const detectorSize = useRef(previewSize);
   if (!lockConfiguration) detectorSize.current = previewSize;
-  const {width: detectorWidth, height: detectorHeight} = detectorSize.current;
+  const {width: layoutWidth, height: layoutHeight} = detectorSize.current;
+  const hasPreviewLayout = layoutWidth > 0 && layoutHeight > 0;
+  // Android scales bounds by the configured width and height. A unit window
+  // returns the same normalized bounds without rebuilding ImageAnalysis when
+  // the pose dock changes the preview height.
+  const detectorWidth = Platform.OS === 'android' ? 1 : layoutWidth;
+  const detectorHeight = Platform.OS === 'android' ? 1 : layoutHeight;
   const liveFaceDetectionEnabledRef = useRef(liveFaceDetectionEnabled);
   const onLiveFacesDetectedRef = useRef(onLiveFacesDetected);
   const onLiveFaceDetectionErrorRef = useRef(onLiveFaceDetectionError);
@@ -33,6 +39,7 @@ export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilit
   }, [liveFaceDetectionEnabled]);
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
     const {width, height} = event.nativeEvent.layout;
+    if (Platform.OS === 'android' && (width <= 0 || height <= 0)) return;
     setPreviewSize(current => current.width === width && current.height === height ? current : {width, height});
   }, []);
   const faceDetectorOutput = useMemo(() => createFaceDetectorOutput({
@@ -75,7 +82,7 @@ export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilit
   const captureOutput = videoOutput ?? photoOutput;
   const captureOutputs = useMemo(() => [captureOutput], [captureOutput]);
   const detectionOutputs = useMemo(() => [captureOutput, faceDetectorOutput], [captureOutput, faceDetectorOutput]);
-  const outputs = liveFaceDetectionEnabled && detectorWidth > 0 && detectorHeight > 0
+  const outputs = liveFaceDetectionEnabled && hasPreviewLayout
     ? detectionOutputs : captureOutputs;
   const getInitialZoom = useCallback(() => zoom.get(), [zoom]);
   const reportStarted = useCallback(() => {
