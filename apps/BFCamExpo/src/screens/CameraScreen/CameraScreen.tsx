@@ -114,6 +114,7 @@ async function saveToBFCamAlbum(path: string) {
 }
 
 export function CameraScreen() {
+  const isIOS = Platform.OS === 'ios';
   const premium = usePremiumTrial();
   const photoAccess = useRef({photoId: '', usedSmartComposition: false});
   const premiumPanel = <PremiumTrialPanel bannerVisible={false} remaining={premium.remaining} status={premium.status} billing={premium.billing} visible={premium.plansVisible} onOpen={() => premium.setPlansVisible(true)} onClose={() => premium.setPlansVisible(false)} onRetry={premium.reload} />;
@@ -509,9 +510,13 @@ export function CameraScreen() {
     return cameraZoomOptions(minimumZoom, maximumZoom, zoomDisplayFactor);
   }, [maximumZoom, minimumZoom, zoomDisplayFactor, zoomCapabilities.nativeControls]);
 
+  const scoringTemplateIndex = smartStep === 'composition' ? recommendations[0]?.templateIndex ?? templateIndex : templateIndex;
   useEffect(() => {
     const tracking = smartStep === 'tracking' && smartPose !== null;
-    if (!smartCompositionActive || (!tracking && smartStep !== 'scene') ||
+    const analyzingScene = smartStep === 'scene';
+    const previewScoring = isIOS && zoomCapabilities.previewFrames &&
+      (smartStep === 'composition' || smartStep === 'pose');
+    if (!smartCompositionActive || (!tracking && !analyzingScene && !previewScoring) ||
         videoMode || !appActive || pendingPhotoPath || libraryVisible || onboardingVisible || !cameraReady) {
       readyStreak.current = 0;
       autoCapturePaused.current = false;
@@ -538,11 +543,12 @@ export function CameraScreen() {
       setSmartHint('');
       setDetectedFaces([]); setTrackingScore(null);
       setSubjectGeometry(null);
-    } else setIsDetecting(true);
+    } else if (analyzingScene) setIsDetecting(true);
     const camera = cameraRef.current;
     let cancelled = false;
     let sampling = false;
     let sceneFinished = false;
+    let previewWaitStartedAt: number | null = null;
     const reference = smartPose ? autoCaptureReferenceArtwork(smartPose) : undefined;
     const group = smartPose ? groupReferenceJoints[smartPose] : undefined;
     const sample = async () => {
@@ -550,31 +556,50 @@ export function CameraScreen() {
           (countdownTimer.current && !autoCountdown.current)) return;
       sampling = true;
       let uri: string | undefined;
+      let waitingForPreview = false;
       try {
         captureLock.current = true;
         try {
-          uri = zoomCapabilities.previewFrames
-            ? await camera?.previewBFCamAsync() ?? undefined
-            : (await camera?.takePictureAsync({quality: .4, shutterSound: false}))?.uri;
+          if (zoomCapabilities.previewFrames) {
+            try {
+              previewWaitStartedAt ??= Date.now();
+              uri = await camera?.previewBFCamAsync() ?? undefined;
+              // The native output can be running before its first JPEG is available.
+              waitingForPreview = !uri && Date.now() - previewWaitStartedAt < 2000;
+              if (waitingForPreview) return;
+              if (!uri) throw new Error('Preview frame unavailable');
+              previewWaitStartedAt = null;
+            } catch (error) {
+              if (!cancelled) setZoomCapabilities(value => ({...value, previewFrames: false}));
+              throw error;
+            }
+          } else {
+            uri = (await camera?.takePictureAsync({quality: .4, shutterSound: false}))?.uri;
+          }
         } finally {
           captureLock.current = false;
         }
         if (cancelled) return;
         if (!uri) throw new Error('Missing analysis frame');
 
+        if (previewScoring) {
+          const result = await detectFaces(uri);
+          if (cancelled) return;
+          const faces = normalizeFaceBounds(result.faces.map(face => face.bounds), result.width, result.height);
+          setTrackingScore(scoreFaceComposition(faces, compositionTemplates[scoringTemplateIndex]));
+          return;
+        }
+
         if (tracking) {
+          const faces = await detectFaces(uri);
+          if (cancelled) return;
           const groupTracking = Boolean(group && isGroupPoseAvailable);
           const poseAnalysis = groupTracking
             ? detectGroupPoseFrame(uri).catch(() => null).then(groupFrame => ({frame: null, groupFrame}))
             : detectPoseFrame(uri).catch(() => null).then(frame => ({frame, groupFrame: null}));
-          const faces = await detectFaces(uri).catch(() => null);
           const outline = outlinePlacementReader.current?.();
-          if (cancelled) {
-            await poseAnalysis;
-            return;
-          }
-          const normalizedFaces = faces ? normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height) : [];
-          const project = faces && outline ? makeCoverProjection(faces, outline.viewport) : null;
+          const normalizedFaces = normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height);
+          const project = outline ? makeCoverProjection(faces, outline.viewport) : null;
           const projectedFaces = project ? normalizedFaces.map(face => {
             const start = project(face);
             const end = project({x: face.x + face.width, y: face.y + face.height});
@@ -644,7 +669,12 @@ export function CameraScreen() {
           reason: scene?.hint ?? '請依構圖參考線調整取景', showSilhouette: false,
         };
         setSmartPersonCount(people);
-        setDetectedFaces([]); setTrackingScore(null);
+        setDetectedFaces([]);
+        const initialFaces = isIOS && faces
+          ? normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height)
+          : [];
+        const initialTemplate = compositionTemplates[suggested[0]?.templateIndex ?? defaultIndex];
+        setTrackingScore(scoreFaceComposition(initialFaces, initialTemplate));
         const edges = frame ? traceObjectEdges(frame, scene?.objects ?? []) : [];
         setSubjectGeometry(frame && edges.length ? {width: frame.width, height: frame.height, edges, pose: null} : null);
         setFoodObjects(subject === 'food' ? foodSceneObjects(scene?.objects ?? []) : []);
@@ -653,7 +683,10 @@ export function CameraScreen() {
         setSmartHint('');
       } catch {
         if (cancelled) return;
-        if (zoomCapabilities.previewFrames) setZoomCapabilities(value => ({...value, previewFrames: false}));
+        if (previewScoring) {
+          setTrackingScore(null);
+          return;
+        }
         readyStreak.current = 0;
         setSmartReady(false);
         setDetectedFaces([]); setTrackingScore(null);
@@ -662,7 +695,7 @@ export function CameraScreen() {
       } finally {
         deleteTemporaryPhoto(uri);
         sampling = false;
-        if (!cancelled && !tracking) {
+        if (!cancelled && analyzingScene && !waitingForPreview) {
           sceneFinished = true;
           setIsDetecting(false);
         }
@@ -670,7 +703,7 @@ export function CameraScreen() {
     };
 
     void sample();
-    const interval = tracking ? (zoomCapabilities.previewFrames ? 650 : 2000) : 200;
+    const interval = analyzingScene ? 200 : (zoomCapabilities.previewFrames ? 650 : 2000);
     const timer = setInterval(() => {
       if (sceneFinished) clearInterval(timer);
       else void sample();
@@ -680,7 +713,7 @@ export function CameraScreen() {
       clearInterval(timer);
       void camera?.stopPreviewBFCamAsync().catch(() => undefined);
     };
-  }, [videoMode, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, silhouetteLocked, silhouetteVisible, templateIndex, autoCaptureEnabled, appActive, cameraReady,
+  }, [videoMode, isIOS, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, silhouetteLocked, silhouetteVisible, templateIndex, scoringTemplateIndex, autoCaptureEnabled, appActive, cameraReady,
     pendingPhotoPath, position, selectedLens, cameraSession, flashEnabled, libraryVisible, onboardingVisible,
     analysisRevision, zoomCapabilities.previewFrames]);
   useEffect(()=>{
@@ -1201,7 +1234,6 @@ export function CameraScreen() {
   }
 
   const captureHeaderTop = insets.top + 6;
-  const isIOS = Platform.OS === 'ios';
   const headerBottom = captureHeaderTop + captureHeaderHeight + 8;
   const photoHintTop = isIOS ? headerBottom + 6 : insets.top + 70;
   const videoDockBottom = Math.max(videoDockHeight, insets.bottom);
@@ -1278,6 +1310,8 @@ export function CameraScreen() {
       {foodObjects.map((box,index)=><View pointerEvents="none" key={index} style={{position:'absolute',left:`${box.x*100}%`,top:`${box.y*100}%`,width:`${box.width*100}%`,height:`${box.height*100}%`,borderColor:'rgba(255,240,207,.75)',borderWidth:1,borderRadius:12}} />)}
       {countdown>0&&<Text accessibilityLiveRegion="assertive" style={{position:'absolute',top:'40%',alignSelf:'center',fontSize:64,color:'white'}}>{countdown}</Text>}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:"white",opacity:shutterOpacity,zIndex:60}]} />
+      {isIOS && smartCompositionActive && smartStep !== 'tracking' &&
+        <CompositionScoreBadge score={trackingScore} showPending compact top={photoHintTop} right={insets.right + 14} />}
       {smartCompositionActive && smartStep === 'tracking' &&
         <CompositionScoreBadge score={trackingScore}
           showPending
@@ -1295,7 +1329,7 @@ export function CameraScreen() {
         templateId={compositionTemplates[templateIndex].id}
         autoCapture={autoCaptureEnabled}
         hint={smartHint}
-        top={photoHintTop}
+        top={photoHintTop + (isIOS ? 56 : 0)}
         bottom={photoDockHeight + 12}
         left={insets.left + 14}
         right={insets.right + 14}

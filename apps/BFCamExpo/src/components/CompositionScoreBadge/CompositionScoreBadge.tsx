@@ -8,6 +8,7 @@ type Props = {
   score: CompositionScore | null;
   jointScore?: number;
   showPending?: boolean;
+  compact?: boolean;
   trackingHint?: string;
   autoCaptureThreshold?: number;
   autoCaptureStatus?: string;
@@ -15,7 +16,7 @@ type Props = {
   right?: number;
 };
 
-export function CompositionScoreBadge({score, jointScore, showPending, trackingHint, autoCaptureThreshold, autoCaptureStatus, top, right}: Props) {
+export function CompositionScoreBadge({score, jointScore, showPending, compact, trackingHint, autoCaptureThreshold, autoCaptureStatus, top, right}: Props) {
   const value = score?.total ?? jointScore;
   if (value === undefined && !showPending) return null;
   const label = !score && jointScore !== undefined ? '關節辨識' : '構圖';
@@ -28,13 +29,13 @@ export function CompositionScoreBadge({score, jointScore, showPending, trackingH
       <Text style={styles.score}>{value ?? '–'}</Text>
       <Text style={styles.maximum}>/100</Text>
     </View>
-    {autoCaptureThreshold !== undefined && <View style={styles.row}>
+    {!compact && autoCaptureThreshold !== undefined && <View style={styles.row}>
       <Text style={styles.label}>自動快門門檻</Text>
       <Text style={styles.hint}>{autoCaptureThreshold}/100</Text>
     </View>}
-    {autoCaptureStatus && <Text style={styles.hint}>{autoCaptureStatus}</Text>}
-    <Text style={styles.hint}>{primaryHint}</Text>
-    {additionalHint && <Text style={styles.hint}>{additionalHint}</Text>}
+    {!compact && autoCaptureStatus && <Text style={styles.hint}>{autoCaptureStatus}</Text>}
+    {!compact && <Text style={styles.hint}>{primaryHint}</Text>}
+    {!compact && additionalHint && <Text style={styles.hint}>{additionalHint}</Text>}
   </View>;
 }
 
