@@ -1,6 +1,6 @@
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
-import {AccessibilityInfo, Animated, BackHandler} from 'react-native';
+import {AccessibilityInfo, Animated, BackHandler, FlatList} from 'react-native';
 import {Pressable} from '../src/i18n/components';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
 import {compositionTemplates, getCompositionTemplate} from '../src/templates';
@@ -61,6 +61,22 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('原圖').props.accessibilityState.selected).toBe(true);
     await act(async () => {button('暖色').props.onPress();});
     expect(props.onSelectFilter).toHaveBeenCalledWith(2);
+    const carousel = renderer!.root.findAllByType(FlatList).find(node => node.props.snapToInterval)!;
+    const snap = {nativeEvent: {contentOffset: {x: carousel.props.snapToInterval * 4}}};
+    await act(async () => {carousel.props.onMomentumScrollEnd(snap);});
+    expect(props.onSelectFilter).toHaveBeenLastCalledWith(2);
+    await act(async () => {
+      carousel.props.onScrollBeginDrag();
+      carousel.props.onScrollEndDrag(snap);
+      carousel.props.onMomentumScrollEnd(snap);
+    });
+    expect(props.onSelectFilter).toHaveBeenLastCalledWith(4);
+    await act(async () => {
+      carousel.props.onScrollBeginDrag();
+      carousel.props.onScrollEndDrag({nativeEvent: {contentOffset: {x: carousel.props.snapToInterval * 3}}});
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 150));
+    });
+    expect(props.onSelectFilter).toHaveBeenLastCalledWith(3);
     expect(sampleFilterPreview).toHaveBeenCalledTimes(1);
     await act(async () => {button('重新取樣').props.onPress();});
     expect(sampleFilterPreview).toHaveBeenCalledTimes(2);

@@ -200,11 +200,14 @@ export function CameraScreen() {
   const [smartGeometryVisible, setSmartGeometryVisible] = useState(true);
   const [smartReferencePose, setSmartReferencePose] = useState(false);
   const smartCompositionRuntimeRef = useRef(createSmartCompositionRuntime());
+  const iosSelectedPose = Platform.OS === 'ios';
+  const usesSelectedPose = iosSelectedPose || smartReferencePose;
   const androidSmartComposition = Platform.OS === 'android' && smartCompositionActive;
-  const canAdjustSmartPose = androidSmartComposition &&
-    (smartReferencePose || Boolean(smartGeometry?.pose) ||
-      smartCompositionRuntimeRef.current.tracking.subject !== null || detectedFaces.length > 0);
-  const visibleSilhouette = smartCompositionActive && !smartReferencePose
+  const canAdjustSmartPose = androidSmartComposition
+    ? smartReferencePose || Boolean(smartGeometry?.pose) ||
+      smartCompositionRuntimeRef.current.tracking.subject !== null || detectedFaces.length > 0
+    : iosSelectedPose && smartCompositionActive;
+  const visibleSilhouette = smartCompositionActive && !usesSelectedPose
     ? smartGeometryVisible && (smartGeometry !== null || canAdjustSmartPose)
     : silhouetteVisible;
 
@@ -1150,7 +1153,7 @@ export function CameraScreen() {
     setFoodComposition(null);
     setPose(nextPose.id);
     setPoseCoachingRevision(current => current + 1);
-    if (androidSmartComposition && !targetTemplate) {
+    if ((androidSmartComposition || (iosSelectedPose && smartCompositionActive)) && !targetTemplate) {
       setSmartReferencePose(true);
       setRecommendations([]);
       setRecommendedPosePersonCount(null);
@@ -1262,7 +1265,7 @@ export function CameraScreen() {
         <View
           style={styles.cameraFill}
           pointerEvents={
-            !videoMode && (!smartCompositionActive || smartReferencePose) && !foodComposition && !silhouetteLocked &&
+            !videoMode && (!smartCompositionActive || usesSelectedPose) && !foodComposition && !silhouetteLocked &&
             visibleSilhouette
               ? 'none'
               : 'auto'
@@ -1298,7 +1301,7 @@ export function CameraScreen() {
           foodComposition={foodComposition}
           detectedFoodAngle={detectedFoodAngle}
           template={smartCompositionActive ? baseTemplate : template}
-          referenceSilhouette={smartReferencePose ? template.silhouette : undefined}
+          referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
           showPendingScore={androidSmartComposition}
           guidesVisible={guideVisible}
           silhouetteVisible={visibleSilhouette}
@@ -1534,18 +1537,22 @@ export function CameraScreen() {
           )
         }
         onToggleSilhouette={() => {
-          if (smartCompositionActive && !smartReferencePose) setSmartGeometryVisible(value => !value);
+          if (smartCompositionActive && !usesSelectedPose) setSmartGeometryVisible(value => !value);
           else setSilhouetteVisible(value => !value);
         }}
         onToggleSilhouetteLock={() => {
-          if (canAdjustSmartPose && !smartReferencePose) {
+          if (canAdjustSmartPose && !usesSelectedPose) {
             setSmartReferencePose(true);
             setRecommendations([]);
             setRecommendedPosePersonCount(null);
             setSilhouetteVisible(true);
             setSilhouetteAnchor(compositionPlacementForPose(selectedPose, baseTemplate.silhouette));
           }
-          if (canAdjustSmartPose) {
+          if (iosSelectedPose && smartCompositionActive && silhouetteLocked) {
+            setRecommendations([]);
+            setRecommendedPosePersonCount(null);
+          }
+          if (androidSmartComposition && canAdjustSmartPose) {
             if (!silhouetteLocked) autoCaptureArmedAt.current = Date.now();
             setAutoCaptureEnabled(!silhouetteLocked);
           }

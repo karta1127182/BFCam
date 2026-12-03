@@ -507,7 +507,7 @@ export function CameraControls(
               )}
             </ScrollView>
 
-            <FilterStrip category={filterCategory} image={filterPreview} selectedIndex={props.filterIndex}
+            <FilterStrip cameraCarousel category={filterCategory} image={filterPreview} selectedIndex={props.filterIndex}
               strength={props.filterStrength} disabled={props.isCapturing || previewLoading} onSelect={index => {
                 if (index !== 0 && index !== props.filterIndex && props.filterStrength === 0) props.onFilterStrength(1);
                 props.onSelectFilter(index);

@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {Image, StyleSheet} from 'react-native';
+import {Image, Platform, StyleSheet} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import type {SharedValue} from 'react-native-reanimated';
@@ -189,7 +189,7 @@ const humanVariants = new Set<SilhouetteDefinition['variant']>([
 
 const wallPoseColor = '#FF372F';
 
-export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']}) {
+export function PoseDrawing({variant, redOutline = false}: {variant: SilhouetteDefinition['variant']; redOutline?: boolean}) {
   if (isReferencePose(variant)) {
     const referencePose = getReferencePose(variant)!;
     return <Image key={variant} source={referencePose.source} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={[styles.referencePose, (referencePose.redOnly || variant === 'ref-mixed-11') && {tintColor: wallPoseColor}]} />;
@@ -210,10 +210,13 @@ export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']
     </Svg>;
   }
 
+  const stroke = redOutline ? wallPoseColor : silhouetteStroke.stroke;
+  const fill = redOutline ? 'rgba(255,55,47,0.10)' : silhouetteStroke.fill;
+  const guide = poseGuidePath(variant);
   return <Svg viewBox={silhouetteViewBoxes[variant] ?? '0 0 100 240'} width="100%" height="100%">
-    <Path d={silhouettePaths[variant]} fill="none" stroke="rgba(4,35,18,0.72)" strokeWidth={4.8} strokeLinejoin="round" />
-    <Path d={silhouettePaths[variant]} {...silhouetteStroke} fill={humanVariants.has(variant) ? 'rgba(11,15,18,0.58)' : silhouetteStroke.fill} fillRule="evenodd" />
-    {poseGuidePath(variant) && <Path d={poseGuidePath(variant)!} fill="none" stroke="#37E376" strokeWidth={2.2} strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+    <Path d={silhouettePaths[variant]} fill="none" stroke={redOutline ? 'rgba(32,8,8,0.72)' : 'rgba(4,35,18,0.72)'} strokeWidth={4.8} strokeLinejoin="round" />
+    <Path d={silhouettePaths[variant]} {...silhouetteStroke} stroke={stroke} fill={humanVariants.has(variant) ? 'rgba(11,15,18,0.58)' : fill} fillRule="evenodd" />
+    {guide && <Path d={guide} fill="none" stroke={stroke} strokeWidth={2.2} strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
   </Svg>;
 }
 
@@ -282,7 +285,7 @@ export function Silhouette({definition, containerWidth, containerHeight, opacity
           },
           animatedStyle,
         ]}>
-        <PoseDrawing variant={definition.variant} />
+        <PoseDrawing variant={definition.variant} redOutline={Platform.OS === 'ios'} />
       </Animated.View>
     </GestureDetector>
   );
