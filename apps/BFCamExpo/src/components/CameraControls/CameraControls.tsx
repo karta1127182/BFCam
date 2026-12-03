@@ -435,7 +435,6 @@ export function CameraControls(
             onPress={() => {setToolsExpanded(value => !value); setPanel(null);}}>
             {toolsExpanded ? <ChevronDown size={17} color={colors.textSecondary} />
               : <ChevronUp size={17} color={colors.textSecondary} />}
-            {isIOS && <Text style={styles.shortcutLabel}>拍攝工具</Text>}
           </Pressable>
         </View>
         {toolsExpanded && <>

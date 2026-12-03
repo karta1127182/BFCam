@@ -13,7 +13,7 @@
 | CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 本次同步：獨立主畫面輪廓調整、旋轉／重設；保留濾鏡入口，選單可垂直捲動。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
-| CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 收合工具仍可使用取景上的浮動倍率；Android 收合工具時同步收起倍率。 |
+| CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 收合／展開按鈕只顯示箭頭，保留 VoiceOver 操作標籤與展開狀態。收合工具仍可使用取景上的浮動倍率；Android 收合工具時同步收起倍率。 |
 | CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts) | 保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 |
