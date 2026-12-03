@@ -10,6 +10,7 @@ jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'Check', 
 jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
+jest.mock('@shopify/react-native-skia', () => ({Canvas: () => null, ColorMatrix: () => null, Image: () => null}));
 
 jest.setTimeout(45000);
 
@@ -25,9 +26,11 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const remove = jest.fn();
   const subscription = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {back = handler as () => boolean; return {remove};});
   const noop = jest.fn();
+  const sampleFilterPreview = jest.fn().mockResolvedValue(null);
   const props: React.ComponentProps<typeof CameraControls> = {
     foodComposition: null, onFoodComposition: noop, cameraReady: true, cameraError: '', activeScenarioId: null,
     filterIndex: 0, filterStrength: 1, onSelectFilter: noop, onFilterStrength: noop,
+    sampleFilterPreview,
     canUseFlash: true, flashEnabled: false, guideVisible: true, isCapturing: false, isDetecting: false,
     overlayOpacity: .4, silhouetteLocked: true, silhouetteVisible: true, followZoom: false,
     zoomLevel: 1, zoomOptions: [1, 2], zoomDisplayFactor: 1, onZoom: noop,
@@ -53,7 +56,14 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('左轉 15°')).toBeUndefined();
     await act(async () => {button('濾鏡').props.onPress();});
     expect(button('濾鏡').props.accessibilityState.selected).toBe(true);
+    expect(sampleFilterPreview).toHaveBeenCalledTimes(1);
     expect(button('濾鏡強度 50%')).toBeDefined();
+    expect(button('原圖').props.accessibilityState.selected).toBe(true);
+    await act(async () => {button('暖色').props.onPress();});
+    expect(props.onSelectFilter).toHaveBeenCalledWith(2);
+    expect(sampleFilterPreview).toHaveBeenCalledTimes(1);
+    await act(async () => {button('重新取樣').props.onPress();});
+    expect(sampleFilterPreview).toHaveBeenCalledTimes(2);
     await act(async () => {button('收合面板').props.onPress();});
     expect(button('濾鏡強度 50%')).toBeUndefined();
     await act(async () => {button('構圖').props.onPress();});

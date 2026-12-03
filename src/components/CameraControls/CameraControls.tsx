@@ -1,6 +1,7 @@
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import type {SkImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Aperture, Check, ChevronDown, Ellipsis, Grid3X3, Images, PersonStanding, SwitchCamera, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
@@ -21,6 +22,7 @@ import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPose
 import {FoodCompositionPicker} from '../FoodComposition/FoodCompositionPicker';
 import type {FoodAngle, FoodComposition} from '../../utils/foodComposition';
 import {filters} from '../../filters';
+import {FilterStrip} from '../Filters/FilterStrip';
 import {
   scenarioPresets,
   type ScenarioPreset,
@@ -43,6 +45,8 @@ type Props = {
 
   filterIndex: number;
   filterStrength: number;
+  sampleFilterPreview?: () => Promise<SkImage | null>;
+  filterPreviewCameraId?: string;
 
   onSelectFilter: (
     index: number,
@@ -186,6 +190,23 @@ export function CameraControls(
     filterCategory,
     setFilterCategory,
   ] = useState('全部');
+  const {sampleFilterPreview, cameraReady, filterPreviewCameraId} = props;
+  const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewRevision, setPreviewRevision] = useState(0);
+  useEffect(() => {
+    setFilterPreview(null);
+    setPreviewLoading(false);
+    if (panel !== 'filters' || !cameraReady || !sampleFilterPreview) return;
+    let current = true;
+    setPreviewLoading(true);
+    sampleFilterPreview().then(image => {
+      if (current) setFilterPreview(image);
+    }).catch(() => undefined).finally(() => {
+      if (current) setPreviewLoading(false);
+    });
+    return () => {current = false;};
+  }, [panel, cameraReady, sampleFilterPreview, filterPreviewCameraId, previewRevision]);
 
   const [silhouettePoseGroup, setSilhouettePoseGroup] =
     useState<SilhouettePoseGroup | null>(null);
@@ -221,15 +242,6 @@ export function CameraControls(
       ),
     ),
   ];
-
-  const visibleFilters =
-    filterCategory === '全部'
-      ? filters
-      : filters.filter(
-          filter =>
-            filter.category ===
-            filterCategory,
-        );
 
   const button = (
     label: string,
@@ -336,7 +348,7 @@ export function CameraControls(
           onPress={() => {setPanel(null); setToolsCollapsed(value => !value);}}
           style={styles.toolsToggle}>
           <ChevronDown size={18} color={colors.textSecondary} style={{transform: [{rotate: toolsCollapsed ? '180deg' : '0deg'}]}} />
-          <Text style={styles.toolsToggleLabel}>{toolsCollapsed ? '展開工具面板' : '收合工具面板'}</Text>
+          {Platform.OS !== 'ios' && <Text style={styles.toolsToggleLabel}>{toolsCollapsed ? '展開工具面板' : '收合工具面板'}</Text>}
         </Pressable>
 
         {!toolsCollapsed && <>
@@ -443,13 +455,12 @@ export function CameraControls(
         {/* 濾鏡 */}
         {panel === 'filters' && (
           <View>
-            <Text
-              style={
-                styles.filterNotice
-              }>
-              即時預覽 ·
-              拍照後仍可調整濾鏡與強度
-            </Text>
+            <View style={styles.filterPreviewRow}>
+              <Text style={styles.filterNotice}>{filterPreview ? '取景預覽' : '色票預覽'}</Text>
+              {previewLoading && <ActivityIndicator size="small" color={colors.primary} />}
+              {sampleFilterPreview && button('重新取樣', () => setPreviewRevision(value => value + 1), false,
+                !cameraReady || previewLoading || props.isCapturing || props.isDetecting)}
+            </View>
 
             <ScrollView
               horizontal
@@ -496,46 +507,13 @@ export function CameraControls(
               )}
             </ScrollView>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={
-                false
-              }
-              contentContainerStyle={
-                styles.choices
-              }>
-              {visibleFilters.map(
-                filter => {
-                  const index =
-                    filters.indexOf(
-                      filter,
-                    );
+            <FilterStrip category={filterCategory} image={filterPreview} selectedIndex={props.filterIndex}
+              strength={props.filterStrength} disabled={props.isCapturing} onSelect={index => {
+                if (index !== 0 && index !== props.filterIndex && props.filterStrength === 0) props.onFilterStrength(1);
+                props.onSelectFilter(index);
+              }} />
 
-                  return (
-                    <View
-                      key={
-                        filter.name
-                      }>
-                      {button(
-                        filter.name,
-                        () =>
-                          props.onSelectFilter(
-                            index,
-                          ),
-                        props.filterIndex ===
-                          index,
-                        props.isCapturing,
-                      )}
-                    </View>
-                  );
-                },
-              )}
-            </ScrollView>
-
-            <View
-              style={
-                styles.settings
-              }>
+            <View style={styles.filterStrengthControls}>
               <Text
                 style={
                   styles.label
@@ -553,6 +531,7 @@ export function CameraControls(
                 %
               </Text>
 
+              <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.filterStrengthOptions}>
               {[0, 0.25, 0.5, 0.75, 1].map(
                 strength => (
                   <Pressable
@@ -635,6 +614,7 @@ export function CameraControls(
                 false,
                 props.isCapturing,
               )}
+              </ScrollView>
             </View>
           </View>
         )}
@@ -1173,11 +1153,11 @@ export function CameraControls(
             accessibilityLabel="拍照"
             accessibilityState={{
               disabled:
-                props.isCapturing ||
+                props.isCapturing || previewLoading ||
                 !props.cameraReady,
             }}
             disabled={
-              props.isCapturing ||
+              props.isCapturing || previewLoading ||
               !props.cameraReady
             }
             onPress={
@@ -1186,7 +1166,7 @@ export function CameraControls(
             style={[
               styles.shutterOuter,
 
-              (props.isCapturing ||
+              (props.isCapturing || previewLoading ||
                 !props.cameraReady) &&
                 styles.disabled,
             ]}>
@@ -1272,13 +1252,10 @@ const styles =
       paddingVertical: 9,
     },
 
-    filterNotice: {
-      color: '#c8d0d6',
-      fontSize: 12,
-
-      paddingHorizontal: 14,
-      paddingTop: 8,
-    },
+    filterPreviewRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14},
+    filterNotice: {color: colors.textSecondary, fontSize: 12},
+    filterStrengthControls: {gap: 4, paddingVertical: 6, paddingHorizontal: 12},
+    filterStrengthOptions: {gap: 6, alignItems: 'center'},
 
     percentCard: {
       width: 54,

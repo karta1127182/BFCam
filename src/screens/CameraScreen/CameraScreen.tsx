@@ -10,6 +10,7 @@ import React, {
 import type {PhotoGeometry, RetouchSettings} from '../../filters';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Check} from 'lucide-react-native';
+import {Skia} from '@shopify/react-native-skia';
 import {colors, radii} from '../../theme';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {
@@ -209,6 +210,7 @@ export function CameraScreen() {
 
   const [recommendations, setRecommendations] =
     useState<CompositionRecommendation[]>([]);
+  const [recommendedPosePersonCount, setRecommendedPosePersonCount] = useState<number | null>(null);
   const [smartHint, setSmartHint] = useState('');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
   const autoCaptureArmedAt = useRef(0);
@@ -226,6 +228,7 @@ export function CameraScreen() {
     setSmartReferencePose(false);
     setAutoCaptureEnabled(false);
     setRecommendations(reset.recommendations);
+    setRecommendedPosePersonCount(null);
     setSmartHint(reset.smartHint);
     setSceneDetectionNotice(reset.sceneDetectionNotice);
     setSilhouetteLocked(reset.silhouetteLocked);
@@ -535,6 +538,25 @@ export function CameraScreen() {
     description: `${baseTemplate.description} ${selectedPose.hint}`,
   };
 
+  const sampleFilterPreview = useCallback(async () => {
+    if (!appActive || !readyRef.current || captureLock.current) return null;
+    captureLock.current = true;
+    try {
+      const photo = await photoOutput.capturePhoto({flashMode: 'off', enableShutterSound: false}, {});
+      try {
+        const image = await photo.toImageAsync();
+        try {
+          const scale = Math.min(1, 240 / Math.max(image.width, image.height));
+          const thumbnail = await image.resizeAsync(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+          try {
+            const {buffer} = await thumbnail.toEncodedImageDataAsync('jpg', 80);
+            return Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer)));
+          } finally {thumbnail.dispose();}
+        } finally {image.dispose();}
+      } finally {photo.dispose();}
+    } finally {captureLock.current = false;}
+  }, [appActive, photoOutput]);
+
   // Shares the capture lock with shutter and smart composition; never exports these samples.
   const checkCoachingPose = useCallback(async () => {
     if (!readyRef.current || captureLock.current) return undefined;
@@ -804,6 +826,7 @@ export function CameraScreen() {
     setAutoCaptureEnabled(false);
     setDetectedFaces([]);
     setRecommendations([]);
+    setRecommendedPosePersonCount(null);
     resetSmartCompositionRuntime(smartCompositionRuntimeRef.current);
     setIsDetecting(true);
 
@@ -954,6 +977,7 @@ export function CameraScreen() {
           }
 
           setSilhouetteLocked(true);
+          setRecommendedPosePersonCount(normalizedFaces.length);
           setSmartCompositionActive(true);
         } finally {
           oriented.dispose();
@@ -1129,6 +1153,7 @@ export function CameraScreen() {
     if (androidSmartComposition && !targetTemplate) {
       setSmartReferencePose(true);
       setRecommendations([]);
+      setRecommendedPosePersonCount(null);
       setSilhouetteLocked(false);
       setAutoCaptureEnabled(false);
     } else {
@@ -1287,7 +1312,8 @@ export function CameraScreen() {
         />
 
         <RecommendationPanel
-        personCount={Math.max(detectedFaces.length, smartGeometry?.pose ? 1 : 0)}
+        personCount={recommendedPosePersonCount}
+        templateId={baseTemplate.id}
         onSelectPose={selectPose}
         recommendations={
           recommendations
@@ -1397,6 +1423,8 @@ export function CameraScreen() {
         cameraError={cameraError}
         onRetryCamera={restartCamera}
         filterIndex={filterIndex}
+        sampleFilterPreview={sampleFilterPreview}
+        filterPreviewCameraId={device.id}
         filterStrength={
           filterStrength
         }
@@ -1511,6 +1539,7 @@ export function CameraScreen() {
           if (canAdjustSmartPose && !smartReferencePose) {
             setSmartReferencePose(true);
             setRecommendations([]);
+            setRecommendedPosePersonCount(null);
             setSilhouetteVisible(true);
             setSilhouetteAnchor(compositionPlacementForPose(selectedPose, baseTemplate.silhouette));
           }

@@ -2,6 +2,12 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `1.1.8`，versionCode `18`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-03：推薦姿勢修正版 APK 1.1.8（18）
+
+- REL-001、REL-003，相關 CMP-014、CMP-008、OVL-001。重新建置含推薦姿勢修正的 Release APK。
+- APK 為 `artifacts/BFCam-1.1.8-18-recommended-poses.apk`，309,355,355 bytes，SHA-256 `06d1484712db09b6a56272ac3b0dce84068ecf5a13d4866958a759806ab3ad8e`。
+- 已驗證版本、既有上傳憑證的 v2 簽章、四種 ABI、16 KB ZIP 對齊與包含修正的 Hermes bundle。實機尚未驗收。
+
 ## 2026-12-03：版本 1.1.8（18）
 
 - REL-001～REL-003，相關 SYS-003。從目前原生 Android 原始碼重新建置兩個 Release 檔，內含首次開啟半透明導覽。
