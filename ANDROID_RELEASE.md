@@ -2,6 +2,12 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `1.1.6`，versionCode `16`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-03：首幀無人仍持續評分測試 APK
+
+- REL-001、REL-003，相關 CMP-007、CMP-013。沿用 1.1.7（17）原生包並更新 Hermes bundle。首次未辨識到人臉或人體時仍繼續取樣，等單人人臉入鏡後評分。
+- APK 為 `artifacts/BFCam-1.1.7-17-late-face.apk`，311,060,613 bytes。SHA-256 為 `87d42b9c05eb57aecc63736f18bd648b2398747de5da6657ae3fee4e3c836570`。
+- 已驗證版本、四種 ABI、原上傳憑證的 v2／v3 簽章及 16 KB ZIP 對齊。實機尚未驗收。
+
 ## 2026-12-03：人臉評分恢復測試 APK
 
 - REL-001、REL-003，相關 CMP-007、CMP-013。沿用 1.1.7（17）原生 APK 並更新 Hermes bundle。人臉未入鏡時保留分數卡，首次只辨識到骨架時繼續等候人臉。
