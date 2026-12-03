@@ -1,5 +1,5 @@
 import {translate} from '../../i18n';
-import {Alert, Pressable, Text, View} from '../../i18n/components';
+import {Alert, Text, View} from '../../i18n/components';
 import React, {
   useCallback,
   useEffect,
@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import type {PhotoGeometry, RetouchSettings} from '../../filters';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Camera, Check} from 'lucide-react-native';
+import {Check} from 'lucide-react-native';
 import {colors, radii} from '../../theme';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {
@@ -209,6 +209,7 @@ export function CameraScreen() {
     useState<CompositionRecommendation[]>([]);
   const [smartHint, setSmartHint] = useState('');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
+  const autoCaptureArmedAt = useRef(0);
   const lastAutoCaptureAt = useRef(-Infinity);
   const [sceneDetectionNotice, setSceneDetectionNotice] = useState('');
   const smartAnalysisRequestRef = useRef(0);
@@ -221,6 +222,7 @@ export function CameraScreen() {
     setDetectedFaces(reset.detectedFaces);
     setSmartGeometry(reset.smartGeometry);
     setSmartReferencePose(false);
+    setAutoCaptureEnabled(false);
     setRecommendations(reset.recommendations);
     setSmartHint(reset.smartHint);
     setSceneDetectionNotice(reset.sceneDetectionNotice);
@@ -642,7 +644,7 @@ export function CameraScreen() {
       const {faceTracking, tracking} = smartCompositionRuntimeRef.current;
       const now = Date.now();
       if (!readyRef.current || captureLock.current || !faceTracking || !tracking.subject ||
-        tracking.confidence < .6 || now - tracking.time > 450 ||
+        tracking.confidence < .6 || tracking.time < autoCaptureArmedAt.current || now - tracking.time > 450 ||
         now - lastAutoCaptureAt.current < 6000) return;
 
       const faces = [tracking.subject];
@@ -650,6 +652,7 @@ export function CameraScreen() {
       if ((score?.total ?? 0) < autoCaptureCompositionMinimum) return;
 
       lastAutoCaptureAt.current = now;
+      setAutoCaptureEnabled(false);
       void capture();
     }, 800);
 
@@ -796,6 +799,7 @@ export function CameraScreen() {
     setFoodComposition(null);
     setSmartGeometry(null);
     setSmartReferencePose(false);
+    setAutoCaptureEnabled(false);
     setDetectedFaces([]);
     setRecommendations([]);
     resetSmartCompositionRuntime(smartCompositionRuntimeRef.current);
@@ -892,7 +896,8 @@ export function CameraScreen() {
           setSmartGeometry(geometry);
           setSmartGeometryVisible(true);
 
-          smartCompositionRuntimeRef.current.faceTracking = normalizedFaces.length === 1
+          const waitingForPersonFace = Platform.OS === 'android' && normalizedFaces.length === 0 && nextPose !== null;
+          smartCompositionRuntimeRef.current.faceTracking = (normalizedFaces.length === 1 || waitingForPersonFace)
             && !nextRecommendations[0]?.pose.startsWith('person-with-');
           const project = makeCoverProjection(oriented, viewfinderSize);
           const previewFaces = normalizedFaces.flatMap(face => {
@@ -1119,18 +1124,20 @@ export function CameraScreen() {
   );
 
   const selectedGuidedScene = guidedScenes.find(scene => scene.id === activeScenarioId);
-  const selectPose = (value: typeof pose, targetTemplate = baseTemplate) => {
+  const selectPose = (value: typeof pose, targetTemplate?: typeof baseTemplate) => {
     const nextPose = poseCatalog.find(item => item.id === value) ?? poseCatalog[0];
     setFoodComposition(null);
     setPose(nextPose.id);
-    if (androidSmartComposition) {
+    if (androidSmartComposition && !targetTemplate) {
       setSmartReferencePose(true);
       setRecommendations([]);
+      setSilhouetteLocked(false);
+      setAutoCaptureEnabled(false);
     } else {
       resetSmartComposition();
     }
     setSilhouetteVisible(true);
-    setSilhouetteAnchor(compositionPlacementForPose(nextPose, targetTemplate.silhouette));
+    setSilhouetteAnchor(compositionPlacementForPose(nextPose, (targetTemplate ?? baseTemplate).silhouette));
     setSilhouetteRotationOffset(0);
     setSilhouetteResetKey(current => current + 1);
     setActiveScenarioId(null);
@@ -1262,6 +1269,7 @@ export function CameraScreen() {
           detectedFoodAngle={detectedFoodAngle}
           template={smartCompositionActive ? baseTemplate : template}
           referenceSilhouette={smartReferencePose ? template.silhouette : undefined}
+          showPendingScore={androidSmartComposition}
           guidesVisible={guideVisible}
           silhouetteVisible={visibleSilhouette}
           silhouetteOpacity={overlayOpacity}
@@ -1327,17 +1335,6 @@ export function CameraScreen() {
           );
         }}
         />
-
-        {Platform.OS === 'android' && smartCompositionActive && !isDetecting && recommendations.length === 0 && (
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityLabel="構圖達 80 分自動拍攝"
-            accessibilityState={{checked: autoCaptureEnabled}}
-            onPress={() => setAutoCaptureEnabled(enabled => !enabled)}
-            style={[styles.autoCaptureSwitch, autoCaptureEnabled && styles.autoCaptureSwitchActive]}>
-            <Camera size={20} color={autoCaptureEnabled ? colors.primarySoft : colors.textSecondary} />
-          </Pressable>
-        )}
 
         {!selectedGuidedScene && !smartCompositionActive && !isDetecting && silhouetteVisible && !foodComposition && selectedPose.category === '人物' ? <PoseCoaching
           key={pose + ':' + silhouetteResetKey + ':' + position}
@@ -1516,7 +1513,11 @@ export function CameraScreen() {
             setSilhouetteVisible(true);
             setSilhouetteAnchor(compositionPlacementForPose(selectedPose, baseTemplate.silhouette));
           }
-          setSilhouetteLocked(value => !value);
+          if (canAdjustSmartPose) {
+            if (!silhouetteLocked) autoCaptureArmedAt.current = Date.now();
+            setAutoCaptureEnabled(!silhouetteLocked);
+          }
+          setSilhouetteLocked(!silhouetteLocked);
         }}
         onToggleFollowZoom={() =>
           setFollowZoom(
@@ -1529,8 +1530,6 @@ export function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
-  autoCaptureSwitch: {position: 'absolute', top: 12, left: 14, zIndex: 26, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: colors.overlay, borderWidth: 2, borderColor: colors.textSecondary},
-  autoCaptureSwitchActive: {borderColor: colors.primary},
   saveNotice: {position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 18, paddingVertical: 13, borderRadius: 24, backgroundColor: colors.overlay, zIndex: 50},
   saveNoticeText: {color: colors.text, fontSize: 14, fontWeight: '600'},
   container: {

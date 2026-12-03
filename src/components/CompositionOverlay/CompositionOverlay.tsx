@@ -20,6 +20,7 @@ type Props = {
   detectedFoodAngle?: FoodAngle;
   template: CompositionTemplate;
   referenceSilhouette?: SilhouetteDefinition;
+  showPendingScore?: boolean;
   guidesVisible: boolean;
   silhouetteVisible: boolean;
   silhouetteOpacity: number;
@@ -46,7 +47,7 @@ export function CompositionOverlay(props: Props) {
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
       {props.smartCompositionActive && !reference && props.silhouetteVisible && props.smartGeometry &&
         <PoseDetectionOverlay geometry={props.smartGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}
-      <CompositionScoreBadge score={score} />
+      <CompositionScoreBadge score={score} showPending={props.showPendingScore} />
       {props.foodComposition && props.silhouetteVisible && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, {opacity: props.silhouetteOpacity}]}><FoodCompositionDrawing config={props.foodComposition} detectedAngle={props.detectedFoodAngle} /></View>
       )}
