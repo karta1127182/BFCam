@@ -1,4 +1,4 @@
-import {View} from '../../i18n/components';
+import {Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Platform, StyleSheet, type LayoutChangeEvent} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
@@ -9,12 +9,29 @@ import {createFaceDetectorOutput} from 'react-native-vision-camera-face-detector
 import {cameraZoomDisplayMultiplier} from '../../utils/zoom';
 import type {TrackedFace} from '../../utils/liveComposition';
 import {useCameraRecovery} from '../../hooks/useCameraRecovery';
+import {filterMatrix} from '../../filters';
+import {FilterPreviewSurface} from './FilterPreviewSurface';
+import {IOSFilteredCamera, type FilteredCameraRef} from './IOSFilteredCamera';
+import {isCameraAccessError} from '../../utils/cameraErrors';
+import {colors} from '../../theme';
 
 export type ZoomCapabilities = {minimum: number; maximum: number; displayFactor: number};
-type Props = {onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean};
+type Props = {onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number};
 
-export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, restartRequest = 0, lockConfiguration = false}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
+export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
   const cameraRef = useRef<CameraRef>(null);
+  const filteredCameraRef = useRef<FilteredCameraRef>(null);
+  const [startedIOSFilter, setStartedIOSFilter] = useState(false);
+  const [iosFilterFailed, setIOSFilterFailed] = useState(false);
+  const colorMatrix = useMemo(() => !videoOutput && filterIndex !== 0 && filterStrength > 0
+    ? filterMatrix(filterIndex, filterStrength) : undefined, [filterIndex, filterStrength, videoOutput]);
+  const wantsIOSFilter = Platform.OS === 'ios' && colorMatrix !== undefined;
+  const useIOSFilter = Platform.OS === 'ios' && !videoOutput && !iosFilterFailed && (wantsIOSFilter || startedIOSFilter);
+  const activeCameraRef = useIOSFilter ? filteredCameraRef : cameraRef;
+  useEffect(() => {
+    if (wantsIOSFilter) setStartedIOSFilter(true);
+  }, [wantsIOSFilter]);
+  useEffect(() => {setIOSFilterFailed(false);}, [restartRequest]);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [focusPoint, setFocusPoint] = useState<{x: number; y: number} | null>(null);
   const [previewSize, setPreviewSize] = useState({width: 0, height: 0});
@@ -86,15 +103,23 @@ export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilit
     ? detectionOutputs : captureOutputs;
   const getInitialZoom = useCallback(() => zoom.get(), [zoom]);
   const reportStarted = useCallback(() => {
-    const controller = cameraRef.current?.controller;
+    const controller = activeCameraRef.current?.controller;
     if (controller) {
       onZoomCapabilities({minimum: controller.minZoom, maximum: controller.maxZoom, displayFactor: cameraZoomDisplayMultiplier(controller.displayableZoomFactor, controller.zoom)});
     }
     onConfigured();
-  }, [onConfigured, onZoomCapabilities]);
+  }, [activeCameraRef, onConfigured, onZoomCapabilities]);
+  const configuration = useMemo(() => ({outputs, useIOSFilter}), [outputs, useIOSFilter]);
+  const reportError = useCallback((error: Error) => {
+    if (useIOSFilter && !isCameraAccessError(error)) {
+      setIOSFilterFailed(true);
+      return;
+    }
+    onError(error);
+  }, [onError, useIOSFilter]);
   const {started: cameraStarted, restartCount, handleConfigured, handleStarted, handleStopped, handleError} = useCameraRecovery({
-    isActive, configuration: outputs, restartRequest,
-    onStarted: reportStarted, onStopped, onError,
+    isActive, configuration, restartRequest,
+    onStarted: reportStarted, onStopped, onError: reportError,
   });
   useEffect(() => () => {if (focusTimer.current) clearTimeout(focusTimer.current);}, []);
   const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
@@ -103,38 +128,49 @@ export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilit
     setFocusPoint(point);
     if (focusTimer.current) clearTimeout(focusTimer.current);
     focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
-    cameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: 'continuous', autoResetAfter: 3}).catch(() => setFocusPoint(null));
-  }), [cameraStarted, device.supportsFocusMetering, isActive]);
+    activeCameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: 'continuous', autoResetAfter: 3}).catch(() => setFocusPoint(null));
+  }), [activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive]);
   const cameraGesture = useMemo(() => Gesture.Simultaneous(pinchGesture, tapGesture), [pinchGesture, tapGesture]);
+  const sessionKey = `${restartRequest}:${restartCount}`;
+  const previewProps = {
+    onConfigured: handleConfigured,
+    onStarted: handleStarted,
+    onStopped: handleStopped,
+    onInterruptionStarted: handleStopped,
+    onInterruptionEnded: handleStarted,
+    onError: handleError,
+    device,
+    isActive,
+    outputs,
+    orientationSource: videoOutput ? 'interface' as const : 'device' as const,
+    style: styles.fill,
+    torchMode: cameraStarted && device.hasTorch ? (torchEnabled ? 'on' as const : 'off' as const) : undefined,
+  };
   return (
     <GestureDetector gesture={cameraGesture}>
       <View style={styles.fill} onLayout={handleLayout}>
-        <Camera
-          key={`${restartRequest}:${restartCount}`}
-          ref={cameraRef}
-          getInitialZoom={getInitialZoom}
-          onConfigured={handleConfigured}
-          onStarted={handleStarted}
-          onStopped={handleStopped}
-          onInterruptionStarted={handleStopped}
-          onInterruptionEnded={handleStarted}
-          onError={handleError}
-          device={device}
-          isActive={isActive}
-          outputs={outputs}
-          orientationSource={videoOutput ? 'interface' : 'device'}
-          implementationMode="compatible"
-          resizeMode="cover"
-          style={styles.fill}
-          torchMode={cameraStarted && device.hasTorch ? (torchEnabled ? 'on' : 'off') : undefined}
-          // VisionCamera applies SharedValue updates before CameraX has started
-          // the session. Attach the live updater only after onStarted; the same
-          // value is already supplied through getInitialZoom during configure.
-          zoom={cameraStarted ? zoom : undefined}
-        />
+        {useIOSFilter ? (
+          <IOSFilteredCamera {...previewProps} key={sessionKey} ref={filteredCameraRef}
+            colorMatrix={colorMatrix} zoom={cameraStarted ? zoom : getInitialZoom()} />
+        ) : (
+          <FilterPreviewSurface style={styles.fill} colorMatrix={Platform.OS === 'android' ? colorMatrix : undefined}>
+            <Camera {...previewProps} key={sessionKey} ref={cameraRef} implementationMode="compatible"
+              resizeMode="cover" getInitialZoom={getInitialZoom}
+              // Attach the live updater after CameraX has started.
+              zoom={cameraStarted ? zoom : undefined} />
+          </FilterPreviewSurface>
+        )}
+        {wantsIOSFilter && iosFilterFailed && <View pointerEvents="none" style={styles.filterNotice}>
+          <Text accessibilityLiveRegion="polite" style={styles.filterNoticeText}>濾鏡將於拍照後套用</Text>
+        </View>}
         {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x - 24, top: focusPoint.y - 24}]} />}
       </View>
     </GestureDetector>
   );
 }
-const styles = StyleSheet.create({fill: {flex: 1}, focusRing: {position: 'absolute', width: 48, height: 48, borderRadius: 8, borderWidth: 2, borderColor: '#ffe49a', backgroundColor: 'rgba(255,228,154,.05)'}});
+const styles = StyleSheet.create({
+  fill: {flex: 1},
+  focusRing: {position: 'absolute', width: 48, height: 48, borderRadius: 8, borderWidth: 2, borderColor: '#ffe49a', backgroundColor: 'rgba(255,228,154,.05)'},
+  filterNotice: {position: 'absolute', top: 8, left: 8, right: 8, alignItems: 'center'},
+  filterNoticeText: {paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.overlay, color: colors.text, borderRadius: 8},
+});

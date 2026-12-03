@@ -73,19 +73,24 @@ class PoseDetectionModule(private val context: ReactApplicationContext) : ReactC
   fun sampleGeometry(uri: String, promise: Promise) {
     Thread {
       try {
-        val original = analysisBitmap(Uri.parse(uri))
-        val scale = 128.0 / maxOf(original.width, original.height)
-        val bitmap = Bitmap.createScaledBitmap(original, maxOf(1, (original.width * scale).toInt()), maxOf(1, (original.height * scale).toInt()), true)
+        // Geometry only consumes a 128px grayscale image. Decode near that
+        // resolution before allocating ARGB pixels and applying EXIF rotation.
+        val original = analysisBitmap(Uri.parse(uri), maxDecodeEdge = 512)
         try {
-          val colors = IntArray(bitmap.width * bitmap.height)
-          bitmap.getPixels(colors, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-          val pixels = Arguments.createArray()
-          colors.forEach { color -> pixels.pushInt(((color shr 16 and 255) * 299 + (color shr 8 and 255) * 587 + (color and 255) * 114) / 1000) }
-          promise.resolve(Arguments.createMap().apply {
-            putInt("width", bitmap.width); putInt("height", bitmap.height); putArray("pixels", pixels)
-          })
+          val scale = 128.0 / maxOf(original.width, original.height)
+          val bitmap = Bitmap.createScaledBitmap(original, maxOf(1, (original.width * scale).toInt()), maxOf(1, (original.height * scale).toInt()), true)
+          try {
+            val colors = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(colors, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            val pixels = Arguments.createArray()
+            colors.forEach { color -> pixels.pushInt(((color shr 16 and 255) * 299 + (color shr 8 and 255) * 587 + (color and 255) * 114) / 1000) }
+            promise.resolve(Arguments.createMap().apply {
+              putInt("width", bitmap.width); putInt("height", bitmap.height); putArray("pixels", pixels)
+            })
+          } finally {
+            if (bitmap !== original) bitmap.recycle()
+          }
         } finally {
-          if (bitmap !== original) bitmap.recycle()
           original.recycle()
         }
       } catch (error: Exception) { promise.reject("GEOMETRY_IMAGE_INVALID", error) }
@@ -93,11 +98,11 @@ class PoseDetectionModule(private val context: ReactApplicationContext) : ReactC
   }
 
   // Bounded, upright analysis bitmap; never decode the full camera image just to classify crops.
-  private fun analysisBitmap(uri: Uri): Bitmap {
+  private fun analysisBitmap(uri: Uri, maxDecodeEdge: Int = 1600): Bitmap {
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, size) }
     var sample = 1
-    while (maxOf(size.outWidth, size.outHeight) / sample > 1600) sample *= 2
+    while (maxOf(size.outWidth, size.outHeight) / sample > maxDecodeEdge) sample *= 2
     val bitmap = context.contentResolver.openInputStream(uri).use {
       BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
     } ?: throw IllegalArgumentException("Unable to read image")

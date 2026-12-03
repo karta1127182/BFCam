@@ -7,5 +7,5 @@ import com.facebook.react.uimanager.ViewManager
 
 class PoseDetectionPackage : ReactPackage {
   override fun createNativeModules(context: ReactApplicationContext): List<NativeModule> = listOf(PoseDetectionModule(context), TrialReminderModule(context))
-  override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
+  override fun createViewManagers(context: ReactApplicationContext): List<ViewManager<*, *>> = listOf(CameraFilterPreviewManager())
 }

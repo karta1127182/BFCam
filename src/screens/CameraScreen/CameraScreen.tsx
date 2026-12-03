@@ -1279,6 +1279,8 @@ export function CameraScreen() {
             liveFaceDetectionEnabled={videoMode ? videoTrackingAttached : smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking}
             device={device}
             photoOutput={photoOutput}
+            filterIndex={filterIndex}
+            filterStrength={filterStrength}
             videoOutput={videoMode ? videoOutput : undefined}
             lockConfiguration={videoBusy}
             pinchGesture={pinchGesture}

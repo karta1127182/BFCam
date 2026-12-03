@@ -4,8 +4,12 @@ import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {Camera} from 'react-native-vision-camera';
 import {createFaceDetectorOutput} from 'react-native-vision-camera-face-detector';
 import {CameraPreview} from '../src/components/Camera/CameraPreview';
+import {FilterPreviewSurface} from '../src/components/Camera/FilterPreviewSurface';
+import {IOSFilteredCamera} from '../src/components/Camera/IOSFilteredCamera';
+import {filterMatrix} from '../src/filters';
 
 jest.mock('react-native-vision-camera', () => ({Camera: () => null}));
+jest.mock('../src/components/Camera/IOSFilteredCamera', () => ({IOSFilteredCamera: () => null}));
 jest.mock('react-native-vision-camera-face-detector', () => ({createFaceDetectorOutput: jest.fn(() => ({}))}));
 jest.mock('react-native-gesture-handler', () => ({
   Gesture: {Tap: () => ({runOnJS: () => ({onEnd: jest.fn()})}), Simultaneous: jest.fn()},
@@ -49,6 +53,43 @@ test('Android keeps the running camera outputs when the pose dock resizes the pr
     expect(options).toMatchObject({windowWidth: 1, windowHeight: 1});
     options.onFacesDetected([{bounds: {x: .5, y: .2, width: .25, height: .3}, trackingId: 2}] as Parameters<typeof options.onFacesDetected>[0]);
     expect(onLiveFacesDetected).toHaveBeenCalledWith([{x: .25, y: .2, width: .25, height: .3, trackingId: 2}]);
+    await act(async () => {renderer!.update(<CameraPreview {...props} filterIndex={4} filterStrength={.5} />);});
+    expect(renderer!.root.findByType(FilterPreviewSurface).props.colorMatrix).toEqual(filterMatrix(4, .5));
+    expect(camera().props.outputs).toBe(outputs);
+    expect(onStopped).not.toHaveBeenCalled();
+    await act(async () => {renderer!.update(<CameraPreview {...props} filterIndex={0} />);});
+    expect(renderer!.root.findByType(FilterPreviewSurface).props.colorMatrix).toBeUndefined();
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    restorePlatform.restore();
+  }
+});
+
+test('iOS keeps photo output while changing filters and restores native preview on failure', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  const restorePlatform = jest.replaceProperty(Platform, 'OS', 'ios');
+  const onError = jest.fn();
+  const photoOutput = {};
+  const props = {
+    device: {position: 'back'}, zoom: {get: () => 1}, photoOutput, pinchGesture: {},
+    onConfigured: jest.fn(), onStopped: jest.fn(), onError, onZoomCapabilities: jest.fn(),
+    onLiveFacesDetected: jest.fn(), onLiveFaceDetectionError: jest.fn(), liveFaceDetectionEnabled: false,
+    isActive: true, torchEnabled: false,
+  } as unknown as React.ComponentProps<typeof CameraPreview>;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(async () => {renderer = create(<CameraPreview {...props} filterIndex={4} />);});
+    const filteredCamera = () => renderer!.root.findByType(IOSFilteredCamera);
+    const outputs = filteredCamera().props.outputs;
+    expect(outputs).toEqual([photoOutput]);
+    await act(async () => {renderer!.update(<CameraPreview {...props} filterIndex={2} filterStrength={.5} />);});
+    expect(filteredCamera().props.colorMatrix).toEqual(filterMatrix(2, .5));
+    expect(filteredCamera().props.outputs).toBe(outputs);
+    await act(async () => {renderer!.update(<CameraPreview {...props} filterIndex={0} />);});
+    expect(filteredCamera().props.colorMatrix).toBeUndefined();
+    await act(async () => {filteredCamera().props.onError(new Error('Filtered preview unavailable'));});
+    expect(renderer!.root.findByType(Camera).props.outputs).toBe(outputs);
+    expect(onError).not.toHaveBeenCalled();
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     restorePlatform.restore();

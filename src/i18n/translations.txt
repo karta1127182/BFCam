@@ -200,6 +200,7 @@ BFCam-男友相機|BFCam|BFCam|BFCam
 重新取樣|Resample|再採取|다시 샘플링
 取景預覽|Camera preview|カメラプレビュー|카메라 미리보기
 色票預覽|Color swatches|色見本|색상 견본
+濾鏡將於拍照後套用|Filter will be applied after capture|フィルターは撮影後に適用されます|촬영 후 필터가 적용됩니다
 已選取乾淨皮膚|Skin sample selected|肌の採取済み|피부 샘플 선택됨
 尚未選取來源|No source selected|採取点が未選択|샘플 미선택
 已達|Reached|上限：|도달:
