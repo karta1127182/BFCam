@@ -39,8 +39,11 @@ test('switching or reselecting a pose restarts teaching without claiming detecte
     await act(async () => {button('縮小姿勢教學').props.onPress();});
     expect(button('下一步')).toBeUndefined();
     expect(button('展開姿勢教學').props.accessibilityState.expanded).toBe(false);
+    await act(async () => {renderer!.update(<PoseCoaching key="pocket:1" pose={pocket} hint="人物往左一點。" />);});
+    expect(text()).toContain('人物往左一點。');
     await act(async () => {button('展開姿勢教學').props.onPress();});
     expect(text()).toContain('單手自然插袋');
+    expect(text()).toContain('人物往左一點。');
     await act(async () => {button('縮小姿勢教學').props.onPress();});
     await act(async () => {renderer!.update(<PoseCoaching key="seated:2" pose={seated} />);});
     expect(text()).toContain('先坐穩');

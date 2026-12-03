@@ -7,6 +7,7 @@ import {poseCoachingSteps} from '../../utils/poseCoaching';
 import {assessPoseReadiness, type PoseReadiness} from '../../utils/poseReadiness';
 import type {NormalizedPose} from '../../utils/poseDetection';
 import {colors, radii} from '../../theme';
+import {SmartCompositionHint} from '../SmartCompositionHint/SmartCompositionHint';
 
 // Parent keys this component by pose and selection revision to reset all progress.
 export function PoseCoaching({pose, hint, notice, checkPose, initiallyCollapsed = false}: {initiallyCollapsed?: boolean; pose: SilhouetteCatalogItem; hint?: string; notice?: string; checkPose?: () => Promise<NormalizedPose | null | undefined>}) {
@@ -46,16 +47,19 @@ export function PoseCoaching({pose, hint, notice, checkPose, initiallyCollapsed 
   }, [tracking, checkPose, pose]);
   const support = assessPoseReadiness(pose, null);
   const complete = step >= steps.length;
-  if (collapsed) return <Pressable
-    accessibilityRole="button"
-    accessibilityLabel="展開姿勢教學"
-    accessibilityState={{expanded: false}}
-    accessibilityHint={tracking ? '姿勢判定持續進行中' : '顯示目前姿勢的教學步驟'}
-    onPress={() => setCollapsed(false)}
-    style={({pressed}) => [styles.collapsedIcon, pressed && styles.pressed]}>
-    <PersonStanding size={24} color={colors.primarySoft} strokeWidth={1.8} />
-    {tracking && <View pointerEvents="none" style={[styles.statusDot, {backgroundColor: readiness?.status === 'ready' ? colors.success : colors.primarySoft}]} />}
-  </Pressable>;
+  if (collapsed) return <View pointerEvents="box-none" style={styles.collapsedRow}>
+    <SmartCompositionHint text={hint ?? ''} notice={notice} inline />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="展開姿勢教學"
+      accessibilityState={{expanded: false}}
+      accessibilityHint={tracking ? '姿勢判定持續進行中' : '顯示目前姿勢的教學步驟'}
+      onPress={() => setCollapsed(false)}
+      style={({pressed}) => [styles.collapsedIcon, pressed && styles.pressed]}>
+      <PersonStanding size={24} color={colors.primarySoft} strokeWidth={1.8} />
+      {tracking && <View pointerEvents="none" style={[styles.statusDot, {backgroundColor: readiness?.status === 'ready' ? colors.success : colors.primarySoft}]} />}
+    </Pressable>
+  </View>;
   return <View style={styles.card}>
     <View style={styles.header}><Text style={styles.title}>{pose.name}</Text><View style={styles.headerActions}><Text style={styles.meta}>姿勢教學 · 自行確認</Text><Pressable accessibilityRole="button" accessibilityLabel="縮小姿勢教學" accessibilityState={{expanded: true}} onPress={() => setCollapsed(true)} style={({pressed}) => [styles.collapseButton, pressed && styles.pressed]}><Minimize2 size={18} color={colors.textSecondary} /></Pressable></View></View>
     <Text accessibilityLiveRegion="polite" style={styles.instruction}>{complete ? '教學已看完，請自行確認姿勢後拍攝。' : steps[step]}</Text>
@@ -64,7 +68,7 @@ export function PoseCoaching({pose, hint, notice, checkPose, initiallyCollapsed 
       {support.status !== 'unsupported' && <Pressable accessibilityRole="button" accessibilityLabel={tracking ? '停止姿勢判定' : '開始姿勢判定'} onPress={() => {setReadiness(null); setTracking(value => !value);}} style={styles.button}><Text style={styles.action}>{tracking ? '停止姿勢判定' : '開始姿勢判定'}</Text></Pressable>}
     </View>}
     {!!notice && <Text style={styles.notice}>{notice}</Text>}
-    {!!hint && <Text style={styles.hint}>構圖提醒：{hint}</Text>}
+    {!!hint && <Text accessibilityLiveRegion="polite" style={styles.hint}>構圖提醒：{hint}</Text>}
     <View style={styles.footer}>
       <Text style={styles.meta}>{Math.min(step + 1, steps.length)} / {steps.length}</Text>
       <View style={styles.actions}>
@@ -75,7 +79,8 @@ export function PoseCoaching({pose, hint, notice, checkPose, initiallyCollapsed 
   </View>;
 }
 const styles = StyleSheet.create({
-  collapsedIcon: {position: 'absolute', bottom: 14, right: 14, zIndex: 25, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.borderStrong},
+  collapsedRow: {position: 'absolute', bottom: 14, left: 14, right: 14, zIndex: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8},
+  collapsedIcon: {width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.borderStrong},
   collapseButton: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
   headerActions: {flexDirection: 'row', alignItems: 'center', gap: 4},
   statusDot: {position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 4},

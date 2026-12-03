@@ -172,6 +172,7 @@ export function CameraScreen() {
   ] = useState(0);
 
   const [silhouetteResetKey, setSilhouetteResetKey] = useState(0);
+  const [poseCoachingRevision, setPoseCoachingRevision] = useState(0);
   const [overlayOpacity, setOverlayOpacity] = useState(0.4);
   const [templateIndex, setTemplateIndex] = useState(0);
   const [silhouetteAnchor, setSilhouetteAnchor] = useState(() => ({
@@ -1078,6 +1079,7 @@ export function CameraScreen() {
 
       setGuideVisible(true);
       setSilhouetteVisible(true);
+      setPoseCoachingRevision(value => value + 1);
 
       setSilhouetteResetKey(
         value => value + 1,
@@ -1123,6 +1125,7 @@ export function CameraScreen() {
     const nextPose = poseCatalog.find(item => item.id === value) ?? poseCatalog[0];
     setFoodComposition(null);
     setPose(nextPose.id);
+    setPoseCoachingRevision(current => current + 1);
     if (androidSmartComposition && !targetTemplate) {
       setSmartReferencePose(true);
       setRecommendations([]);
@@ -1216,6 +1219,10 @@ export function CameraScreen() {
 
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
   const videoPreviewWidth = Math.max(1, Math.min(viewfinderSize.width - 2, (viewfinderSize.height - 2) * videoAspect));
+  const showPoseCoaching = !selectedGuidedScene && silhouetteVisible && !foodComposition && selectedPose.category === '人物';
+  const compositionHint = isDetecting ? '偵測中…'
+    : smartCompositionActive ? smartHint || sceneDetectionNotice || '請依構圖參考線調整取景'
+    : guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '';
 
   return (
     <View style={styles.container}>
@@ -1332,15 +1339,13 @@ export function CameraScreen() {
         }}
         />
 
-        {!selectedGuidedScene && !smartCompositionActive && !isDetecting && silhouetteVisible && !foodComposition && selectedPose.category === '人物' ? <PoseCoaching
-          key={pose + ':' + silhouetteResetKey + ':' + position}
+        {showPoseCoaching ? <PoseCoaching
+          key={pose + ':' + poseCoachingRevision + ':' + position}
           pose={selectedPose}
+          hint={compositionHint}
           checkPose={checkCoachingPose}
           initiallyCollapsed
-        /> : <SmartCompositionHint
-          text={smartCompositionActive ? (androidSmartComposition ? '' : smartHint) : (guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '')}
-          notice={smartCompositionActive ? sceneDetectionNotice : ''}
-        />}
+        /> : <SmartCompositionHint text={compositionHint} />}
         </>}
         </View>
       </View>
