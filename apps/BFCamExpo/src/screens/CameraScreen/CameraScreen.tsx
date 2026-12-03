@@ -133,6 +133,7 @@ export function CameraScreen() {
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraSession, setCameraSession] = useState(0);
   const [selectedLens, setSelectedLens] = useState<string | undefined>();
+  const requestedMainZoom = useRef<number | null>(null);
   const [cameraError, setCameraError] = useState('');
   const [zoomCapabilities, setZoomCapabilities] = useState<ZoomCapabilities>(fallbackCameraCapabilities);
   const cameraRef = useRef<CameraView>(null);
@@ -163,6 +164,7 @@ export function CameraScreen() {
     setCameraReady(false);
     const message = error.message ?? '';
     if (selectedLens) {
+      requestedMainZoom.current = null;
       setSelectedLens(undefined);
       setCameraSession(value => value + 1);
       setFlashEnabled(false);
@@ -504,6 +506,14 @@ export function CameraScreen() {
     maximumZoom,
     initialZoom,
   );
+
+  const ultraWideActive = Boolean(selectedLens && selectedLens === zoomCapabilities.ultraWideLens);
+  useEffect(() => {
+    if (!cameraReady || ultraWideActive || requestedMainZoom.current === null) return;
+    const target = requestedMainZoom.current;
+    requestedMainZoom.current = null;
+    setZoom(target / zoomDisplayFactor);
+  }, [cameraReady, setZoom, ultraWideActive, zoomDisplayFactor]);
 
   const zoomOptions = useMemo(() => {
     if (!zoomCapabilities.nativeControls) return [];
@@ -1527,9 +1537,14 @@ export function CameraScreen() {
           silhouetteVisible
         }
         followZoom={followZoom}
-        ultraWideActive={Boolean(selectedLens && selectedLens === zoomCapabilities.ultraWideLens)}
+        ultraWideActive={ultraWideActive}
         onToggleUltraWide={position === 'back' && zoomCapabilities.ultraWideLens ? () => {
           if (captureLock.current) return;
+          if (isIOS && ultraWideActive) {
+            if (smartCompositionActive) restartSmartTracking();
+            setZoom(1);
+            return;
+          }
           markStopped();
           setFlashEnabled(false);
           if (isIOS && smartCompositionActive) restartSmartTracking();
@@ -1541,6 +1556,15 @@ export function CameraScreen() {
         zoomOptions={zoomOptions}
         zoomDisplayFactor={zoomDisplayFactor}
         onZoom={value => {
+          if (isIOS && ultraWideActive && zoomCapabilities.mainLens) {
+            if (captureLock.current) return;
+            requestedMainZoom.current = value * zoomDisplayFactor;
+            markStopped();
+            setFlashEnabled(false);
+            if (smartCompositionActive) restartSmartTracking();
+            setSelectedLens(zoomCapabilities.mainLens);
+            return;
+          }
           if (isIOS && smartCompositionActive) restartSmartTracking();
           setZoom(value);
         }}

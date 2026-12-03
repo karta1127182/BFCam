@@ -2,7 +2,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, Maximize, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
@@ -302,18 +302,22 @@ export function CameraControls(
     closest === undefined || Math.abs(option - props.zoomLevel) < Math.abs(closest - props.zoomLevel)
       ? option : closest, undefined);
   const currentZoomLabel = Number((props.zoomLevel * props.zoomDisplayFactor).toFixed(1)).toString();
+  const formatIOSZoom = (label: string) => label.replace(/^0\./, '.');
 
   const zoomButtons = <>
     {props.onToggleUltraWide && <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.ultraWideActive ? '切換主鏡頭' : '切換超廣角'}
+      accessibilityLabel={isIOS ? '超廣角' : props.ultraWideActive ? '切換主鏡頭' : '切換超廣角'}
+      accessibilityValue={isIOS && props.ultraWideActive ? {text: `${currentZoomLabel} 倍`} : undefined}
       accessibilityState={{selected: props.ultraWideActive, disabled: zoomDisabled}}
       disabled={zoomDisabled}
       onPress={props.onToggleUltraWide}
       style={isIOS ? [styles.floatingZoomTarget, zoomDisabled && styles.disabled]
         : [styles.zoomPreset, props.ultraWideActive && styles.zoomSelected]}>
       {isIOS ? <View style={[styles.floatingZoomCircle, props.ultraWideActive && styles.floatingZoomSelected]}>
-        <Maximize size={16} strokeWidth={1.8} color={props.ultraWideActive ? colors.primarySoft : colors.text} />
+        <Text style={[styles.floatingZoomText, props.ultraWideActive && styles.floatingZoomTextSelected]}>
+          {props.ultraWideActive ? `${formatIOSZoom(currentZoomLabel)}×` : '.5'}
+        </Text>
       </View> : <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>
         {props.ultraWideLabel ?? '超廣角'}
       </Text>}
@@ -321,7 +325,7 @@ export function CameraControls(
     {visibleZoomOptions.map(zoom => {
       const displayedZoom = zoom * props.zoomDisplayFactor;
       const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
-      const selected = isIOS ? zoom === closestZoom : Math.abs(props.zoomLevel - zoom) < 0.08;
+      const selected = isIOS ? !props.ultraWideActive && zoom === closestZoom : Math.abs(props.zoomLevel - zoom) < 0.08;
       return <Pressable key={zoom} accessibilityRole="button" accessibilityLabel={`${label} 倍`}
         accessibilityValue={isIOS && selected ? {text: `${currentZoomLabel} 倍`} : undefined}
         accessibilityState={{selected, disabled: zoomDisabled}} disabled={zoomDisabled}
@@ -330,7 +334,7 @@ export function CameraControls(
           : [styles.zoomPreset, selected && styles.zoomSelected]}>
         {isIOS ? <View style={[styles.floatingZoomCircle, selected && styles.floatingZoomSelected]}>
           <Text style={[styles.floatingZoomText, selected && styles.floatingZoomTextSelected]}>
-            {selected ? `${currentZoomLabel}×` : label}
+            {selected ? `${formatIOSZoom(currentZoomLabel)}×` : formatIOSZoom(label)}
           </Text>
         </View> : <Text style={[styles.zoomPresetText, selected && styles.zoomPresetTextActive]}>
           {displayedZoom < 1 ? `${label}×` : label}
@@ -1363,12 +1367,12 @@ const styles =
 
     floatingCoaching: {position: 'absolute', alignItems: 'flex-end'},
     floatingZoomPosition: {position: 'absolute', alignItems: 'center'},
-    floatingZoomContent: {flexDirection: 'row', alignItems: 'center', paddingHorizontal: 3, borderRadius: 24, backgroundColor: 'rgba(12,15,18,.86)'},
-    floatingZoomTarget: {minWidth: 44, minHeight: 46, alignItems: 'center', justifyContent: 'center'},
-    floatingZoomCircle: {minWidth: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5},
-    floatingZoomSelected: {backgroundColor: 'rgba(215,185,120,.2)'},
-    floatingZoomText: {color: colors.text, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums']},
-    floatingZoomTextSelected: {color: colors.primarySoft},
+    floatingZoomContent: {flexDirection: 'row', alignItems: 'center', gap: 2},
+    floatingZoomTarget: {minWidth: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center'},
+    floatingZoomCircle: {minWidth: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5},
+    floatingZoomSelected: {backgroundColor: 'rgba(22,26,30,.76)', borderWidth: 1, borderColor: 'rgba(215,185,120,.4)'},
+    floatingZoomText: {color: colors.text, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(0,0,0,.85)', textShadowRadius: 3},
+    floatingZoomTextSelected: {color: colors.primarySoft, fontWeight: '700'},
     zoomPreset: {minWidth: 39, minHeight: 34, borderRadius: 17, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
     zoomPresetText: {color: '#FFFFFF', fontSize: 13, fontWeight: '600', textShadowColor: 'rgba(0,0,0,.85)', textShadowRadius: 3},
     zoomSelected: {backgroundColor: '#E8CC94'},
