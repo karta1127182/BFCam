@@ -200,7 +200,7 @@ export function CameraScreen() {
   const androidSmartComposition = Platform.OS === 'android' && smartCompositionActive;
   const canAdjustSmartPose = androidSmartComposition &&
     (smartReferencePose || Boolean(smartGeometry?.pose) ||
-      smartCompositionRuntimeRef.current.faceTracking || detectedFaces.length > 0);
+      smartCompositionRuntimeRef.current.tracking.subject !== null || detectedFaces.length > 0);
   const visibleSilhouette = smartCompositionActive && !smartReferencePose
     ? smartGeometryVisible && (smartGeometry !== null || canAdjustSmartPose)
     : silhouetteVisible;
@@ -896,8 +896,8 @@ export function CameraScreen() {
           setSmartGeometry(geometry);
           setSmartGeometryVisible(true);
 
-          const waitingForPersonFace = Platform.OS === 'android' && normalizedFaces.length === 0 && nextPose !== null;
-          smartCompositionRuntimeRef.current.faceTracking = (normalizedFaces.length === 1 || waitingForPersonFace)
+          const allowLateFace = Platform.OS === 'android';
+          smartCompositionRuntimeRef.current.faceTracking = (allowLateFace || normalizedFaces.length === 1)
             && !nextRecommendations[0]?.pose.startsWith('person-with-');
           const project = makeCoverProjection(oriented, viewfinderSize);
           const previewFaces = normalizedFaces.flatMap(face => {
@@ -936,27 +936,21 @@ export function CameraScreen() {
             setSilhouetteResetKey(value => value + 1);
           }
 
-          /**
-           * 完全沒偵測到人物
-           */
           if (
             !nextRecommendations.length &&
             !nextPose
           ) {
-            resetSmartComposition();
-
-            Alert.alert(
-              '尚未辨識拍攝主題',
-              '請讓人物、風景或其他主體清楚出現在畫面中，再重新分析；也可以手動選擇構圖。',
-            );
-
-            return;
+            if (!allowLateFace) {
+              resetSmartComposition();
+              Alert.alert(
+                '尚未辨識拍攝主題',
+                '請讓人物、風景或其他主體清楚出現在畫面中，再重新分析；也可以手動選擇構圖。',
+              );
+              return;
+            }
+            setGuideVisible(true);
           }
 
-          /**
-           * 有偵測到人物，
-           * 進入智慧構圖模式。
-           */
           setSilhouetteLocked(true);
           setSmartCompositionActive(true);
         } finally {
