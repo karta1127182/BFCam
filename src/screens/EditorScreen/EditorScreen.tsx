@@ -8,6 +8,7 @@ import {ChevronDown, ChevronUp, Crop, Ellipsis, Redo2, SlidersHorizontal, Sparkl
 import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
 import {darkCircleMatrix, cropAspectRatio, editMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, type CropAspect, type FaceRegion, type HealSpot, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {FilterStrip} from '../../components/Filters/FilterStrip';
+import {ColorSlider} from '../../components/Filters/ColorSlider';
 import {faceReshapeEffect, faceReshapeUniforms} from '../../filters/faceReshape';
 import {addBrushDabs, darkCircleLayers, appendBrushPoint, BRUSH_FEATHER_LAYERS, HEAL_FEATHER_LAYERS, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius, warpEndFromDrag} from '../../filters/manualRetouch';
 import {skinSmoothingEffect, skinSmoothingUniforms} from '../../filters/skinSmoothing';
@@ -59,6 +60,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
   const [redoStack, setRedoStack] = useState<EditState[]>([]);
   const [section, updateSection] = useState<'filters' | 'retouch' | 'adjust' | 'crop'>('filters');
   const [adjustmentTool, setAdjustmentTool] = useState<AdjustmentKey>('exposure');
+  const [colorDraft, setColorDraft] = useState<{target: 'strength' | AdjustmentKey; value: number} | null>(null);
   const reduceMotion = useRef(false);
   const [moreVisible, setMoreVisible] = useState(false);
   const [toolsExpanded, setToolsExpanded] = useState(true);
@@ -83,6 +85,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     return () => subscription.remove();
   }, [requestDiscard]);
   const toggleTools = () => {
+    setColorDraft(null);
     if (!reduceMotion.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMoreVisible(false);
     setToolsExpanded(expanded => !expanded);
@@ -93,6 +96,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     return () => subscription.remove();
   }, []);
   const setSection = (next: typeof section) => {
+    setColorDraft(null);
     if (!reduceMotion.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMoreVisible(false);
     updateSection(next);
@@ -123,13 +127,16 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
   const faceDetectorOptions = useMemo(() => ({performanceMode: 'accurate' as const, runLandmarks: true, runContours: true, minFaceSize: 0.08}), []);
   const faceDetector = useImageFaceDetector(faceDetectorOptions);
   const [category, setCategory] = useState('全部');
-  const [strengthBarWidth, setStrengthBarWidth] = useState(1);
   const [comparing, setComparing] = useState(false);
-  const retouchSheetSnaps = useMemo(() => [112, Math.min(330, Math.max(230, height * .36)), Math.min(540, Math.max(340, height - insets.top - insets.bottom - 150))], [height, insets.bottom, insets.top]);
+  const retouchSheetSnaps = useMemo(() => {
+    const maximum = Math.min(540, Math.max(112, height - insets.top - insets.bottom - 252));
+    return [112, Math.min(maximum, 330, Math.max(230, height * .36)), maximum];
+  }, [height, insets.bottom, insets.top]);
   const [retouchSheetHeight, setRetouchSheetHeight] = useState(retouchSheetSnaps[1]);
-  const retouchSheetHeightRef = useRef(retouchSheetHeight);
+  const visibleRetouchSheetHeight = Math.min(retouchSheetHeight, retouchSheetSnaps[2]);
+  const retouchSheetHeightRef = useRef(visibleRetouchSheetHeight);
   const retouchSheetDragStart = useRef(retouchSheetHeight);
-  retouchSheetHeightRef.current = retouchSheetHeight;
+  retouchSheetHeightRef.current = visibleRetouchSheetHeight;
   const retouchSheetPan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 3,
@@ -144,9 +151,12 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
   const categories = useMemo(() => ['全部', ...Array.from(new Set(filters.map(filter => filter.category)))], []);
 
   const {filterIndex, strength, adjustments, geometry} = edit;
-  const matrix = useMemo(() => editMatrix(filterIndex, strength, adjustments), [adjustments, filterIndex, strength]);
+  const previewStrength = colorDraft?.target === 'strength' ? colorDraft.value : strength;
+  const previewAdjustments = useMemo(() => colorDraft && colorDraft.target !== 'strength'
+    ? {...adjustments, [colorDraft.target]: colorDraft.value} : adjustments, [adjustments, colorDraft]);
+  const matrix = useMemo(() => editMatrix(filterIndex, previewStrength, previewAdjustments), [filterIndex, previewStrength, previewAdjustments]);
   const [previewHeight, setPreviewHeight] = useState(Math.max(120, height - 390 - insets.top - insets.bottom));
-  const viewportWidth = Math.max(1, width - insets.left - insets.right);
+  const viewportWidth = Math.max(1, width);
   const sourceAspect = image ? image.width() / image.height() : viewportWidth / previewHeight;
   const rotatedSourceAspect = geometry.rotation % 180 === 0 ? sourceAspect : 1 / sourceAspect;
   const cropPreview = fitAspectWithin(Math.max(0, viewportWidth - 20), Math.max(0, previewHeight - 12), cropAspectRatio(geometry.cropAspect, rotatedSourceAspect));
@@ -227,16 +237,11 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     color: brushCursor.color,
   }), [brushCursor, previewMapping]);
   const commit = useCallback((next: EditState) => {setUndoStack(stack => [...stack, edit]); setRedoStack([]); setEdit(next);}, [edit]);
-  const changeAdjustment = (key: AdjustmentKey, amount: number) => commit({...edit, adjustments: {...adjustments, [key]: Math.max(-1, Math.min(1, Math.round((adjustments[key] + amount) * 10) / 10))}});
+  const setAdjustment = (key: AdjustmentKey, value: number) => {
+    if (value !== adjustments[key]) commit({...edit, adjustments: {...adjustments, [key]: value}});
+  };
   const undo = () => {const previous = undoStack[undoStack.length - 1]; if (!previous) return; setUndoStack(stack => stack.slice(0, -1)); setRedoStack(stack => [edit, ...stack]); setEdit(previous);};
   const redo = () => {const next = redoStack[0]; if (!next) return; setRedoStack(stack => stack.slice(1)); setUndoStack(stack => [...stack, edit]); setEdit(next);};
-  const updateStrengthFromPosition = (locationX: number) => setEdit(current => ({...current, strength: Math.max(0, Math.min(1, locationX / strengthBarWidth))}));
-  const beginStrengthDrag = (locationX: number) => {
-    setUndoStack(stack => [...stack, edit]);
-    setRedoStack([]);
-    updateStrengthFromPosition(locationX);
-  };
-  const adjustStrength = (delta: number) => commit({...edit, strength: Math.max(0, Math.min(1, Math.round((strength + delta) * 20) / 20))});
   const applyOneTapBeauty = () => {
     if (edit.oneTapEnabled) {commit({...edit, oneTapEnabled: false}); return;}
     if (!retouchFaces.length || (onRequestPremium && !onRequestPremium())) return;
@@ -439,13 +444,25 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     return () => {active = false;};
   }, [faceDetector, path]);
 
+  const android = Platform.OS === 'android';
+  const bottomInset = Math.max(insets.bottom, 10);
+  const toggleLabel = toolsExpanded ? '收合工具面板' : '展開工具面板';
+  const toolsToggle = <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel}
+    accessibilityState={{expanded: toolsExpanded}} onPress={toggleTools}
+    style={[styles.toolsToggle, android
+      ? toolsExpanded ? styles.panelToggle : styles.previewToggle
+      : {paddingBottom: bottomInset}]}>
+    {toolsExpanded ? <ChevronDown size={18} color={colors.text} /> : <ChevronUp size={18} color={colors.text} />}
+    {Platform.OS !== 'ios' && <Text style={styles.buttonText}>{toggleLabel}</Text>}
+  </Pressable>;
+
   return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
     <View style={styles.header}>
       {button('重拍', requestDiscard, false, saving || sharing)}
       <Text accessibilityRole="header" style={styles.title}>編輯照片</Text>
       <View style={styles.headerActions}>
-        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, edit.oneTapEnabled), false, saving || sharing || !image)}
-        {button(saving ? '儲存中…' : '儲存', () => onSave(matrix, geometry, retouchSettings, edit.oneTapEnabled), true, saving || sharing || !image)}
+        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, edit.oneTapEnabled), false, saving || sharing || !image || !!colorDraft)}
+        {button(saving ? '儲存中…' : '儲存', () => onSave(matrix, geometry, retouchSettings, edit.oneTapEnabled), true, saving || sharing || !image || !!colorDraft)}
       </View>
     </View>
     {trialPanel}
@@ -482,40 +499,31 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     </Canvas>
     {image && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: 500, now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5)))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
     </View>
+    {android && !toolsExpanded && toolsToggle}
     </View>
     {toolsExpanded && <>
+    {android && toolsToggle}
     <View style={styles.historyRow}>
-      <View style={styles.historyActions}>{historyAction('復原', Undo2, undo, !undoStack.length)}{historyAction('重做', Redo2, redo, !redoStack.length)}</View>
+      <View style={styles.historyActions}>{historyAction('復原', Undo2, undo, !undoStack.length || !!colorDraft)}{historyAction('重做', Redo2, redo, !redoStack.length || !!colorDraft)}</View>
       <Pressable accessibilityRole="button" onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)} style={styles.compare}><Text style={styles.buttonText}>按住比較原圖</Text></Pressable>
       {historyAction(moreVisible ? '收合更多' : '更多編輯選項', Ellipsis, () => setMoreVisible(value => !value))}
     </View>
-    {moreVisible && <View style={styles.moreActions}>{button('重設全部', resetEdits)}</View>}
+    {moreVisible && <View style={styles.moreActions}>{button('重設全部', resetEdits, false, !!colorDraft)}</View>}
     {section === 'filters' ? <View style={styles.filterTools}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>{categories.map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected: category === item}} onPress={() => setCategory(item)} style={[styles.category, category === item && styles.selected]}><Text style={styles.buttonText}>{item}</Text></Pressable>)}</ScrollView>
-      <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={strength} adjustments={adjustments}
+      <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={previewStrength} adjustments={adjustments} disabled={!!colorDraft}
         onSelect={index => {if (index !== filterIndex) commit({...edit, filterIndex: index, strength: index === 0 ? strength : strength || 1});}} />
       <View style={styles.strengthControl}>
-        <Text style={styles.adjustValue}>濾鏡強度 {Math.round(strength * 100)}%</Text>
-        <View
-          accessibilityRole="adjustable"
-          accessibilityLabel="濾鏡強度"
-          accessibilityState={{disabled: filterIndex === 0}}
-          accessibilityValue={{min: 0, max: 100, now: Math.round(strength * 100), text: `${Math.round(strength * 100)}%`}}
-          accessibilityActions={[{name: 'increment', label: '增加 5%'}, {name: 'decrement', label: '減少 5%'}]}
-          onAccessibilityAction={event => {if (filterIndex !== 0) adjustStrength(event.nativeEvent.actionName === 'increment' ? .05 : -.05);}}
-          onLayout={event => setStrengthBarWidth(Math.max(1, event.nativeEvent.layout.width))}
-          onStartShouldSetResponder={() => filterIndex !== 0}
-          onMoveShouldSetResponder={() => filterIndex !== 0}
-          onResponderGrant={event => beginStrengthDrag(event.nativeEvent.locationX)}
-          onResponderMove={event => updateStrengthFromPosition(event.nativeEvent.locationX)}
-          pointerEvents={filterIndex === 0 ? 'none' : 'auto'}
-          style={[styles.strengthBar, filterIndex === 0 && styles.disabled]}>
-          <View style={[styles.strengthFill, {width: `${strength * 100}%`}]} />
-          <View style={[styles.strengthThumb, {left: `${strength * 100}%`}]} />
+        <View style={styles.sliderLabelRow}>
+          <Text style={styles.sliderLabel}>濾鏡強度</Text>
+          <Text style={styles.sliderValue}>{Math.round(previewStrength * 100)}%</Text>
         </View>
+        <ColorSlider label="濾鏡強度" disabled={filterIndex === 0} value={previewStrength}
+          onPreview={value => setColorDraft(value === null ? null : {target: 'strength', value})}
+          onCommit={value => {if (value !== strength) commit({...edit, strength: value});}} />
       </View>
     </View> : section === 'retouch' ? <ScrollView
-      style={[styles.retouchTools, {height: retouchSheetHeight, bottom: 104 + Math.max(insets.bottom, 10)}]}
+      style={[styles.retouchTools, {height: visibleRetouchSheetHeight, bottom: (android ? 68 : 104) + bottomInset}]}
       contentContainerStyle={styles.retouchToolsContent}
       showsVerticalScrollIndicator
       nestedScrollEnabled
@@ -541,21 +549,35 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
       <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.categories}>
         {(Object.keys(adjustmentLabels) as AdjustmentKey[]).map(key => (
           <Pressable key={key} accessibilityRole="tab" accessibilityState={{selected: adjustmentTool === key}}
-            onPress={() => setAdjustmentTool(key)} style={[styles.category, adjustmentTool === key && styles.selected]}>
+            onPress={() => {setColorDraft(null); setAdjustmentTool(key);}} disabled={!!colorDraft} style={[styles.category, adjustmentTool === key && styles.selected]}>
             <Text style={styles.buttonText}>{adjustmentLabels[key]}</Text>
           </Pressable>
         ))}
       </ScrollView>
-      <View style={styles.adjustRow}>
-        {button('−', () => changeAdjustment(adjustmentTool, -.1), false, adjustments[adjustmentTool] <= -1)}
-        <Text accessibilityLiveRegion="polite" style={styles.adjustValue}>{adjustmentLabels[adjustmentTool]} {Math.round(adjustments[adjustmentTool] * 100)}%</Text>
-        {button('＋', () => changeAdjustment(adjustmentTool, .1), false, adjustments[adjustmentTool] >= 1)}
-        {button('重設', () => commit({...edit, adjustments: {...adjustments, [adjustmentTool]: 0}}), false, adjustments[adjustmentTool] === 0)}
+      <View style={styles.strengthControl}>
+        <View style={styles.sliderLabelRow}>
+          <Text style={styles.sliderLabel}>{adjustmentLabels[adjustmentTool]}</Text>
+          <View style={styles.sliderValueActions}>
+            <Text style={styles.sliderValue}>{Math.round(previewAdjustments[adjustmentTool] * 100)}%</Text>
+            {button('重設', () => setAdjustment(adjustmentTool, 0), false, adjustments[adjustmentTool] === 0 || !!colorDraft)}
+          </View>
+        </View>
+        <ColorSlider key={adjustmentTool} label={adjustmentLabels[adjustmentTool]} min={-1} value={previewAdjustments[adjustmentTool]}
+          onPreview={value => setColorDraft(value === null ? null : {target: adjustmentTool, value})}
+          onCommit={value => setAdjustment(adjustmentTool, value)} />
       </View>
     </View> : <View style={styles.cropTools}>
-      {button('旋轉 90°', () => commit({...edit, geometry: {...geometry, rotation: ((geometry.rotation + 90) % 360) as PhotoGeometry['rotation']}}))}
-      {button('水平翻轉', () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored)}
-      {(['original', '1:1', '4:3', '3:2', '9:16'] as CropAspect[]).map(aspect => <View key={aspect}>{button(aspect === 'original' ? '原始比例' : aspect, () => commit({...edit, geometry: {...geometry, cropAspect: aspect}}), geometry.cropAspect === aspect)}</View>)}
+      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.categories}>
+        {(['original', '1:1', '4:3', '3:2', '9:16'] as CropAspect[]).map(aspect => <View key={aspect}>
+          {button(aspect === 'original' ? '原始比例' : aspect,
+            () => {if (geometry.cropAspect !== aspect) commit({...edit, geometry: {...geometry, cropAspect: aspect}});},
+            geometry.cropAspect === aspect)}
+        </View>)}
+      </ScrollView>
+      <View style={styles.adjustRow}>
+        {button('旋轉 90°', () => commit({...edit, geometry: {...geometry, rotation: ((geometry.rotation + 90) % 360) as PhotoGeometry['rotation']}}))}
+        {button('水平翻轉', () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored)}
+      </View>
     </View>}
     <View style={styles.bottomTabs}>
       {editorTab('濾鏡', WandSparkles, () => setSection('filters'), section === 'filters')}
@@ -564,12 +586,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
       {editorTab('裁切', Crop, () => setSection('crop'), section === 'crop')}
     </View>
     </>}
-    <Pressable accessibilityRole="button" accessibilityLabel={toolsExpanded ? '收合工具面板' : '展開工具面板'}
-      accessibilityState={{expanded: toolsExpanded}} onPress={toggleTools}
-      style={[styles.toolsToggle, {paddingBottom: Math.max(insets.bottom, 10)}]}>
-      {toolsExpanded ? <ChevronDown size={18} color={colors.text} /> : <ChevronUp size={18} color={colors.text} />}
-      {Platform.OS !== 'ios' && <Text style={styles.buttonText}>{toolsExpanded ? '收合工具面板' : '展開工具面板'}</Text>}
-    </Pressable>
+    {android ? <View style={[styles.panelSafeArea, {height: bottomInset}]} /> : toolsToggle}
   </View>;
 }
 
@@ -595,12 +612,11 @@ const styles = StyleSheet.create({
   filterTools: {minHeight: 168},
   adjustmentTools: {paddingBottom: 10},
   adjustRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10},
-  adjustValue: {minWidth: 72, color: '#fff', textAlign: 'center', fontSize: 12},
-  strengthControl: {paddingHorizontal: 18, paddingVertical: 10, gap: 8},
+  strengthControl: {paddingHorizontal: 18, paddingTop: 6},
   strengthBar: {height: 30, justifyContent: 'center', borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.025)'},
   strengthFill: {position: 'absolute', left: 0, height: 5, borderRadius: 3, backgroundColor: '#D7B978'},
   strengthThumb: {position: 'absolute', marginLeft: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFF0CF', borderWidth: 2, borderColor: '#9A7B42', shadowColor: '#D7B978', shadowOpacity: .5, shadowRadius: 5, elevation: 4},
-  cropTools: {minHeight: 112, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 14},
+  cropTools: {paddingBottom: 8},
   retouchTools: {position: 'absolute', left: 0, right: 0, zIndex: 20, marginHorizontal: 10, flexGrow: 0, borderRadius: 22, backgroundColor: '#181D22', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', shadowColor: '#000', shadowOpacity: .18, shadowRadius: 12, elevation: 6},
   retouchToolsContent: {paddingBottom: 22, gap: 8},
   sheetHandleArea: {height: 30, alignItems: 'center', justifyContent: 'center'},
@@ -642,6 +658,9 @@ const styles = StyleSheet.create({
   retouchHint: {color: '#727C84', fontSize: 12, paddingHorizontal: 16, paddingTop: 2},
   retouchWarning: {color: '#E8A0A0', fontSize: 12, lineHeight: 16, paddingHorizontal: 16},
   toolsToggle: {minHeight: 44, paddingTop: 8, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface},
+  panelToggle: {paddingTop: 0, borderTopWidth: 1, borderColor: colors.border},
+  previewToggle: {position: 'absolute', top: 8, right: 12, paddingTop: 0, paddingHorizontal: 12, borderRadius: radii.pill, backgroundColor: colors.overlay, borderWidth: 1, borderColor: colors.border},
+  panelSafeArea: {backgroundColor: colors.surface},
   bottomTabs: {zIndex: 30, marginTop: 'auto', paddingTop: 8, flexDirection: 'row', justifyContent: 'space-evenly', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
   editorTab: {flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3},
   editorTabLabel: {color: '#AAB2B9', fontSize: 12, fontWeight: '500'},

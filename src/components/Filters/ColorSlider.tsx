@@ -1,0 +1,79 @@
+import React, {useRef} from 'react';
+import {StyleSheet} from 'react-native';
+import {View} from '../../i18n/components';
+import {colors} from '../../theme';
+
+type Props = {
+  label: string;
+  value: number;
+  min?: number;
+  disabled?: boolean;
+  onPreview: (value: number | null) => void;
+  onCommit: (value: number) => void;
+};
+
+export function ColorSlider({label, value, min = 0, disabled = false, onPreview, onCommit}: Props) {
+  const width = useRef(0);
+  const drag = useRef<{value: number; originX: number} | null>(null);
+  const progress = (value - min) / (1 - min);
+  const baseline = -min / (1 - min);
+  const toValue = (position: number) =>
+    Math.round((min + Math.max(0, Math.min(1, position / width.current)) * (1 - min)) * 100) / 100;
+
+  return <View
+    accessibilityRole="adjustable"
+    accessibilityLabel={label}
+    accessibilityState={{disabled}}
+    accessibilityValue={{min: min * 100, max: 100, now: Math.round(value * 100), text: `${Math.round(value * 100)}%`}}
+    accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
+    onAccessibilityAction={event => {
+      const action = event.nativeEvent.actionName;
+      if (disabled || (action !== 'increment' && action !== 'decrement')) return;
+      const delta = action === 'increment' ? .05 : -.05;
+      onCommit(Math.max(min, Math.min(1, Math.round((value + delta) * 100) / 100)));
+    }}
+    onLayout={event => {
+      const nextWidth = event.nativeEvent.layout.width;
+      if (nextWidth > 0) width.current = nextWidth;
+    }}
+    onStartShouldSetResponder={() => !disabled && width.current > 0}
+    onResponderGrant={event => {
+      const {locationX, pageX} = event.nativeEvent;
+      const next = toValue(locationX);
+      drag.current = {value: next, originX: pageX - locationX};
+      onPreview(next);
+    }}
+    onResponderMove={event => {
+      if (!drag.current) return;
+      const next = toValue(event.nativeEvent.pageX - drag.current.originX);
+      if (next === drag.current.value) return;
+      drag.current.value = next;
+      onPreview(next);
+    }}
+    onResponderRelease={() => {
+      const finalValue = drag.current?.value;
+      drag.current = null;
+      onPreview(null);
+      if (finalValue !== undefined) onCommit(finalValue);
+    }}
+    onResponderTerminate={() => {
+      drag.current = null;
+      onPreview(null);
+    }}
+    style={[styles.target, disabled && styles.disabled]}>
+    <View pointerEvents="none" style={styles.track}>
+      <View style={[styles.fill, {left: `${Math.min(progress, baseline) * 100}%`, width: `${Math.abs(progress - baseline) * 100}%`}]} />
+      {min < 0 && <View style={[styles.centerMark, {left: `${baseline * 100}%`}]} />}
+      <View style={[styles.thumb, {left: `${progress * 100}%`}]} />
+    </View>
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  target: {height: 44, justifyContent: 'center'},
+  disabled: {opacity: .4},
+  track: {height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, justifyContent: 'center'},
+  centerMark: {position: 'absolute', width: 1, height: 10, backgroundColor: colors.textSecondary},
+  fill: {position: 'absolute', height: 4, borderRadius: 2, backgroundColor: colors.primary},
+  thumb: {position: 'absolute', width: 18, height: 18, marginLeft: -9, borderRadius: 9, backgroundColor: colors.primarySoft, borderWidth: 2, borderColor: colors.primary},
+});
