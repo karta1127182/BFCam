@@ -707,3 +707,12 @@ Please wait…|Please wait…|お待ちください…|잠시 기다려 주세�
 牆面留白，人物靠一側。|Leave open wall space and place the subject to one side.|壁に余白を残し、人物を片側に置きます。|벽에 여백을 두고 인물을 한쪽에 배치하세요.
 讓扶手線延伸到人物。|Let the railing lead toward the subject.|手すりの線が人物に向かうように構えます。|난간 선이 인물을 향하게 구도를 잡으세요.
 讓頭和雙臂形成三角。|Frame the head and arms as a triangle.|頭と両腕で三角形を作ります。|머리와 두 팔로 삼각형을 만드세요.
+歡迎使用 BFCam|Welcome to BFCam|BFCamへようこそ|BFCam에 오신 것을 환영합니다
+用相機上的構圖線和姿勢輪廓安排畫面，再按下快門。|Frame your shot with the camera guides and pose outlines, then tap the shutter.|構図ガイドとポーズの輪郭を使って画面を整え、シャッターを押します。|구도 가이드와 자세 윤곽선으로 화면을 맞춘 후 셔터를 누르세요.
+點按相機下方的「智慧」，讓 BFCam 分析畫面並提供構圖建議。|Tap Smart at the bottom of the camera to analyze the scene and get framing suggestions.|カメラ画面の下にある「スマート」をタップすると、画面を分析して構図を提案します。|카메라 화면 하단의 ‘스마트’를 누르면 화면을 분석해 구도를 제안합니다.
+挑選姿勢與調整輪廓|Choose a pose and adjust its outline|ポーズを選んで輪郭を調整|자세 선택 및 윤곽선 조절
+從下方的「姿勢」選一個範例，再點「調整輪廓」。用一指拖曳、雙指縮放，對好位置後點「完成調整」。|Choose an example from Pose, then tap Adjust outline. Drag with one finger, pinch to resize, then tap Finish adjusting.|下の「ポーズ」から例を選び、「輪郭を調整」をタップします。指1本で移動、2本で拡大・縮小し、位置を合わせたら「調整を完了」をタップします。|하단의 ‘포즈’에서 예시를 고른 후 ‘윤곽 조정’을 누르세요. 한 손가락으로 이동하고 두 손가락으로 크기를 조절한 다음 ‘조정 완료’를 누르세요.
+跳過導覽|Skip guide|ガイドをスキップ|안내 건너뛰기
+上一步|Previous|前へ|이전
+下一步|Next|次へ|다음
+開始拍照|Start shooting|撮影を始める|촬영 시작

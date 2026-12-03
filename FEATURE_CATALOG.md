@@ -121,6 +121,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 |---|---|---|---|---|
 | SYS-001 | 多語系與文字元件 | [src/i18n/index.ts](src/i18n/index.ts)<br>[src/i18n/components.tsx](src/i18n/components.tsx)<br>[src/i18n/translations.json](src/i18n/translations.json) | [__tests__/i18n.test.ts](__tests__/i18n.test.ts)<br>[__tests__/i18nComponents.test.tsx](__tests__/i18nComponents.test.tsx) | 新增可見文字與無障礙標籤時檢查翻譯及長文字排版。 |
 | SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts)<br>[App.tsx](App.tsx)<br>[Android 主題](android/app/src/main/res/values/styles.xml)<br>[Android API 29+ 主題](android/app/src/main/res/values-v29/styles.xml) | [__tests__/App.test.tsx](__tests__/App.test.tsx) | 深色背景延伸至系統列；驗證狀態列與手勢／三鍵導覽圖示的可讀性。 |
+| SYS-003 | 首次啟動導覽 | [FirstLaunchGuide.tsx](src/components/Camera/FirstLaunchGuide.tsx)<br>[CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 首次授權進入相機時確認，完成或跳過後重啟驗證 | 原生版於相機主畫面疊加三步半透明導覽，介紹快門、智慧構圖、姿勢與輪廓調整。完成、跳過或按 Android 返回鍵後保存本機紀錄。相關功能 SYS-001、CAM-001、CAM-003、CAM-006、CMP-003、OVL-001、OVL-002、OVL-004。 |
 
 ## REL — 建置與安裝
 
@@ -164,6 +165,7 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-03 | REL-001～REL-003，相關 SYS-003 | 原生 Android 升為 1.1.8（18），從目前原始碼建置含首次開啟導覽的 APK 與 AAB。 | Release 建置、版本、簽章與內嵌程式驗證通過。實機與 Google Play 上傳尚未執行。詳見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md)。 |
 | 2026-12-03 | CMP-007、CMP-008、OVL-001，相關 CAM-003、CMP-013、OVL-002～004 | Android 智慧構圖換姿勢或調整參考輪廓時保留追蹤。完成調整後，開啟自動快門可於單人人臉追蹤穩定且數字分數達 80 分時拍攝。 | TypeScript、209 項測試與 `git diff --check` 通過。Android 實機尚未驗收，未重新產出 APK／AAB。 |
 | 2026-12-02 | CAM-003，相關 CAM-006、CMP-007、CMP-013、REL-002 | Android 智慧構圖新增預設關閉的自動快門。單人人臉追蹤持續穩定後透過一般拍照流程擷取照片。 | TypeScript 與 209 項測試通過。1.1.6（16）正式 AAB 已產出並通過版本、結構與上傳簽章驗證。實機與商店驗收尚未執行。 |
 | 2026-12-02 | CMP-004、CMP-010、CMP-011；相關 CMP-002、CMP-005、SYS-001 | 智慧構圖新增九種可成為首選的規則，涵蓋頭部姿態、主體大小、前景位置、黃金分割交點、S 型邊線與疑似倒影。無足夠線索時沿用既有退回規則。 | TypeScript 與 36 組共 209 項測試通過，包含 18 種模板成為首選的測試。尚未實機驗收或重新產出 APK／AAB。 |

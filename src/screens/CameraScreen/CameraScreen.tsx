@@ -28,6 +28,7 @@ import {
 import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
 import {CameraPreview, type ZoomCapabilities} from '../../components/Camera/CameraPreview';
 import {CameraControls} from '../../components/CameraControls/CameraControls';
+import {FirstLaunchGuide} from '../../components/Camera/FirstLaunchGuide';
 import {VideoControls} from '../../components/Camera/VideoControls';
 import {GuideRenderer} from '../../components/GuideRenderer/GuideRenderer';
 import {CompositionOverlay} from '../../components/CompositionOverlay/CompositionOverlay';
@@ -1218,6 +1219,7 @@ export function CameraScreen() {
 
   return (
     <View style={styles.container}>
+      <FirstLaunchGuide />
       <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>{trialPanel}</View>
       <View style={[styles.viewfinder, {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8}]}
         onLayout={event => {
