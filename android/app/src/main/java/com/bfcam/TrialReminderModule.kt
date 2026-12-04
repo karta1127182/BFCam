@@ -9,10 +9,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
+import java.security.MessageDigest
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 
 private const val REMINDER_ID = 2053
 private const val CHANNEL_ID = "bfcam_trial"
@@ -31,7 +35,36 @@ internal fun scheduleTrialAlarm(context: Context) {
 
 class TrialReminderModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   override fun getName() = "TrialReminderModule"
-  override fun getConstants(): Map<String, Any> = mapOf("closedTesting" to BuildConfig.CLOSED_TESTING)
+  override fun getConstants(): Map<String, Any> = mapOf(
+    "closedTesting" to BuildConfig.CLOSED_TESTING,
+    "androidTrialApiUrl" to BuildConfig.ANDROID_TRIAL_API_URL,
+  )
+
+  private fun trialDigest(value: String): String =
+    MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
+
+  @ReactMethod fun trialDeviceId(promise: Promise) {
+    val id = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+    if (id.isNullOrBlank() || id == "9774d56d682e549c") {
+      promise.reject("TRIAL_DEVICE_UNAVAILABLE", "無法讀取裝置識別")
+      return
+    }
+    promise.resolve(trialDigest("bfcam.android.trial.v1:$id"))
+  }
+
+  @ReactMethod fun trialPhotoIds(ids: ReadableArray, promise: Promise) {
+    val result = Arguments.createArray()
+    for (index in 0 until ids.size()) {
+      val id = ids.getString(index)
+      if (id == null) {
+        promise.reject("TRIAL_PHOTO_UNAVAILABLE", "無法讀取照片識別")
+        return
+      }
+      result.pushString(trialDigest("bfcam.android.photo.v1:$id"))
+    }
+    promise.resolve(result)
+  }
   @ReactMethod fun schedule(due: Double, expiry: Double, body: String, promise: Promise) {
     try {
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

@@ -1,0 +1,12 @@
+{
+  "name": "bfcam-android-trial",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-04",
+  "d1_databases": [
+    {
+      "binding": "TRIAL_DB",
+      "database_name": "bfcam-android-trial",
+      "database_id": "77f70894-db99-47e4-a3e1-25cf952799b1"
+    }
+  ]
+}

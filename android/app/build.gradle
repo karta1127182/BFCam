@@ -130,6 +130,12 @@ android {
     namespace "com.bfcam"
     defaultConfig {
         buildConfigField "boolean", "CLOSED_TESTING", "false"
+        def trialApiUrl = providers.gradleProperty("BFCAM_ANDROID_TRIAL_API_URL")
+            .orElse(providers.environmentVariable("BFCAM_ANDROID_TRIAL_API_URL")).getOrElse("")
+        if (trialApiUrl && !(trialApiUrl ==~ /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?\/?$/)) {
+            throw new GradleException("BFCAM_ANDROID_TRIAL_API_URL must be an HTTPS origin")
+        }
+        buildConfigField "String", "ANDROID_TRIAL_API_URL", groovy.json.JsonOutput.toJson(trialApiUrl)
         applicationId "com.bfcam"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion

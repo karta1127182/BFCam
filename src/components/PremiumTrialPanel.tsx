@@ -1,15 +1,32 @@
 import {Pressable, Text, View} from '../i18n/components';
-import React from 'react';
-import {Modal, ScrollView, StyleSheet} from 'react-native';
+import React, {useState} from 'react';
+import {Modal, ScrollView, StyleSheet, TextInput} from 'react-native';
 import {closedTesting} from '../store/testingAccess';
 import {colors} from '../theme';
 import type {useStoreBilling} from '../hooks/useStoreBilling';
 import {SafeAreaProvider, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
-type Props = {billing: ReturnType<typeof useStoreBilling>; remaining: number; status: 'loading' | 'ready' | 'error'; visible: boolean; topInset?: boolean; onOpen: () => void; onClose: () => void; onRetry: () => void};
-export function PremiumTrialPanel({remaining, status, visible, topInset, billing, onOpen, onClose, onRetry}: Props) {
+type Props = {billing: ReturnType<typeof useStoreBilling>; remaining: number; status: 'loading' | 'ready' | 'error'; visible: boolean; topInset?: boolean; unlimited?: boolean; redeemCode?: (code: string) => Promise<void>; onOpen: () => void; onClose: () => void; onRetry: () => void};
+export function PremiumTrialPanel({remaining, status, visible, topInset, billing, unlimited, redeemCode, onOpen, onClose, onRetry}: Props) {
   const insets = useSafeAreaInsets();
-  const label = closedTesting ? '測試期間 Pro 免費開放 · 不限張數' : billing.access.active ? (billing.access.trial ? 'Pro 訂閱試用中' : 'Pro 已啟用') : status === 'loading' ? '正在讀取免費體驗…' : status === 'error' ? '體驗紀錄異常，請重新讀取' : `Pro 免費體驗剩餘 ${remaining} / 20 張`;
+  const [code, setCode] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
+  const [redemptionMessage, setRedemptionMessage] = useState('');
+  const redeem = async () => {
+    if (!redeemCode || redeeming || !code.trim()) return;
+    setRedeeming(true);
+    setRedemptionMessage('');
+    try {
+      await redeemCode(code);
+      setCode('');
+    } catch (error) {
+      setRedemptionMessage(error instanceof Error && error.message === '測試碼無效'
+        ? error.message : '無法兌換測試碼，請稍後再試。');
+    } finally {
+      setRedeeming(false);
+    }
+  };
+  const label = closedTesting || unlimited ? '測試期間 Pro 免費開放 · 不限張數' : billing.access.active ? (billing.access.trial ? 'Pro 訂閱試用中' : 'Pro 已啟用') : status === 'loading' ? '正在讀取免費體驗…' : status === 'error' ? '體驗紀錄異常，請重新讀取' : `Pro 免費體驗剩餘 ${remaining} / 20 張`;
   return <>
     <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.banner, topInset && {paddingTop: insets.top + 9, paddingLeft: insets.left + 16, paddingRight: insets.right + 16}]}><Text style={styles.bannerText}>{label} · 查看方案</Text></Pressable>
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -34,6 +51,17 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, billing
                 <Text style={styles.text}>{billing.busy ? '商店處理中…' : billing.access.active ? 'Pro 已啟用' : plan.threeDayTrial ? '開始 3 天免費試用' : plan.kind === 'lifetime' ? '永久解鎖' : '前往商店訂閱'}</Text>
               </Pressable>
             </View>)}
+            {redeemCode && !unlimited && <View>
+              <TextInput accessibilityLabel="BFCam 測試碼" placeholder="輸入 BFCam 測試碼"
+                placeholderTextColor={colors.textSecondary} style={styles.codeInput}
+                value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false}
+                maxLength={128} editable={!redeeming} />
+              <Pressable accessibilityRole="button" disabled={redeeming || !code.trim()}
+                onPress={redeem} style={[styles.button, (redeeming || !code.trim()) && styles.disabled]}>
+                <Text style={styles.text}>{redeeming ? '正在兌換…' : '兌換測試碼'}</Text>
+              </Pressable>
+              {!!redemptionMessage && <Text accessibilityLiveRegion="polite" style={styles.detail}>{redemptionMessage}</Text>}
+            </View>}
             {billing.status === 'unconfigured' && <Text style={styles.detail}>商店方案尚未開放購買。月訂閱、年訂閱與永久買斷均解鎖相同 Pro 功能。</Text>}
             {billing.status === 'loading' && <Text style={styles.detail}>正在讀取商店方案…</Text>}
             {billing.status === 'ready' && !billing.plans.length && <Text style={styles.detail}>商店目前沒有可購買的方案。</Text>}
@@ -68,6 +96,7 @@ const styles = StyleSheet.create({
   sheet: {backgroundColor: colors.card, padding: 22, borderRadius: 20},
   plan: {padding: 14, marginTop: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12},
   links: {flexDirection: 'row', justifyContent: 'space-around'},
+  codeInput: {color: colors.text, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12, marginTop: 12},
   disabled: {opacity: .45},
   button: {padding: 14, alignItems: 'center', marginTop: 14, borderRadius: 12, backgroundColor: colors.primaryMuted},
 });

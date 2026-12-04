@@ -111,10 +111,11 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
-| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts)<br>[src/store/premiumTrial.ts](src/store/premiumTrial.ts) | [__tests__/premiumTrial.test.ts](__tests__/premiumTrial.test.ts)<br>[__tests__/premiumTrialHook.test.tsx](__tests__/premiumTrialHook.test.tsx) | 成功輸出才計次，同張避免重複計次；本機資料不提供可靠防重裝濫用。 |
+| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts)<br>[src/store/premiumTrial.ts](src/store/premiumTrial.ts) | [__tests__/premiumTrial.test.ts](__tests__/premiumTrial.test.ts)<br>[__tests__/premiumTrialHook.test.tsx](__tests__/premiumTrialHook.test.tsx) | 成功輸出才計次，同張避免重複計次。Android 有設定額度 API 時使用 [裝置額度服務](src/services/androidTrial.ts) 與 [Cloudflare Worker](backend/android-trial/worker.mjs) 保留同機重裝額度；既有本機紀錄首次連線會同步。 |
 | PRO-002 | 方案、購買與恢復 | [src/hooks/useStoreBilling.ts](src/hooks/useStoreBilling.ts)<br>[src/services/billing.ts](src/services/billing.ts)<br>[src/config/billing.ts](src/config/billing.ts)<br>[src/components/PremiumTrialPanel.tsx](src/components/PremiumTrialPanel.tsx) | [__tests__/billing.test.ts](__tests__/billing.test.ts) | 方案視窗使用獨立 Modal 安全區，內容可捲動；商店設定與資格須另行驗收。 |
 | PRO-003 | 體驗提醒與通知 | [src/services/trialNotifications.ts](src/services/trialNotifications.ts)<br>[src/utils/trialReminder.ts](src/utils/trialReminder.ts)<br>[android/app/src/main/java/com/bfcam/TrialReminderModule.kt](android/app/src/main/java/com/bfcam/TrialReminderModule.kt)<br>[ios/BFCam/TrialReminderModule.swift](ios/BFCam/TrialReminderModule.swift) | [__tests__/trialNotifications.test.ts](__tests__/trialNotifications.test.ts) | 確認通知權限、排程取消與平台差異。 |
 | PRO-004 | 測試存取與版本資格 | [src/store/testingAccess.ts](src/store/testingAccess.ts)<br>[android/app/build.gradle](android/app/build.gradle) | [__tests__/premiumTrial.test.ts](__tests__/premiumTrial.test.ts) | 依現行程式與建置類型確認，不從舊文件推斷；不可在功能文件記錄私人代碼或金鑰。 |
+| PRO-005 | Android 測試碼解鎖 | [src/components/PremiumTrialPanel.tsx](src/components/PremiumTrialPanel.tsx)<br>[backend/android-trial/worker.mjs](backend/android-trial/worker.mjs) | [backend/android-trial/worker.test.mjs](backend/android-trial/worker.test.mjs) | 由後端驗碼，同機兌換後不限次數且重裝可恢復；測試碼放在後端秘密設定。iOS 不接入。 |
 
 ## SYS — 共用系統
 

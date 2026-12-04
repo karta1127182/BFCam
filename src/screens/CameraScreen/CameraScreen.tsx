@@ -275,7 +275,7 @@ export function CameraScreen() {
   };
 
   const trialPanel = <PremiumTrialPanel billing={trial.billing} topInset={!pendingPhotoPath} remaining={trial.remaining} status={trial.status}
-    visible={trial.plansVisible} onOpen={() => {trial.setPlansVisible(true); trial.billing.refresh();}}
+    visible={trial.plansVisible} unlimited={trial.unlimited} redeemCode={trial.redeemCode} onOpen={() => {trial.setPlansVisible(true); trial.billing.refresh();}}
     onClose={() => trial.setPlansVisible(false)} onRetry={trial.reload} />;
 
   const [isSavingEdit, setIsSavingEdit] = useState(false);

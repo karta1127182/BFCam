@@ -1,10 +1,12 @@
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {usePremiumTrial} from '../src/hooks/usePremiumTrial';
+import {redeemAndroidTrial, syncAndroidTrial} from '../src/services/androidTrial';
 import {loadTrialUsage, saveTrialUsage} from '../src/store/premiumTrial';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({getItem: jest.fn(), setItem: jest.fn()}));
 jest.mock('../src/hooks/useStoreBilling', () => ({useStoreBilling: () => ({access: {active: false}})}));
+jest.mock('../src/services/androidTrial', () => ({androidTrialEnabled: false, redeemAndroidTrial: jest.fn(), syncAndroidTrial: jest.fn()}));
 jest.mock('../src/store/testingAccess', () => ({closedTesting: false}));
 jest.mock('../src/store/premiumTrial', () => ({...jest.requireActual('../src/store/premiumTrial'), loadTrialUsage: jest.fn(), saveTrialUsage: jest.fn()}));
 
@@ -13,6 +15,7 @@ let renderer: ReactTestRenderer;
 function Probe() { current = usePremiumTrial(); return null; }
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.requireMock('../src/services/androidTrial').androidTrialEnabled = false;
   jest.requireMock('../src/store/testingAccess').closedTesting = false;
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
   (loadTrialUsage as jest.Mock).mockResolvedValue({photoIds: Array.from({length: 20}, (_, i) => `photo-${i}`)});
@@ -55,4 +58,38 @@ test('switching from closed testing to an ordinary build restores the saved quot
   expect(current.remaining).toBe(0);
   await act(async () => { expect(current.requireAccess('new')).toBe(false); });
   expect(saveTrialUsage).not.toHaveBeenCalled();
+});
+
+test('Android keeps the server balance on reinstall and honors a server test unlock', async () => {
+  jest.requireMock('../src/services/androidTrial').androidTrialEnabled = true;
+  (loadTrialUsage as jest.Mock).mockResolvedValue({photoIds: []});
+  (syncAndroidTrial as jest.Mock).mockResolvedValue({remaining: 13, unlimited: false});
+  (redeemAndroidTrial as jest.Mock).mockResolvedValue({remaining: 13, unlimited: true});
+  await act(async () => { renderer = create(<Probe />); });
+  expect(syncAndroidTrial).toHaveBeenCalledWith([]);
+  expect(current.remaining).toBe(13);
+
+  await act(async () => { await current.redeemCode?.('  fixture  '); });
+  expect(redeemAndroidTrial).toHaveBeenCalledWith('fixture');
+  expect(current.unlimited).toBe(true);
+  expect(current.requireAccess('new')).toBe(true);
+  await current.recordExport('new');
+  expect(saveTrialUsage).not.toHaveBeenCalled();
+});
+
+test('Android retries a failed sync using already saved usage', async () => {
+  jest.requireMock('../src/services/androidTrial').androidTrialEnabled = true;
+  (loadTrialUsage as jest.Mock).mockResolvedValueOnce({photoIds: []}).mockResolvedValueOnce({photoIds: ['saved']});
+  (syncAndroidTrial as jest.Mock)
+    .mockResolvedValueOnce({remaining: 20, unlimited: false})
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({remaining: 19, unlimited: false});
+  await act(async () => { renderer = create(<Probe />); });
+  await act(async () => { await expect(current.recordExport('saved')).rejects.toThrow(); });
+  expect(saveTrialUsage).toHaveBeenCalledWith({photoIds: ['saved']});
+  expect(current.status).toBe('error');
+  await act(async () => { await current.reload(); });
+  expect(syncAndroidTrial).toHaveBeenLastCalledWith(['saved']);
+  expect(current.remaining).toBe(19);
+  expect(current.status).toBe('ready');
 });
