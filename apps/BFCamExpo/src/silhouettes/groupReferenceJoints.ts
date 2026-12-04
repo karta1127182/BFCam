@@ -1,5 +1,9 @@
 import type {GroupPoseArtwork} from '../utils/referencePoseMatch';
 
+export function isGroupReferencePose(pose: string) {
+  return Boolean(groupReferenceJoints[pose] || /^(couple|group|family)-/.test(pose));
+}
+
 // Two people annotated separately in the same coordinate space as each guide.
 export const groupReferenceJoints: Readonly<Partial<Record<string, GroupPoseArtwork>>> = {
   'ref-mixed-12': {width: 232, height: 339, people: [

@@ -1,6 +1,23 @@
-import {createLiveComposition, updateLiveComposition} from '../src/utils/liveComposition';
+import {autoCaptureCountdownSeconds, createLiveComposition, isAutoCaptureFrameReady, updateLiveComposition} from '../src/utils/liveComposition';
 
 const face = {x: .2, y: .2, width: .1, height: .15, trackingId: 1};
+
+test('automatic capture countdown stays positive until its deadline', () => {
+  expect([100, 1100, 2100, 3099, 3100, 3300].map(now => autoCaptureCountdownSeconds(3100, now)))
+    .toEqual([3, 2, 1, 1, 0, 0]);
+});
+
+test('allows automatic capture on the first fresh stable frame after arming', () => {
+  const state = createLiveComposition();
+  for (const time of [100, 300, 500]) updateLiveComposition(state, [face], time);
+  expect(isAutoCaptureFrameReady(state, 500, 501, -Infinity)).toBe(false);
+  updateLiveComposition(state, [face], 700);
+  expect(isAutoCaptureFrameReady(state, 700, 501, -Infinity)).toBe(true);
+  expect(isAutoCaptureFrameReady(state, 700, Infinity, -Infinity)).toBe(false);
+  expect(isAutoCaptureFrameReady(state, 700, 501, 600)).toBe(false);
+  updateLiveComposition(state, [], 900);
+  expect(isAutoCaptureFrameReady(state, 900, 501, -Infinity)).toBe(false);
+});
 
 test('keeps the same subject when a larger face enters and waits for stable evidence', () => {
   const state = createLiveComposition();

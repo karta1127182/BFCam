@@ -457,6 +457,14 @@ test('composition auto shutter works without pose evidence and waits for a usabl
   assert.equal(compositionMeetsAutoCapture(minimum, 2, true), true);
 });
 
+test('iPhone uses the 80-point single-face threshold', () => {
+  const {compositionMeetsAutoCapture, iPhoneAutoCaptureCompositionMinimum: minimum} = require('../src/utils/smartCaptureTiming.ts');
+  assert.equal(minimum, 80);
+  assert.equal(compositionMeetsAutoCapture(79, 1, false, minimum), false);
+  assert.equal(compositionMeetsAutoCapture(80, 1, false, minimum), true);
+  assert.equal(compositionMeetsAutoCapture(100, 2, false, minimum), false);
+});
+
 test('human outline joint guides fit the bundled images', () => {
   const {generatedReferenceJoints} = require('../src/silhouettes/generatedReferenceJoints.ts');
   const {groupReferenceJoints} = require('../src/silhouettes/groupReferenceJoints.ts');

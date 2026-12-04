@@ -71,9 +71,9 @@ import {Platform} from 'react-native';
 import {createLiveComposition, updateLiveComposition} from '../../utils/liveComposition';
 import {readCompositionFrame} from '../../utils/compositionFrame';
 import {autoCaptureReferenceArtwork} from '../../silhouettes/referenceJoints';
-import {groupReferenceJoints} from '../../silhouettes/groupReferenceJoints';
+import {groupReferenceJoints, isGroupReferencePose} from '../../silhouettes/groupReferenceJoints';
 import {groupFaceTarget, matchOutlineGroup, matchReferencePoseDetails, outlineFaceTarget, type OutlinePlacementReader} from '../../utils/referencePoseMatch';
-import {autoCaptureCompositionMinimum, compositionMeetsAutoCapture, hasFreshCompositionMatch, shutterAtDeadline} from '../../utils/smartCaptureTiming';
+import {autoCaptureCompositionMinimum, compositionMeetsAutoCapture, hasFreshCompositionMatch, iPhoneAutoCaptureCompositionMinimum, shutterAtDeadline} from '../../utils/smartCaptureTiming';
 import {scoreFaceComposition, type CompositionScore} from '../../utils/compositionScore';
 import {makeCoverProjection, traceObjectEdges, type SmartSubjectGeometry} from '../../utils/smartSubjectGeometry';
 import {buildSubjectRecommendations} from '../../utils/subjectComposition';
@@ -240,8 +240,10 @@ export function CameraScreen() {
   const [smartStep, setSmartStep] = useState<'scene' | 'composition' | 'pose' | 'tracking'>('scene');
   const [smartPersonCount, setSmartPersonCount] = useState(0);
   const smartPose = smartStep === 'tracking' ? pose : null;
-  const autoCaptureSupported = Boolean(smartPose && (poseCatalog.find(item => item.id === smartPose)?.category === '人物' ||
-    autoCaptureReferenceArtwork(smartPose)));
+  const groupedAutoCapturePose = smartPose !== null && isGroupReferencePose(smartPose);
+  const autoCaptureMinimum = isIOS ? iPhoneAutoCaptureCompositionMinimum : autoCaptureCompositionMinimum;
+  const autoCaptureSupported = Boolean(smartPose && (!isIOS || !groupedAutoCapturePose) &&
+    (poseCatalog.find(item => item.id === smartPose)?.category === '人物' || autoCaptureReferenceArtwork(smartPose)));
   const [foodObjects, setFoodObjects] = useState<SceneObjectBox[]>([]);
   const [smartReady, setSmartReady] = useState(false);
   const [trackingScore, setTrackingScore] = useState<CompositionScore | null>(null);
@@ -631,9 +633,9 @@ export function CameraScreen() {
             : reference && outline ? outlineFaceTarget(reference, outline) : undefined;
           const score = scoreFaceComposition(projectedFaces, compositionTemplates[templateIndex], target);
           setTrackingScore(score);
-          const multiplePeople = Boolean(group) || /^(couple|group|family)-/.test(smartPose);
+          const multiplePeople = !isIOS && groupedAutoCapturePose;
           const matched = autoCaptureSupported && silhouetteLocked && silhouetteVisible &&
-            compositionMeetsAutoCapture(score?.total, projectedFaces.length, multiplePeople);
+            compositionMeetsAutoCapture(score?.total, projectedFaces.length, multiplePeople, autoCaptureMinimum);
           const now = Date.now();
           readyStreak.current = matched ? (now - lastAnalysisAt.current < 3000 ? readyStreak.current + 1 : 1) : 0;
           lastAnalysisAt.current = now;
@@ -733,7 +735,7 @@ export function CameraScreen() {
       clearInterval(timer);
       void camera?.stopPreviewBFCamAsync().catch(() => undefined);
     };
-  }, [videoMode, isIOS, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, silhouetteLocked, silhouetteVisible, templateIndex, scoringTemplateIndex, autoCaptureEnabled, appActive, cameraReady,
+  }, [videoMode, isIOS, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, autoCaptureMinimum, groupedAutoCapturePose, silhouetteLocked, silhouetteVisible, templateIndex, scoringTemplateIndex, autoCaptureEnabled, appActive, cameraReady,
     pendingPhotoPath, position, selectedLens, cameraSession, flashEnabled, libraryVisible, onboardingVisible,
     analysisRevision, zoomCapabilities.previewFrames]);
   useEffect(()=>{
@@ -794,8 +796,8 @@ export function CameraScreen() {
   }, [appActive, cameraReady, videoMode, zoomCapabilities.previewFrames]);
 
   useEffect(()=>{
-    if(!smartCompositionActive){setSmartReady(false);setFoodObjects([]);readyStreak.current=0;}
-  },[smartCompositionActive]);
+    if(!smartCompositionActive){setSmartReady(false);setFoodObjects([]);readyStreak.current=0;if (isIOS) setAutoCaptureEnabled(false);}
+  },[isIOS, smartCompositionActive]);
   useEffect(() => {
     const armed = autoCaptureEnabled && smartCompositionActive && smartStep === 'tracking' &&
       smartReady && silhouetteLocked && silhouetteVisible && appActive && !pendingPhotoPath && !libraryVisible && !onboardingVisible &&
@@ -910,13 +912,14 @@ export function CameraScreen() {
       return;
     }
     if (!readyRef.current || captureLock.current) return;
-    if (!captureDelaySeconds) {
+    const delay = automatic && isIOS ? 3 : captureDelaySeconds;
+    if (!delay) {
       void capture();
       return;
     }
     autoCountdown.current = automatic;
-    let displayed: number = captureDelaySeconds;
-    const deadline = Date.now() + captureDelaySeconds * 1000;
+    let displayed: number = delay;
+    const deadline = Date.now() + delay * 1000;
     setCountdown(displayed);
     Vibration.vibrate(18);
     countdownTimer.current = setInterval(() => {
@@ -930,18 +933,26 @@ export function CameraScreen() {
         }
         return;
       }
+      const freshMatch = hasFreshCompositionMatch(readyStreak.current, lastAnalysisAt.current, now);
+      if (automatic && isIOS && freshMatch && lastAnalysisAt.current < deadline && now - deadline < 3000) {
+        setCountdown(0);
+        return;
+      }
       const decision = shutterAtDeadline({
         automatic,
         cameraReady: readyRef.current,
         cameraBusy: captureLock.current,
-        freshCompositionMatch: hasFreshCompositionMatch(readyStreak.current, lastAnalysisAt.current, now),
+        freshCompositionMatch: freshMatch && (!automatic || !isIOS || lastAnalysisAt.current >= deadline),
         elapsedSinceDeadline: now - deadline,
       });
       if (decision === 'wait') return;
       clearCountdown();
-      if (decision === 'capture') void capture();
+      if (decision === 'capture') {
+        if (automatic && isIOS) setAutoCaptureEnabled(false);
+        void capture();
+      }
     }, 100);
-  }, [capture, captureDelaySeconds, clearCountdown]);
+  }, [capture, captureDelaySeconds, clearCountdown, isIOS]);
   useEffect(()=>{captureRequest.current=requestCapture;},[requestCapture]);
   const exportEdit = useCallback(async (operation: 'save' | 'share', edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => {
     if (!pendingPhotoPath || exportLock.current) return;
@@ -1010,6 +1021,15 @@ export function CameraScreen() {
     setSmartReady(false);
     setAnalysisRevision(revision => revision + 1);
   }, [clearCountdown]);
+
+  const toggleAutoCapture = () => {
+    const enabled = !autoCaptureEnabled;
+    if (isIOS) {
+      restartSmartTracking();
+      if (enabled && !silhouetteLocked) setSilhouetteLocked(true);
+    }
+    setAutoCaptureEnabled(enabled);
+  };
 
   const selectPose = useCallback((value: SilhouetteDefinition['variant']) => {
     const selected = poseCatalog.find(item => item.id === value);
@@ -1358,9 +1378,10 @@ export function CameraScreen() {
       {smartCompositionActive && smartStep === 'tracking' &&
         <CompositionScoreBadge score={trackingScore}
           showPending
+          autoCaptureToggle={isIOS ? {enabled: autoCaptureEnabled, onToggle: toggleAutoCapture} : undefined}
           autoCaptureThreshold={autoCaptureEnabled && autoCaptureSupported
-            ? autoCaptureCompositionMinimum : undefined}
-          autoCaptureStatus={!autoCaptureEnabled ? '自動快門已關閉。'
+            ? autoCaptureMinimum : undefined}
+          autoCaptureStatus={!autoCaptureEnabled ? isIOS ? undefined : '自動快門已關閉。'
             : autoCountdown.current && countdown > 0 ? '自動快門倒數中。'
             : autoCaptureSupported ? undefined : '此姿勢使用手動快門。'}
           trackingHint={silhouetteLocked ? smartHint : '調整輪廓中，自動快門暫停。'} top={photoHintTop} right={insets.right + 14} />}
@@ -1384,7 +1405,7 @@ export function CameraScreen() {
           setSmartHint('');
           setSmartStep('composition');
         }}
-        onToggleAutoCapture={() => setAutoCaptureEnabled(value => !value)}
+        onToggleAutoCapture={toggleAutoCapture}
         onRetry={detectComposition}
         onDismiss={clearSmartComposition}
         onApply={recommendation => {

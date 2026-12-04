@@ -17,6 +17,7 @@ import {clampEditorPan, clampEditorZoom, zoomFromPinch} from '../../utils/editor
 
 type Props = {
   path: string;
+  importedPhoto?: boolean;
   saving: boolean;
   sharing: boolean;
   initialFilterIndex: number;
@@ -54,7 +55,7 @@ const boundsForPoints = (points: Array<{x: number; y: number}>): FaceRegion | un
   return {x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y};
 };
 
-export function EditorScreen({path, saving, sharing, initialFilterIndex, initialFilterStrength, onCancel, onSave, onShare, onRequestPremium, trialPanel}: Props) {
+export function EditorScreen({path, importedPhoto = false, saving, sharing, initialFilterIndex, initialFilterStrength, onCancel, onSave, onShare, onRequestPremium, trialPanel}: Props) {
   const insets = useSafeAreaInsets();
   const {width: windowWidth, height} = useWindowDimensions();
   const width = Math.max(0, windowWidth - insets.left - insets.right);
@@ -68,21 +69,21 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
   const [colorDraft, setColorDraft] = useState<{target: 'strength' | AdjustmentKey; value: number} | null>(null);
   const reduceMotion = useRef(false);
   const [moreVisible, setMoreVisible] = useState(false);
-  const [toolsExpanded, setToolsExpanded] = useState(true);
+  const [toolsExpanded, setToolsExpanded] = useState(false);
   const [cropMenu, setCropMenu] = useState<'aspect' | 'transform' | null>(null);
   const retouchActive = toolsExpanded && section === 'retouch';
   const discardPromptOpen = useRef(false);
   const requestDiscard = useCallback(() => {
     if (saving || sharing || discardPromptOpen.current) return;
     discardPromptOpen.current = true;
-    Alert.alert('照片尚未儲存', '離開後，這張照片和編輯內容都會消失。', [
+    Alert.alert('照片尚未儲存', importedPhoto ? '離開後，這次編輯的內容會消失。' : '離開後，這張照片和編輯內容都會消失。', [
       {text: '繼續編輯', style: 'cancel', onPress: () => {discardPromptOpen.current = false;}},
-      {text: '放棄照片', style: 'destructive', onPress: () => {
+      {text: importedPhoto ? '放棄編輯' : '放棄照片', style: 'destructive', onPress: () => {
         discardPromptOpen.current = false;
         onCancel();
       }},
     ], {cancelable: false});
-  }, [onCancel, saving, sharing]);
+  }, [importedPhoto, onCancel, saving, sharing]);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       requestDiscard();
@@ -108,6 +109,7 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     setMoreVisible(false);
     if (next !== section) setCropMenu(null);
     updateSection(next);
+    setToolsExpanded(true);
   };
   const [faceAnalysis, setFaceAnalysis] = useState<'detecting' | 'ready' | 'empty' | 'error'>('detecting');
   const [retouchFaces, setRetouchFaces] = useState<RetouchFace[]>([]);
@@ -456,17 +458,18 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
   const toggleLabel = toolsExpanded ? '收合工具面板' : '展開工具面板';
   const toolsToggle = <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel}
     accessibilityState={{expanded: toolsExpanded}} onPress={toggleTools}
-    style={[styles.toolsToggle, !toolsExpanded && {paddingBottom: bottomInset}]}>
+    style={styles.toolsToggle}>
     {toolsExpanded ? <ChevronDown size={18} color={colors.text} /> : <ChevronUp size={18} color={colors.text} />}
+    {!toolsExpanded && <Text style={styles.buttonText}>編輯</Text>}
   </Pressable>;
 
   return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
     <View style={styles.header}>
-      {button('重拍', requestDiscard, false, saving || sharing)}
+      {button(importedPhoto ? '返回相機' : '重拍', requestDiscard, false, saving || sharing)}
       <Text accessibilityRole="header" style={styles.title}>編輯照片</Text>
       <View style={styles.headerActions}>
         {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, edit.oneTapEnabled), false, saving || sharing || !image || !!colorDraft)}
-        {button(saving ? '儲存中…' : '儲存', () => onSave(matrix, geometry, retouchSettings, edit.oneTapEnabled), true, saving || sharing || !image || !!colorDraft)}
+        {button(saving ? '儲存中…' : importedPhoto ? '另存副本' : '儲存', () => onSave(matrix, geometry, retouchSettings, edit.oneTapEnabled), true, saving || sharing || !image || !!colorDraft)}
       </View>
     </View>
     {trialPanel}
@@ -504,8 +507,8 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
     {image && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: 500, now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5)))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
     </View>
     </View>
-    {toolsExpanded && <>
     {toolsToggle}
+    {toolsExpanded && <>
     <View style={styles.historyRow}>
       <View style={styles.historyActions}>{historyAction('復原', Undo2, undo, !undoStack.length || !!colorDraft)}{historyAction('重做', Redo2, redo, !redoStack.length || !!colorDraft)}</View>
       <Pressable accessibilityRole="button" onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)} style={styles.compare}><Text style={styles.buttonText}>按住比較原圖</Text></Pressable>
@@ -595,14 +598,14 @@ export function EditorScreen({path, saving, sharing, initialFilterIndex, initial
         {editorTab('水平翻轉', FlipHorizontal2, () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored)}
       </View>}
     </View>}
+    </>}
     <View style={styles.bottomTabs}>
       {editorTab('濾鏡', WandSparkles, () => setSection('filters'), section === 'filters')}
       {editorTab('修顏', Sparkles, () => setSection('retouch'), section === 'retouch')}
       {editorTab('調整', SlidersHorizontal, () => setSection('adjust'), section === 'adjust')}
       {editorTab('裁切', Crop, () => setSection('crop'), section === 'crop')}
     </View>
-    </>}
-    {toolsExpanded ? <View style={[styles.panelSafeArea, {height: bottomInset}]} /> : toolsToggle}
+    <View style={[styles.panelSafeArea, {height: bottomInset}]} />
   </View>;
 }
 
@@ -675,7 +678,7 @@ const styles = StyleSheet.create({
   sliderResetText: {color: colors.textSecondary, fontSize: 12, fontWeight: '700'},
   retouchHint: {color: '#727C84', fontSize: 12, paddingHorizontal: 16, paddingTop: 2},
   retouchWarning: {color: '#E8A0A0', fontSize: 12, lineHeight: 16, paddingHorizontal: 16},
-  toolsToggle: {minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border},
+  toolsToggle: {minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border},
   panelSafeArea: {backgroundColor: colors.surface},
   bottomTabs: {zIndex: 30, marginTop: 'auto', paddingTop: 8, flexDirection: 'row', justifyContent: 'space-evenly', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
   editorTab: {flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3},

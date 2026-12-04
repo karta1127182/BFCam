@@ -1,0 +1,137 @@
+package com.bfcam
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import com.facebook.react.bridge.BaseActivityEventListener
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import java.io.File
+import java.util.concurrent.Executors
+
+class PhotoPickerModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+  private var pending: Promise? = null
+  private val executor = Executors.newSingleThreadExecutor()
+  private val listener = object : BaseActivityEventListener() {
+    override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+      if (requestCode != PHOTO_REQUEST) return
+      val promise = pending ?: return
+      pending = null
+      val uri = data?.data
+      if (resultCode != Activity.RESULT_OK || uri == null) {
+        promise.resolve(null)
+        return
+      }
+      executor.execute { preparePhoto(uri, promise) }
+    }
+  }
+
+  init { context.addActivityEventListener(listener) }
+
+  override fun getName() = "BFCamPhotoPicker"
+
+  @ReactMethod
+  fun pickPhoto(promise: Promise) {
+    val activity = context.currentActivity ?: run {
+      promise.reject("PHOTO_PICKER_UNAVAILABLE", "Photo picker unavailable")
+      return
+    }
+    activity.runOnUiThread {
+      if (pending != null) {
+        promise.reject("PHOTO_PICKER_BUSY", "Photo picker already open")
+        return@runOnUiThread
+      }
+      val intent = if (Build.VERSION.SDK_INT >= 33) Intent(MediaStore.ACTION_PICK_IMAGES)
+        else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+      intent.type = "image/*"
+      pending = promise
+      try {
+        activity.startActivityForResult(intent, PHOTO_REQUEST)
+      } catch (error: Exception) {
+        pending = null
+        promise.reject("PHOTO_PICKER_UNAVAILABLE", error)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun removePhoto(path: String) {
+    val file = File(path)
+    if (file.parentFile == context.cacheDir && file.name.startsWith(FILE_PREFIX)) file.delete()
+  }
+
+  private fun preparePhoto(uri: Uri, promise: Promise) {
+    var output: File? = null
+    try {
+      val bitmap = decode(uri)
+      try {
+        output = File.createTempFile(FILE_PREFIX, ".jpg", context.cacheDir)
+        check(output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 97, it) })
+      } finally {
+        bitmap.recycle()
+      }
+      promise.resolve(output.absolutePath)
+    } catch (error: Exception) {
+      output?.delete()
+      promise.reject("PHOTO_PICKER_DECODE_FAILED", error)
+    }
+  }
+
+  private fun decode(uri: Uri): Bitmap {
+    val resolver = context.contentResolver
+    if (Build.VERSION.SDK_INT >= 28) {
+      return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        val longest = maxOf(info.size.width, info.size.height)
+        if (longest > MAX_EDGE) decoder.setTargetSize(
+          maxOf(1, (info.size.width.toLong() * MAX_EDGE / longest).toInt()),
+          maxOf(1, (info.size.height.toLong() * MAX_EDGE / longest).toInt()))
+      }
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_EDGE) sample *= 2
+    val bitmap = resolver.openInputStream(uri)?.use {
+      BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: error("Could not decode selected image")
+    val orientation = runCatching {
+      resolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
+    }.getOrNull() ?: 1
+    val transform = Matrix()
+    when (orientation) {
+      2 -> transform.setScale(-1f, 1f)
+      3 -> transform.setRotate(180f)
+      4 -> transform.setScale(1f, -1f)
+      5 -> { transform.setRotate(90f); transform.postScale(-1f, 1f) }
+      6 -> transform.setRotate(90f)
+      7 -> { transform.setRotate(-90f); transform.postScale(-1f, 1f) }
+      8 -> transform.setRotate(-90f)
+    }
+    if (transform.isIdentity) return bitmap
+    val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, true)
+    if (oriented !== bitmap) bitmap.recycle()
+    return oriented
+  }
+
+  override fun invalidate() {
+    context.removeActivityEventListener(listener)
+    executor.shutdown()
+    super.invalidate()
+  }
+
+  private companion object {
+    const val PHOTO_REQUEST = 2054
+    const val FILE_PREFIX = "bfcam-picked-"
+    const val MAX_EDGE = 4096
+  }
+}

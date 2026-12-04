@@ -7,6 +7,20 @@ export function createLiveComposition() {
   return {subject: null as TrackedFace | null, seen: 0, time: 0, hint: '', hintTime: 0, candidate: '', repeats: 0, confidence: 0};
 }
 
+export function autoCaptureCountdownSeconds(deadline: number, now: number) {
+  return Math.max(0, Math.ceil((deadline - now) / 1000));
+}
+
+export function isAutoCaptureFrameReady(
+  tracking: ReturnType<typeof createLiveComposition>,
+  sampleTime: number,
+  armedAt: number,
+  lastCaptureAt: number,
+): tracking is ReturnType<typeof createLiveComposition> & {subject: TrackedFace} {
+  return tracking.subject !== null && tracking.confidence >= .6 &&
+    tracking.time === sampleTime && sampleTime >= armedAt && sampleTime - lastCaptureAt >= 6000;
+}
+
 export function updateLiveComposition(
   state: ReturnType<typeof createLiveComposition>,
   faces: TrackedFace[],

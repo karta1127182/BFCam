@@ -441,17 +441,23 @@ export function CameraControls(
               {props.isDetecting ? '偵測中…' : props.smartCompositionActive ? '清除構圖' : '智慧構圖'}
             </Text>
           </Pressable>}
+          {isIOS && <Pressable accessibilityRole="button" accessibilityState={{expanded: panel === 'filters'}}
+            onPress={() => setPanel(current => current === 'filters' ? null : 'filters')}
+            style={({pressed}) => [styles.toolShortcut, styles.filterShortcut,
+              panel === 'filters' && styles.iosControlSelected, pressed && styles.pressedControl]}>
+            <SlidersHorizontal size={17} color={colors.primarySoft} />
+            <Text style={styles.shortcutLabel}>濾鏡</Text>
+          </Pressable>}
           <Pressable accessibilityRole="button" accessibilityState={{expanded: toolsExpanded}}
             accessibilityLabel={toolsExpanded ? '收合工具面板' : '展開工具面板'}
-            style={({pressed}) => isIOS ? [styles.toolShortcut, toolsExpanded && styles.iosControlSelected,
+            style={({pressed}) => isIOS ? [styles.toolShortcut, styles.iosToolToggle, toolsExpanded && styles.iosControlSelected,
               pressed && styles.pressedControl] : styles.toolToggle} hitSlop={isIOS ? undefined : {top: 6, bottom: 6}}
             onPress={() => {setToolsExpanded(value => !value); setPanel(null);}}>
             {toolsExpanded ? <ChevronDown size={17} color={colors.textSecondary} />
               : <ChevronUp size={17} color={colors.textSecondary} />}
           </Pressable>
         </View>
-        {toolsExpanded && <>
-        {panel && <ScrollView nestedScrollEnabled style={{maxHeight: windowHeight * .42}}>
+        {panel && (toolsExpanded || (isIOS && panel === 'filters')) && <ScrollView nestedScrollEnabled style={{maxHeight: windowHeight * .42}}>
         {panel === 'coaching' && <ScrollView style={{maxHeight: 260}}>
           {(() => {const current = poseCatalog.find(item => item.id === props.template.silhouette.variant);
             return current?.category === '人物' ? <PoseCoaching key={props.coachingKey} pose={current} checkPose={props.checkPose} onStop={props.stopPoseCheck} /> : <Text style={styles.filterNotice}>請先選擇人物姿勢，再開始姿勢教學。</Text>;
@@ -976,7 +982,7 @@ export function CameraControls(
 
         </ScrollView>}
         {/* 主選單 */}
-        <ScrollView
+        {toolsExpanded && <ScrollView
           horizontal
           showsHorizontalScrollIndicator={
             false
@@ -986,7 +992,7 @@ export function CameraControls(
           }>
 
 
-          {tabButton('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
+          {!isIOS && tabButton('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
           {tabButton(
             '情境', Images,
             () =>
@@ -1044,9 +1050,7 @@ export function CameraControls(
             panel === 'settings',
           )}
 
-        </ScrollView>
-
-        </>}
+        </ScrollView>}
         {(toolsExpanded || (isIOS && adjustingOutline)) && <View style={styles.quickTools}>
           {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {setPanel(null); props.onToggleSilhouetteLock();}, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
           {!isIOS && toolsExpanded && button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'),
@@ -1183,6 +1187,8 @@ const styles =
     toolToggle: {alignSelf: 'center', minWidth: 52, minHeight: 32, alignItems: 'center', justifyContent: 'center'},
     captureTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8},
     toolShortcut: {minHeight: 44, minWidth: 104, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 22},
+    filterShortcut: {minWidth: 76},
+    iosToolToggle: {minWidth: 44},
     shortcutLabel: {color: colors.text, fontSize: 13, fontWeight: '600'},
     quickTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 8, paddingBottom: 4},
 

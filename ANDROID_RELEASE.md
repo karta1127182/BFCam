@@ -2,6 +2,67 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `1.1.8`，versionCode `18`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-04：相機工具列等寬測試 APK
+
+- CAM-006、OVL-001、OVL-003，相關 REL-001、REL-003。Android 工具列及調整輪廓按鈕各列等寬，保留橫向捲動。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-balanced-dock-arm64.apk`，114,914,051 bytes，SHA-256 `e43ea348dcb3a418a001b3f402644e6b77a4e29ee541babe160ae131603b0c99`。
+- 與上一版測試簽章相同，16 KB ZIP 對齊與 Hermes bundle 驗證通過。Android 排版待實機驗收，未產出 AAB。
+
+## 2026-12-04：相機與拍後流程測試 APK
+
+- CAM-006、CAM-010、CMP-007、EDT-001、OUT-001，相關 REL-001、REL-003。Android 底列提供相簿、快門和翻轉，拍照與錄影入口在取景上方。拍後工具預設收合，儲存失敗可重試。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-photo-workflow-arm64.apk`，114,913,887 bytes，SHA-256 `15e83ec78973c150b987fb5d80a45f21a54189cb0bf56ecf0adb376c9aafd907`。
+- 已核對與前版相同的測試簽章、ARM64、16 KB ZIP 對齊、原生相簿模組及內嵌 Hermes bundle。實機待驗收，未產出 AAB。
+- 實機驗收包含收合工具時的相機捷徑與倍率、開啟和取消相簿、從相簿匯入後另存副本、拍照後直接儲存、切換前後鏡頭、錄影入口與自動快門倒數。
+
+## 2026-12-04：相機主畫面捷徑測試 APK
+
+- CAM-006、CAM-008，相關 CAM-004、EDT-002、REL-001、REL-003。Android 工具預設收合，取景時可直接開啟智慧構圖、濾鏡和倍率。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-camera-shortcuts-arm64.apk`，114,909,771 bytes，SHA-256 `3a8313e3ad642fafa67d96b2aec409faf0ec64cc4c7ce60f91e813fdb22121d9`。
+- 已驗證測試簽章與上一版相同、16 KB ZIP 對齊及 Hermes bundle 一致。實機待驗收，未產出 AAB。
+
+## 2026-12-04：自動快門倒數測試 APK
+
+- 主要 CAM-003、CMP-007，相關 CAM-006、CMP-013、REL-001、REL-003。Android 達標後顯示 3 秒倒數；倒數結束時依符合條件的新影格拍攝。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-auto-shutter-countdown-arm64.apk`，114,909,075 bytes，SHA-256 `fd074c7d24d42162f2a1a7f6cc3cf05e803bb924c45d744aafea346ed8d3b15f`。
+- 已驗證與上一版相同的測試簽章、16 KB ZIP 對齊及內嵌 Hermes bundle。實機待驗收，未產出 AAB。
+
+## 2026-12-04：開啟自動快門時完成輪廓調整
+
+- 主要 CAM-003、OVL-001，相關 CAM-006、CMP-013、REL-001、REL-003。Android 在輪廓調整中開啟自動快門時會先鎖定輪廓，再以新追蹤影格判斷。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-auto-shutter-lock-arm64.apk`，114,907,771 bytes，SHA-256 `61fce1c847478df07cb169ab649e55c15050f59198169a8a5a00588d73ed8368`。
+- 已核對與前版相同的測試簽章、16 KB ZIP 對齊與內嵌 Hermes bundle。可覆蓋上一版測試 APK，實機待驗收，未產出 AAB。
+
+## 2026-12-04：自動快門觸發修正版 APK
+
+- 主要 CAM-003、CMP-013，相關 CAM-006、CMP-007、REL-001、REL-003。收到新的人臉追蹤樣本時即判斷自動快門，並顯示等待或暫停原因。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-auto-shutter-fix-arm64.apk`，114,909,103 bytes，SHA-256 `a320ad37f0437714b8699600c21f3165e0cc92379051ed623ed4670fca769a94`。
+- 與上一版測試憑證一致，16 KB ZIP 對齊及內嵌 Hermes bundle 驗證通過。Android 修正版實機待驗收，AAB 未產出。
+
+## 2026-12-04：獨立自動快門測試 APK
+
+- REL-001、REL-003，相關 CAM-003、CAM-006、CMP-007、CMP-013。測試版包含預設關閉的自動快門開關。完成輪廓調整後仍可手動拍攝。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-auto-shutter-arm64.apk`，114,908,751 bytes，SHA-256 `4edd64edb67afbefceb916619fab9570936b91d1ab2fb30f0034757f8e36e98e`。
+- 已核對測試簽章、ARM64、16 KB ZIP 對齊及內嵌 Hermes bundle，可覆蓋上一版測試 APK。實機待驗收，AAB 未產出。
+
+## 2026-12-04：濾鏡縮圖左對齊測試 APK
+
+- REL-001、REL-003，相關 EDT-002、CAM-006。Android 拍照濾鏡縮圖改從面板左側排列，保留橫向滑動停靠及點選。
+- APK 為 `artifacts/BFCam-Android-1.1.8-18-filter-left-arm64.apk`，114,905,783 bytes，SHA-256 `9c7a30974a586284ad757184e07fa864676001c9d98537de23dc8eca5389dec7`。
+- 已核對套件、相同測試簽章、16 KB ZIP 對齊及 Hermes bundle。可覆蓋上一版測試 APK，尚待實機畫面驗收，未產出 AAB。
+
+## 2026-12-04：濾鏡排版與箭頭修正版 APK
+
+- REL-001、REL-003，相關 CAM-008、EDT-002、CAM-006。以相同套件 ID、版本、ARM64 變體及測試憑證重新建置，可覆蓋上一版安裝。
+- 產物為 `artifacts/BFCam-Android-1.1.8-18-filter-layout-arrow-arm64.apk`，共 114,905,919 bytes，SHA-256 `5fd62b0f322f913d1ca359929a2760b896d419f3cbba6c04ea72b43fcf33cc7c`。
+- 簽章、16 KB ZIP 對齊及內嵌 Hermes bundle 已核對。Android 修正版實機尚未驗收，本次未產出 AAB。
+
+## 2026-12-04：拍照滑桿與上箭頭測試 APK
+
+- REL-001、REL-003，相關 EDT-002、CAM-006、CAM-008。以暫存測試變體建置 `artifacts/BFCam-Android-1.1.8-18-camera-test-arm64.apk`，包含拍照濾鏡強度滑桿與收合後的上箭頭列。
+- 裝置顯示為「BFCam 測試版」，套件 `com.bfcam.localtest`，版本 `1.1.8`（18），`arm64-v8a`，最低 Android API 24。使用獨立的本機測試憑證，可與正式版並存。
+- APK 共 114,906,719 bytes，SHA-256 `26dcd97e92826caa7f37c44e01233110c947ef982b441660c6c0a5c16865a3bb`。簽章 v2、16 KB ZIP 對齊及內嵌 Hermes bundle 與本次建置一致性均已核對。
+- Android 仍待實機操作驗收，本次未產出 AAB。
 ## 2026-12-03：自動快門開關與編輯工具 1.1.8（18）
 
 - REL-001～REL-003，相關 CAM-003、CAM-006、CAM-008、EDT-001～004。包含 Android 智慧構圖自動快門開關、相機即時濾鏡、工具列收合與編輯介面調整。

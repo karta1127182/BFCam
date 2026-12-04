@@ -1,12 +1,13 @@
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
-import {AccessibilityInfo, Animated, BackHandler, FlatList} from 'react-native';
-import {Pressable} from '../src/i18n/components';
+import {AccessibilityInfo, Animated, BackHandler, Dimensions, FlatList, Platform, StyleSheet} from 'react-native';
+import {ChevronDown, ChevronUp} from 'lucide-react-native';
+import {Pressable, View} from '../src/i18n/components';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
 import {compositionTemplates, getCompositionTemplate} from '../src/templates';
 
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 24, bottom: 16, left: 0, right: 0})}));
-jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'Check', 'ChevronDown', 'Ellipsis', 'Grid3X3', 'Images', 'PersonStanding', 'SwitchCamera', 'Timer', 'TimerOff', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
+jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Grid3X3', 'Images', 'PersonStanding', 'SwitchCamera', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
 jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
@@ -16,6 +17,7 @@ jest.setTimeout(45000);
 
 test('opens filters, preserves advanced outline controls, and dismisses panels with back', async () => {
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
   const motion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   const animation = jest.spyOn(Animated, 'timing').mockImplementation(() => ({
     start: callback => callback?.({finished: true}),
@@ -28,49 +30,68 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const noop = jest.fn();
   const props: React.ComponentProps<typeof CameraControls> = {
     foodComposition: null, onFoodComposition: noop, cameraReady: true, cameraError: '', activeScenarioId: null,
-    filterIndex: 0, filterStrength: 1, onSelectFilter: noop, onFilterStrength: noop,
+    filterIndex: 0, filterStrength: 1, onSelectFilter: noop, onFilterStrength: jest.fn(),
     canUseFlash: true, flashEnabled: false, guideVisible: true, isCapturing: false, isDetecting: false,
     overlayOpacity: .4, silhouetteLocked: true, silhouetteVisible: true, followZoom: false,
     zoomLevel: 1, zoomOptions: [1, 2], zoomDisplayFactor: 1, onZoom: noop,
     template: getCompositionTemplate('centered'), smartCompositionActive: false,
-    onCapture: jest.fn(), onVideoMode: jest.fn(), onDetectComposition: noop, onClearComposition: jest.fn(), onSelectTemplate: jest.fn(),
+    onCapture: jest.fn(), onVideoMode: jest.fn(), onOpenLibrary: jest.fn(), onDetectComposition: noop, onClearComposition: jest.fn(), onSelectTemplate: jest.fn(),
     onSelectPose: jest.fn(), onApplyScenario: noop, onApplyGuidedScene: jest.fn(), onCycleOpacity: noop, onFlip: noop, onNextTemplate: noop,
     onResetSilhouette: noop, onRotateSilhouette: noop, onToggleFlash: noop, onToggleGuide: noop,
     onToggleSilhouette: noop, onToggleSilhouetteLock: jest.fn(), onToggleFollowZoom: noop,
   };
   let renderer: ReactTestRenderer | undefined;
   const button = (label: string) => renderer!.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === label)!;
+  const slider = () => renderer!.root.findAllByType(View).find(node => node.props.accessibilityLabel === '濾鏡強度');
   try {
     await act(async () => {renderer = create(<CameraControls {...props} />);});
-    expect(button('自動快門')).toBeUndefined();
-    const onToggleAutoCapture = jest.fn();
-    await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive autoCaptureEnabled={false} onToggleAutoCapture={onToggleAutoCapture} />);});
-    expect(button('自動快門').props.accessibilityState.checked).toBe(false);
-    await act(async () => {button('自動快門').props.onPress();});
-    expect(onToggleAutoCapture).toHaveBeenCalledTimes(1);
-    await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive autoCaptureEnabled onToggleAutoCapture={onToggleAutoCapture} />);});
-    expect(button('自動快門').props.accessibilityState.checked).toBe(true);
-    await act(async () => {button('自動快門').props.onPress();});
-    expect(onToggleAutoCapture).toHaveBeenCalledTimes(2);
-    await act(async () => {renderer!.update(<CameraControls {...props} />);});
-    // Editing is available immediately, without opening More.
+    expect(button('展開工具面板').props.accessibilityState.expanded).toBe(false);
+    expect(button('智慧構圖')).toBeDefined();
+    expect(button('濾鏡')).toBeDefined();
+    expect(button('1 倍')).toBeDefined();
+    await act(async () => {button('相簿').props.onPress();});
+    expect(props.onOpenLibrary).toHaveBeenCalledTimes(1);
+    await act(async () => {button('展開工具面板').props.onPress();});
+    const width = Dimensions.get('window').width;
+    for (const label of ['情境', '構圖', '姿勢', '更多']) {
+      expect(StyleSheet.flatten(button(label).props.style({pressed: false})).width).toBe(Math.max(48, (width - 24) / 4));
+    }
+    // The outline affordance is available in the tool row.
     expect(button('調整輪廓')).toBeDefined();
     await act(async () => {button('調整輪廓').props.onPress();});
     expect(props.onToggleSilhouetteLock).toHaveBeenCalledTimes(1);
     await act(async () => {renderer!.update(<CameraControls {...props} silhouetteLocked={false} />);});
     expect(button('完成調整')).toBeDefined();
+    for (const label of ['完成調整', '左轉 15°', '右轉 15°', '重設輪廓']) {
+      expect(StyleSheet.flatten(button(label).props.style)).toMatchObject({width: Math.max(72, (width - 52) / 4), minHeight: 44});
+    }
     await act(async () => {button('左轉 15°').props.onPress();});
     expect(props.onRotateSilhouette).toHaveBeenCalledWith(-15);
     await act(async () => {renderer!.update(<CameraControls {...props} />);});
     expect(button('左轉 15°')).toBeUndefined();
     await act(async () => {button('濾鏡').props.onPress();});
     expect(button('濾鏡').props.accessibilityState.selected).toBe(true);
-    expect(button('濾鏡強度 50%')).toBeDefined();
+    expect(slider()).toBeUndefined();
     expect(button('重新取樣')).toBeUndefined();
     expect(button('原圖').props.accessibilityState.selected).toBe(true);
     await act(async () => {button('暖色').props.onPress();});
     expect(props.onSelectFilter).toHaveBeenCalledWith(2);
+    await act(async () => {renderer!.update(<CameraControls {...props} filterIndex={2} />);});
+    expect(slider()?.props.accessibilityValue).toMatchObject({min: 0, max: 100, now: 100});
+    await act(async () => {
+      slider()!.props.onLayout({nativeEvent: {layout: {width: 100}}});
+      slider()!.props.onResponderGrant({nativeEvent: {locationX: 0, pageX: 10}});
+      slider()!.props.onResponderMove({nativeEvent: {pageX: 60}});
+      slider()!.props.onResponderMove({nativeEvent: {pageX: 120}});
+      slider()!.props.onResponderRelease();
+    });
+    expect(props.onFilterStrength).toHaveBeenNthCalledWith(1, 0);
+    expect(props.onFilterStrength).toHaveBeenNthCalledWith(2, .5);
+    expect(props.onFilterStrength).toHaveBeenNthCalledWith(3, 1);
+    await act(async () => {renderer!.update(<CameraControls {...props} />);});
     const carousel = renderer!.root.findAllByType(FlatList).find(node => node.props.snapToInterval)!;
+    await act(async () => {carousel.props.onLayout({nativeEvent: {layout: {width: 360}}});});
+    expect(StyleSheet.flatten(carousel.props.contentContainerStyle).paddingHorizontal).toBeLessThan(12);
     const snap = {nativeEvent: {contentOffset: {x: carousel.props.snapToInterval * 4}}};
     await act(async () => {carousel.props.onMomentumScrollEnd(snap);});
     expect(props.onSelectFilter).toHaveBeenLastCalledWith(2);
@@ -89,7 +110,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     });
     expect(props.onSelectFilter).toHaveBeenLastCalledWith(3);
     await act(async () => {button('收合面板').props.onPress();});
-    expect(button('濾鏡強度 50%')).toBeUndefined();
+    expect(slider()).toBeUndefined();
     await act(async () => {button('構圖').props.onPress();});
     expect(button('大景小人')).toBeDefined();
     await act(async () => {button('美食構圖分類').props.onPress();});
@@ -128,16 +149,24 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('濾鏡').props.onPress();});
     await act(async () => {button('收合工具面板').props.onPress();});
     expect(button('展開工具面板').props.accessibilityState.expanded).toBe(false);
-    expect(button('濾鏡')).toBeUndefined();
-    expect(button('濾鏡強度 50%')).toBeUndefined();
+    expect(button('展開工具面板').findByType(ChevronUp)).toBeDefined();
+    expect(StyleSheet.flatten(button('展開工具面板').props.style)).toMatchObject({width: 48, minHeight: 44});
+    expect(button('濾鏡').props.accessibilityState.selected).toBe(false);
+    expect(slider()).toBeUndefined();
     expect(button('關閉選單')).toBeUndefined();
     expect(button('調整輪廓')).toBeUndefined();
+    await act(async () => {button('濾鏡').props.onPress();});
+    expect(button('收合面板')).toBeDefined();
+    expect(button('情境')).toBeUndefined();
+    expect(button('展開工具面板').props.accessibilityState.expanded).toBe(false);
+    await act(async () => {button('收合面板').props.onPress();});
     await act(async () => {button('拍照').props.onPress();});
     expect(props.onCapture).toHaveBeenCalledTimes(1);
     await act(async () => {button('錄影').props.onPress();});
     expect(props.onVideoMode).toHaveBeenCalledTimes(1);
     await act(async () => {button('展開工具面板').props.onPress();});
     expect(button('收合工具面板').props.accessibilityState.expanded).toBe(true);
+    expect(button('收合工具面板').findByType(ChevronDown)).toBeDefined();
     expect(button('濾鏡').props.accessibilityState.selected).toBe(false);
     expect(button('調整輪廓')).toBeDefined();
     await act(async () => {button('情境').props.onPress();});
@@ -155,8 +184,21 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(props.onClearComposition).not.toHaveBeenCalled();
     await act(async () => {renderer!.update(<CameraControls {...props} smartCompositionActive canAdjustSmartPose silhouetteLocked={false} />);});
     expect(button('完成調整')).toBeDefined();
+    const toggleAutoCapture = jest.fn();
+    const smartProps = {...props, smartCompositionActive: true, canAdjustSmartPose: true, onToggleAutoCapture: toggleAutoCapture};
+    await act(async () => {renderer!.update(<CameraControls {...smartProps} silhouetteLocked={false} />);});
+    expect(button('自動快門').props.accessibilityRole).toBe('switch');
+    expect(button('自動快門').props.accessibilityState.checked).toBe(false);
+    await act(async () => {button('完成調整').props.onPress();});
+    expect(toggleAutoCapture).not.toHaveBeenCalled();
+    await act(async () => {renderer!.update(<CameraControls {...smartProps} />);});
+    await act(async () => {button('拍照').props.onPress();});
+    expect(props.onCapture).toHaveBeenCalledTimes(2);
+    await act(async () => {button('自動快門').props.onPress();});
+    expect(toggleAutoCapture).toHaveBeenCalledTimes(1);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();
+    platform.restore();
   }
 });

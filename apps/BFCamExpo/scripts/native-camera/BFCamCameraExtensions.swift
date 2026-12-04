@@ -122,7 +122,7 @@ extension CameraView {
         self.bfcamFilterView = renderer
         self.addSubview(renderer)
       }
-      renderer.matrix = matrix
+      let revision = renderer.updateMatrix(matrix)
       renderer.frame = self.bounds
       renderer.isHidden = false
       let aspect = self.bounds.width / max(1, self.bounds.height)
@@ -133,7 +133,7 @@ extension CameraView {
         }
         frames.setFilterView(renderer)
         frames.output.connection(with: .video)?.isEnabled = true
-        DispatchQueue.main.async { renderer.whenRendered { promise.resolve($0) } }
+        DispatchQueue.main.async { renderer.whenPresented(revision) { promise.resolve($0) } }
       }
     }
   }
@@ -228,7 +228,7 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
 final class BFCamFilterView: UIView {
   override class var layerClass: AnyClass { CAMetalLayer.self }
   private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
-  var matrix: [Double] = []
+  private var matrix: [Double] = []
   private let context: CIContext
   private let commands: MTLCommandQueue
   private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -236,8 +236,10 @@ final class BFCamFilterView: UIView {
   private var pending: CVPixelBuffer?
   private var drawScheduled = false
   private var lastSubmitted = 0.0
-  private var renderGeneration = 0
-  private var hasRendered = false
+  private var revision = 0
+  private var submittedRevision: Int?
+  private var presentedRevision: Int?
+  private var requestID = 0
   private var firstFrame: ((Bool) -> Void)?
 
   init?(cameraBounds: CGRect) {
@@ -267,14 +269,25 @@ final class BFCamFilterView: UIView {
     metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
   }
 
-  func whenRendered(_ completion: @escaping (Bool) -> Void) {
-    if hasRendered { completion(true); return }
-    firstFrame?(false)
+  func updateMatrix(_ value: [Double]) -> Int {
+    if matrix != value {
+      revision += 1
+      matrix = value
+      finishFirstFrame(false)
+    }
+    return revision
+  }
+
+  func whenPresented(_ requestedRevision: Int, _ completion: @escaping (Bool) -> Void) {
+    guard requestedRevision == revision, !isHidden else { completion(false); return }
+    if presentedRevision == requestedRevision { completion(true); return }
+    finishFirstFrame(false)
     firstFrame = completion
-    renderGeneration += 1
-    let generation = renderGeneration
+    requestID += 1
+    let request = requestID
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-      guard let self, self.renderGeneration == generation else { return }
+      guard let self, self.revision == requestedRevision, self.requestID == request, self.firstFrame != nil else { return }
+      self.submittedRevision = nil
       self.finishFirstFrame(false)
     }
   }
@@ -300,8 +313,10 @@ final class BFCamFilterView: UIView {
     frameLock.lock()
     pending = nil
     frameLock.unlock()
-    hasRendered = false
-    renderGeneration += 1
+    revision += 1
+    matrix = []
+    submittedRevision = nil
+    presentedRevision = nil
     finishFirstFrame(false)
   }
 
@@ -332,13 +347,22 @@ final class BFCamFilterView: UIView {
       "inputBiasVector": CIVector(x: matrix[4], y: matrix[9], z: matrix[14], w: matrix[19])
     ])
     context.render(filtered, to: drawable.texture, commandBuffer: command, bounds: bounds, colorSpace: colorSpace)
-    if !hasRendered {
-      command.addCompletedHandler { [weak self] result in
-        let success = result.status == .completed
+    let frameRevision = revision
+    if presentedRevision != frameRevision && submittedRevision != frameRevision {
+      submittedRevision = frameRevision
+      drawable.addPresentedHandler { [weak self] displayed in
+        guard displayed.presentedTime > 0 else { return }
         DispatchQueue.main.async {
-          guard let self, success, !self.isHidden else { return }
-          self.hasRendered = true
+          guard let self, self.revision == frameRevision, !self.isHidden else { return }
+          self.presentedRevision = frameRevision
           self.finishFirstFrame(true)
+        }
+      }
+      command.addCompletedHandler { [weak self] result in
+        guard result.status == .error else { return }
+        DispatchQueue.main.async {
+          guard let self, self.revision == frameRevision else { return }
+          self.submittedRevision = nil
         }
       }
     }

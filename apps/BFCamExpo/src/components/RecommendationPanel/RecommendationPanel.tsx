@@ -1,11 +1,12 @@
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useState} from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Switch} from 'react-native';
+import {ActivityIndicator, Platform, ScrollView, StyleSheet, Switch} from 'react-native';
 import {ChevronLeft, ChevronRight, Grid3X3, PersonStanding, ScanLine, X} from 'lucide-react-native';
 import type {CompositionRecommendation} from '../../utils/compositionRecommender';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {selectablePoseCatalog} from '../../silhouettes/catalog';
-import {autoCaptureReferenceJoints} from '../../silhouettes/referenceJoints';
+import {autoCaptureReferenceArtwork, autoCaptureReferenceJoints} from '../../silhouettes/referenceJoints';
+import {isGroupReferencePose} from '../../silhouettes/groupReferenceJoints';
 import type {SilhouetteDefinition} from '../../types/composition';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 import {colors, radii} from '../../theme';
@@ -90,7 +91,9 @@ export function RecommendationPanel(props: Props) {
           <Text style={styles.optionTitle}>{allPoses ? '只看推薦姿勢' : '查看其他姿勢'}</Text>
         </Pressable>}
         {step === 'pose' && choices.map(pose => {
-          const supported = pose.category === '人物' || Boolean(autoCaptureReferenceJoints(pose.id));
+          const supported = Platform.OS === 'ios'
+            ? !isGroupReferencePose(pose.id) && (pose.category === '人物' || Boolean(autoCaptureReferenceArtwork(pose.id)))
+            : pose.category === '人物' || Boolean(autoCaptureReferenceJoints(pose.id));
           return <Pressable key={pose.id} accessibilityRole="button" onPress={() => props.onSelectPose(pose.id)} style={styles.option}>
             <View style={styles.thumbnail}><PoseDrawing variant={pose.id} /></View>
             <View style={styles.copy}>

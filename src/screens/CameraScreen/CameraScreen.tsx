@@ -13,7 +13,7 @@ import {Check} from 'lucide-react-native';
 import {colors, radii} from '../../theme';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {
-  ActivityIndicator, AppState, Linking, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+  ActivityIndicator, AppState, Linking, NativeModules, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
 import Share from 'react-native-share';
 import {
@@ -63,7 +63,7 @@ import {
   readFoodGravity,
 } from '../../utils/poseDetection';
 import {compositionGuidance, mirrorFaceBounds} from '../../utils/sceneComposition';
-import {createLiveComposition, updateLiveComposition, type TrackedFace} from '../../utils/liveComposition';
+import {autoCaptureCountdownSeconds, createLiveComposition, isAutoCaptureFrameReady, updateLiveComposition, type TrackedFace} from '../../utils/liveComposition';
 import {detectedSkeleton, makeCoverProjection, traceObjectEdges, type SmartSubjectGeometry} from '../../utils/smartSubjectGeometry';
 import {buildSubjectRecommendations} from '../../utils/subjectComposition';
 import {PoseCoaching} from '../../components/PoseCoaching/PoseCoaching';
@@ -215,8 +215,15 @@ export function CameraScreen() {
   const [recommendedPosePersonCount, setRecommendedPosePersonCount] = useState<number | null>(null);
   const [smartHint, setSmartHint] = useState('');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
-  const autoCaptureArmedAt = useRef(0);
+  const autoCaptureArmedAt = useRef(Infinity);
   const lastAutoCaptureAt = useRef(-Infinity);
+  const autoCaptureDeadline = useRef(0);
+  const lastEligibleAutoFrame = useRef(0);
+  const [autoCountdown, setAutoCountdown] = useState(0);
+  const clearAutoCountdown = useCallback(() => {
+    autoCaptureDeadline.current = 0;
+    setAutoCountdown(0);
+  }, []);
   const [sceneDetectionNotice, setSceneDetectionNotice] = useState('');
   const smartAnalysisRequestRef = useRef(0);
 
@@ -228,39 +235,48 @@ export function CameraScreen() {
     setDetectedFaces(reset.detectedFaces);
     setSmartGeometry(reset.smartGeometry);
     setSmartReferencePose(false);
+    autoCaptureArmedAt.current = Infinity;
+    clearAutoCountdown();
     setAutoCaptureEnabled(false);
     setRecommendations(reset.recommendations);
     setRecommendedPosePersonCount(null);
     setSmartHint(reset.smartHint);
     setSceneDetectionNotice(reset.sceneDetectionNotice);
     setSilhouetteLocked(reset.silhouetteLocked);
-  }, []);
+  }, [clearAutoCountdown]);
 
   const [pendingPhotoPath, setPendingPhotoPath] =
     useState<string | null>(null);
 
+  const [importedPhotoPath, setImportedPhotoPath] = useState<string | null>(null);
+  const photoPicker = Platform.OS === 'android' ? NativeModules.BFCamPhotoPicker as
+    {pickPhoto(): Promise<string | null>; removePhoto(path: string): void} | undefined : undefined;
+  useEffect(() => {
+    if (!importedPhotoPath) return;
+    return () => photoPicker?.removePhoto(importedPhotoPath);
+  }, [importedPhotoPath, photoPicker]);
+  const openPhotoLibrary = async () => {
+    if (!photoPicker || captureLock.current || isDetecting) return;
+    captureLock.current = true;
+    clearAutoCountdown();
+    try {
+      const path = await photoPicker.pickPhoto();
+      if (!path) return;
+      resetSmartComposition();
+      pendingSmartPhoto.current = false;
+      exportedTrialPhoto.current = null;
+      setImportedPhotoPath(path);
+      setPendingPhotoPath(path);
+    } catch (error) {
+      Alert.alert('無法開啟相簿', friendlyCameraError(error, '請再選一次照片。'));
+    } finally {
+      captureLock.current = false;
+    }
+  };
+
   const trialPanel = <PremiumTrialPanel billing={trial.billing} topInset={!pendingPhotoPath} remaining={trial.remaining} status={trial.status}
     visible={trial.plansVisible} onOpen={() => {trial.setPlansVisible(true); trial.billing.refresh();}}
     onClose={() => trial.setPlansVisible(false)} onRetry={trial.reload} />;
-
-  const handleLiveFacesDetected = useCallback((faces: TrackedFace[]) => {
-    if (videoMode ? !videoGuides || !videoTrackingAvailable : !smartCompositionActive || !smartCompositionRuntimeRef.current.faceTracking) return;
-    const now = Date.now();
-    const runtime = smartCompositionRuntimeRef.current;
-    if (now - runtime.lastLiveFaceUpdate < 180) return;
-    runtime.lastLiveFaceUpdate = now;
-
-    const trackingFaces = !videoMode && Platform.OS === 'android' && faces.length !== 1 ? [] : faces;
-    const tracked = updateLiveComposition(runtime.tracking, trackingFaces, now,
-      videoMode ? compositionTemplates[0].silhouette : runtime.liveSilhouette ?? undefined, position === 'front');
-    const hint = now - tracked.hintTime <= 450 ? tracked.hint : '';
-    if (videoMode) setVideoHint(hint);
-    else {
-      setDetectedFaces(tracked.subject && tracked.confidence >= .6 ? [tracked.subject] : []);
-      setSmartHint(hint === '保持不動'
-        ? (tracked.confidence >= .6 && tracked.candidate === hint ? '構圖穩定，可以拍攝。' : '') : hint);
-    }
-  }, [position, smartCompositionActive, videoGuides, videoMode, videoTrackingAvailable]);
 
   const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [isSharingEdit, setIsSharingEdit] = useState(false);
@@ -565,6 +581,7 @@ export function CameraScreen() {
       return;
     }
 
+    clearAutoCountdown();
     captureLock.current = true;
     setIsCapturing(true);
 
@@ -634,6 +651,7 @@ export function CameraScreen() {
       setIsCapturing(false);
     }
   }, [
+    clearAutoCountdown,
     smartCompositionActive,
     requireAccess,
     device?.hasFlash,
@@ -642,30 +660,73 @@ export function CameraScreen() {
     recoverCaptureError,
   ]);
 
+  const handleLiveFacesDetected = useCallback((faces: TrackedFace[]) => {
+    if (videoMode ? !videoGuides || !videoTrackingAvailable : !smartCompositionActive || !smartCompositionRuntimeRef.current.faceTracking) return;
+    const now = Date.now();
+    const runtime = smartCompositionRuntimeRef.current;
+    if (now - runtime.lastLiveFaceUpdate < 180) return;
+    runtime.lastLiveFaceUpdate = now;
+
+    const trackingFaces = !videoMode && Platform.OS === 'android' && faces.length !== 1 ? [] : faces;
+    const tracked = updateLiveComposition(runtime.tracking, trackingFaces, now,
+      videoMode ? compositionTemplates[0].silhouette : runtime.liveSilhouette ?? undefined, position === 'front');
+    const hint = now - tracked.hintTime <= 450 ? tracked.hint : '';
+    if (videoMode) {
+      setVideoHint(hint);
+      return;
+    }
+
+    const trackedFace = tracked.subject && tracked.confidence >= .6 ? tracked.subject : null;
+    const facesForScore = trackedFace ? [trackedFace] : [];
+    const score = scoreFaceComposition(position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore, baseTemplate);
+    setDetectedFaces(facesForScore);
+    setSmartHint(androidSmartComposition
+      ? trackingFaces.length !== 1 ? '請讓一張人臉入鏡。'
+        : !trackedFace ? '請保持臉部穩定。'
+          : score?.hint ?? '請依構圖參考線調整取景'
+      : hint === '保持不動' ? (trackedFace && tracked.candidate === hint ? '構圖穩定，可以拍攝。' : '') : hint);
+
+    if (trackingFaces.length !== 1 || !androidSmartComposition || !autoCaptureEnabled ||
+      !silhouetteLocked || !appActive || !cameraReady || pendingPhotoPath || isCapturing ||
+      isDetecting || recommendations.length || trial.plansVisible || !readyRef.current || captureLock.current ||
+      !isAutoCaptureFrameReady(tracked, now, autoCaptureArmedAt.current, lastAutoCaptureAt.current)) {
+      if (autoCaptureDeadline.current) clearAutoCountdown();
+      return;
+    }
+    if ((score?.total ?? 0) < autoCaptureCompositionMinimum) {
+      if (autoCaptureDeadline.current) clearAutoCountdown();
+      return;
+    }
+
+    if (!autoCaptureDeadline.current || now - lastEligibleAutoFrame.current > 450) {
+      autoCaptureDeadline.current = now + 3000;
+    }
+    lastEligibleAutoFrame.current = now;
+    const remaining = autoCaptureCountdownSeconds(autoCaptureDeadline.current, now);
+    setAutoCountdown(remaining);
+    if (remaining > 0) return;
+
+    lastAutoCaptureAt.current = now;
+    autoCaptureArmedAt.current = Infinity;
+    setAutoCaptureEnabled(false);
+    void capture();
+  }, [androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
+    isCapturing, isDetecting, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
+    smartCompositionActive, trial.plansVisible, videoGuides, videoMode, videoTrackingAvailable]);
+
   useEffect(() => {
-    if (!androidSmartComposition || !autoCaptureEnabled || !silhouetteLocked ||
-      !appActive || !cameraReady || videoMode || pendingPhotoPath || isCapturing ||
-      isDetecting || recommendations.length || trial.plansVisible) return;
-
-    const timer = setInterval(() => {
-      const {faceTracking, tracking} = smartCompositionRuntimeRef.current;
-      const now = Date.now();
-      if (!readyRef.current || captureLock.current || !faceTracking || !tracking.subject ||
-        tracking.confidence < .6 || tracking.time < autoCaptureArmedAt.current || now - tracking.time > 450 ||
-        now - lastAutoCaptureAt.current < 6000) return;
-
-      const faces = [tracking.subject];
-      const score = scoreFaceComposition(position === 'front' ? mirrorFaceBounds(faces) : faces, baseTemplate);
-      if ((score?.total ?? 0) < autoCaptureCompositionMinimum) return;
-
-      lastAutoCaptureAt.current = now;
-      setAutoCaptureEnabled(false);
-      void capture();
-    }, 800);
-
-    return () => clearInterval(timer);
-  }, [androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture,
-    isCapturing, isDetecting, pendingPhotoPath, position, recommendations.length, silhouetteLocked, trial.plansVisible, videoMode]);
+    if (!autoCountdown) return;
+    if (!androidSmartComposition || !autoCaptureEnabled || !silhouetteLocked || !appActive ||
+      !cameraReady || videoMode || pendingPhotoPath || trial.plansVisible) {
+      clearAutoCountdown();
+      return;
+    }
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastEligibleAutoFrame.current > 450) clearAutoCountdown();
+    }, 100);
+    return () => clearInterval(watchdog);
+  }, [androidSmartComposition, appActive, autoCaptureEnabled, autoCountdown, cameraReady, clearAutoCountdown,
+    pendingPhotoPath, silhouetteLocked, trial.plansVisible, videoMode]);
 
   /**
    * 儲存編輯完成照片
@@ -691,6 +752,11 @@ export function CameraScreen() {
       setIsSavingEdit(true);
 
       try {
+        if (importedPhotoPath && Platform.OS === 'android' && Platform.Version <= 28 &&
+          await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE) !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert('無法儲存', '需要相簿寫入權限才能儲存照片。');
+          return;
+        }
         const outputPath =
           await saveEditedPhoto(
             pendingPhotoPath,
@@ -714,6 +780,7 @@ export function CameraScreen() {
           catch { trialRecordFailed = true; }
         }
         pendingSmartPhoto.current = false;
+        setImportedPhotoPath(null);
         setPendingPhotoPath(null);
 
         if (trialRecordFailed) {
@@ -723,13 +790,14 @@ export function CameraScreen() {
         Alert.alert(
           '無法儲存',
           friendlyCameraError(error, '請稍後再試。'),
+          [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => {void saveEdit(edit, geometry, retouch, oneTapEnabled);}}],
         );
       } finally {
         editExportLock.current = false;
         setIsSavingEdit(false);
       }
     },
-    [isSavingEdit, pendingPhotoPath, requireAccess, recordExport],
+    [importedPhotoPath, isSavingEdit, pendingPhotoPath, requireAccess, recordExport],
   );
 
   /**
@@ -806,6 +874,7 @@ export function CameraScreen() {
     setFoodComposition(null);
     setSmartGeometry(null);
     setSmartReferencePose(false);
+    autoCaptureArmedAt.current = Infinity;
     setAutoCaptureEnabled(false);
     setDetectedFaces([]);
     setRecommendations([]);
@@ -1138,6 +1207,8 @@ export function CameraScreen() {
       setRecommendations([]);
       setRecommendedPosePersonCount(null);
       setSilhouetteLocked(false);
+      clearAutoCountdown();
+      autoCaptureArmedAt.current = Infinity;
     } else {
       resetSmartComposition();
     }
@@ -1146,6 +1217,25 @@ export function CameraScreen() {
     setSilhouetteRotationOffset(0);
     setSilhouetteResetKey(current => current + 1);
     setActiveScenarioId(null);
+  };
+
+  const changeSilhouetteLock = (locked: boolean, autoShutter = autoCaptureEnabled) => {
+    if (canAdjustSmartPose && !usesSelectedPose) {
+      setSmartReferencePose(true);
+      setRecommendations([]);
+      setRecommendedPosePersonCount(null);
+      setSilhouetteVisible(true);
+      setSilhouetteAnchor(compositionPlacementForPose(selectedPose, baseTemplate.silhouette));
+    }
+    if (iosSelectedPose && smartCompositionActive && !locked) {
+      setRecommendations([]);
+      setRecommendedPosePersonCount(null);
+    }
+    if (androidSmartComposition) {
+      clearAutoCountdown();
+      autoCaptureArmedAt.current = autoShutter && locked ? Date.now() : Infinity;
+    }
+    setSilhouetteLocked(locked);
   };
 
   const applyGuidedScene = (scene: GuidedScene, value: typeof pose) => {
@@ -1167,13 +1257,13 @@ export function CameraScreen() {
         path={pendingPhotoPath}
         saving={isSavingEdit}
         sharing={isSharingEdit}
-        initialFilterIndex={filterIndex}
-        initialFilterStrength={
-          filterStrength
-        }
-        onCancel={() =>
-          setPendingPhotoPath(null)
-        }
+        initialFilterIndex={importedPhotoPath ? 0 : filterIndex}
+        initialFilterStrength={importedPhotoPath ? 1 : filterStrength}
+        importedPhoto={Boolean(importedPhotoPath)}
+        onCancel={() => {
+          setImportedPhotoPath(null);
+          setPendingPhotoPath(null);
+        }}
         trialPanel={trialPanel}
         onRequestPremium={() => requireAccess(pendingPhotoPath)}
         onSave={saveEdit}
@@ -1227,7 +1317,7 @@ export function CameraScreen() {
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
   const videoPreviewWidth = Math.max(1, Math.min(viewfinderSize.width - 2, (viewfinderSize.height - 2) * videoAspect));
   const showPoseCoaching = !selectedGuidedScene && silhouetteVisible && !foodComposition && selectedPose.category === '人物';
-  const compositionHint = isDetecting ? '偵測中…'
+  const compositionHint = autoCountdown > 0 ? '' : isDetecting ? '偵測中…'
     : smartCompositionActive ? smartHint || sceneDetectionNotice || '請依構圖參考線調整取景'
     : guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '';
 
@@ -1294,6 +1384,10 @@ export function CameraScreen() {
           cameraZoom={zoom}
           followZoom={followZoom}
         />
+
+        {autoCountdown > 0 && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoCountdownOverlay]}>
+          <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{autoCountdown}</Text>
+        </View>}
 
         <RecommendationPanel
         personCount={recommendedPosePersonCount}
@@ -1389,6 +1483,7 @@ export function CameraScreen() {
         onRetryCamera={restartCamera}
         onFlip={flipCamera}
       /> : <CameraControls
+        onOpenLibrary={photoPicker ? openPhotoLibrary : undefined}
         onDockHeight={setDockHeight}
         noticeOffset={bannerHeight - insets.top + 8}
         foodComposition={foodComposition}
@@ -1457,9 +1552,15 @@ export function CameraScreen() {
         }
         canAdjustSmartPose={canAdjustSmartPose}
         autoCaptureEnabled={autoCaptureEnabled}
+        autoCaptureStatus={!autoCaptureEnabled ? undefined : !silhouetteLocked ? '輪廓調整中，自動快門暫停'
+          : detectedFaces.length !== 1 ? '等待單張人臉入鏡並穩定'
+            : autoCountdown > 0 ? '自動快門倒數中' : '構圖達 80 分開始倒數'}
         onToggleAutoCapture={androidSmartComposition ? () => {
-          autoCaptureArmedAt.current = autoCaptureEnabled ? Infinity : Date.now();
-          setAutoCaptureEnabled(!autoCaptureEnabled);
+          const enabled = !autoCaptureEnabled;
+          if (!enabled) clearAutoCountdown();
+          if (enabled && !silhouetteLocked) changeSilhouetteLock(true, enabled);
+          else autoCaptureArmedAt.current = enabled ? Date.now() : Infinity;
+          setAutoCaptureEnabled(enabled);
         } : undefined}
         onDetectComposition={
           detectComposition
@@ -1522,23 +1623,7 @@ export function CameraScreen() {
           if (smartCompositionActive && !usesSelectedPose) setSmartGeometryVisible(value => !value);
           else setSilhouetteVisible(value => !value);
         }}
-        onToggleSilhouetteLock={() => {
-          if (canAdjustSmartPose && !usesSelectedPose) {
-            setSmartReferencePose(true);
-            setRecommendations([]);
-            setRecommendedPosePersonCount(null);
-            setSilhouetteVisible(true);
-            setSilhouetteAnchor(compositionPlacementForPose(selectedPose, baseTemplate.silhouette));
-          }
-          if (iosSelectedPose && smartCompositionActive && silhouetteLocked) {
-            setRecommendations([]);
-            setRecommendedPosePersonCount(null);
-          }
-          if (androidSmartComposition && autoCaptureEnabled) {
-            autoCaptureArmedAt.current = silhouetteLocked ? Infinity : Date.now();
-          }
-          setSilhouetteLocked(!silhouetteLocked);
-        }}
+        onToggleSilhouetteLock={() => changeSilhouetteLock(!silhouetteLocked)}
         onToggleFollowZoom={() =>
           setFollowZoom(
             value => !value,
@@ -1550,6 +1635,9 @@ export function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
+  autoCountdownOverlay: {alignItems: 'center', justifyContent: 'center'},
+  autoCountdownText: {color: colors.text, fontSize: 72, fontWeight: '800', textShadowColor: colors.background,
+    textShadowOffset: {width: 0, height: 2}, textShadowRadius: 10},
   saveNotice: {position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 18, paddingVertical: 13, borderRadius: 24, backgroundColor: colors.overlay, zIndex: 50},
   saveNoticeText: {color: colors.text, fontSize: 14, fontWeight: '600'},
   container: {

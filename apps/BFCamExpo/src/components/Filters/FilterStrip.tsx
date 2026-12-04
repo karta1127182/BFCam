@@ -7,6 +7,7 @@ import {colors, radii} from '../../theme';
 
 const cameraItemWidth = 80;
 const cameraThumbnailSize = 54;
+const carouselPadding = 4;
 const sampleColors = [[194, 86, 63], [233, 176, 126], [86, 137, 91], [76, 137, 187], [230, 230, 226], [46, 49, 55]];
 
 type Props = {
@@ -25,8 +26,9 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
   const [viewportWidth, setViewportWidth] = useState(0);
   const gesture = useRef({active: false, released: false, x: 0, target: undefined as number | undefined});
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sidePadding = Math.max(0, (viewportWidth - cameraItemWidth) / 2);
   const selectedPosition = Math.max(0, options.indexOf(filters[selectedIndex]));
+  const maxScrollOffset = Math.max(0, options.length * cameraItemWidth + carouselPadding * 2 - viewportWidth);
+  const selectedOffset = Math.min(selectedPosition * cameraItemWidth, maxScrollOffset);
   const previousCategory = useRef(category);
 
   const clearSettleTimer = useCallback(() => {
@@ -38,8 +40,8 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     if (viewportWidth <= 0 || gesture.current.active) return;
     const animate = previousCategory.current === category;
     previousCategory.current = category;
-    list.current?.scrollToOffset({offset: selectedPosition * cameraItemWidth, animated: animate});
-  }, [category, disabled, selectedPosition, viewportWidth]);
+    list.current?.scrollToOffset({offset: selectedOffset, animated: animate});
+  }, [category, disabled, selectedOffset, viewportWidth]);
 
   useEffect(() => () => {
     clearSettleTimer();
@@ -50,7 +52,9 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     clearSettleTimer();
     if (!gesture.current.active || !gesture.current.released) return;
     gesture.current.active = false;
-    const position = Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
+    const reachedEnd = viewportWidth > 0 && maxScrollOffset > 0 && offset >= maxScrollOffset - 1;
+    const position = reachedEnd ? options.length - 1
+      : Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
     const index = filters.indexOf(options[position]);
     if (!disabled && index >= 0 && index !== selectedIndex) onSelect(index);
   };
@@ -68,7 +72,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     windowSize={5}
     data={options}
     keyExtractor={filter => filter.name}
-    contentContainerStyle={[styles.carousel, {paddingHorizontal: sidePadding}]}
+    contentContainerStyle={styles.carousel}
     onLayout={event => setViewportWidth(event.nativeEvent.layout.width)}
     showsHorizontalScrollIndicator={false}
     decelerationRate="fast"
@@ -78,7 +82,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     getItemLayout={(_, index) => ({length: cameraItemWidth, offset: cameraItemWidth * index, index})}
     onContentSizeChange={() => {
       if (viewportWidth > 0 && !gesture.current.active) {
-        list.current?.scrollToOffset({offset: selectedPosition * cameraItemWidth, animated: false});
+        list.current?.scrollToOffset({offset: selectedOffset, animated: false});
       }
     }}
     onScrollBeginDrag={() => {
@@ -138,7 +142,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
 
 const styles = StyleSheet.create({
   list: {flexGrow: 0},
-  carousel: {paddingVertical: 4},
+  carousel: {paddingHorizontal: carouselPadding, paddingVertical: 4},
   cameraCard: {width: cameraItemWidth, alignItems: 'center', gap: 3, paddingVertical: 2},
   cameraFrame: {borderRadius: radii.medium, padding: 3, borderWidth: 2, borderColor: colors.borderStrong},
   cameraFrameSelected: {borderColor: colors.primary, backgroundColor: colors.primaryMuted},

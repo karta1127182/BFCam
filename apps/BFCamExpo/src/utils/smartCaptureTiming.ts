@@ -1,7 +1,9 @@
 export const autoCaptureCompositionMinimum = 60;
+export const iPhoneAutoCaptureCompositionMinimum = 80;
 
-export function compositionMeetsAutoCapture(score: number | undefined, faceCount: number, multiplePeople: boolean) {
-  return score !== undefined && score >= autoCaptureCompositionMinimum &&
+export function compositionMeetsAutoCapture(score: number | undefined, faceCount: number, multiplePeople: boolean,
+  minimum = autoCaptureCompositionMinimum) {
+  return score !== undefined && score >= minimum &&
     faceCount > 0 && (multiplePeople || faceCount === 1);
 }
 

@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Canvas, ColorMatrix, Image, type SkImage} from '@shopify/react-native-skia';
-import {FlatList, StyleSheet} from 'react-native';
+import {FlatList, Platform, StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
 import {editMatrix, filterMatrix, filters, type PhotoAdjustments} from '../../filters';
 import {colors, radii} from '../../theme';
@@ -29,8 +29,11 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
   const [viewportWidth, setViewportWidth] = useState(0);
   const gesture = useRef({active: false, released: false, x: 0, index: -1});
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sidePadding = Math.max(0, (viewportWidth - cameraItemWidth) / 2);
+  const leftAligned = Platform.OS === 'android';
+  const sidePadding = leftAligned ? 4 : Math.max(0, (viewportWidth - cameraItemWidth) / 2);
   const selectedPosition = Math.max(0, options.indexOf(filters[selectedIndex]));
+  const maxScrollOffset = Math.max(0, options.length * cameraItemWidth + sidePadding * 2 - viewportWidth);
+  const selectedOffset = Math.min(selectedPosition * cameraItemWidth, maxScrollOffset);
   const previousCategory = useRef(category);
 
   const clearSettleTimer = useCallback(() => {
@@ -42,8 +45,8 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     if (!cameraCarousel || viewportWidth <= 0 || gesture.current.active) return;
     const animate = previousCategory.current === category;
     previousCategory.current = category;
-    list.current?.scrollToOffset({offset: selectedPosition * cameraItemWidth, animated: animate});
-  }, [cameraCarousel, category, disabled, selectedPosition, viewportWidth]);
+    list.current?.scrollToOffset({offset: selectedOffset, animated: animate});
+  }, [cameraCarousel, category, disabled, selectedOffset, viewportWidth]);
 
   useEffect(() => () => {
     clearSettleTimer();
@@ -51,7 +54,9 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
   }, [category, clearSettleTimer, disabled]);
 
   const selectAtOffset = (offset: number) => {
-    const position = Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
+    const reachedEnd = leftAligned && viewportWidth > 0 && maxScrollOffset > 0 && offset >= maxScrollOffset - 1;
+    const position = reachedEnd ? options.length - 1
+      : Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
     const index = filters.indexOf(options[position]);
     if (disabled || index < 0 || index === gesture.current.index) return;
     gesture.current.index = index;
@@ -88,7 +93,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
       getItemLayout: (_, index) => ({length: cameraItemWidth, offset: cameraItemWidth * index, index}),
       onContentSizeChange: () => {
         if (viewportWidth > 0 && !gesture.current.active) {
-          list.current?.scrollToOffset({offset: selectedPosition * cameraItemWidth, animated: false});
+          list.current?.scrollToOffset({offset: selectedOffset, animated: false});
         }
       },
       onScrollBeginDrag: () => {

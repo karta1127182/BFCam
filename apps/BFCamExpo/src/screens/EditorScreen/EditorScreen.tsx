@@ -79,7 +79,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   const [edit, setEdit] = useState(initialState);
   const [undoStack, setUndoStack] = useState<EditState[]>([]);
   const [redoStack, setRedoStack] = useState<EditState[]>([]);
-  const [toolsExpanded, setToolsExpanded] = useState(true);
+  const [toolsExpanded, setToolsExpanded] = useState(false);
   const discardPromptOpen = useRef(false);
   const [section, setSection] = useState<'filters' | 'retouch' | 'adjust' | 'crop'>('filters');
   const [faceAnalysis, setFaceAnalysis] = useState<'detecting' | 'ready' | 'empty' | 'error'>('detecting');
@@ -660,7 +660,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
       accessibilityState={{expanded: toolsExpanded}}
       style={styles.toolsToggle}
       onPress={() => setToolsExpanded(value => !value)}>
-      {toolsExpanded ? <ChevronDown size={20} color={colors.text} /> : <ChevronUp size={20} color={colors.text} />}
+      {toolsExpanded ? <ChevronDown size={20} color={colors.text} /> : <><ChevronUp size={20} color={colors.text} /><Text style={styles.buttonText}>編輯</Text></>}
     </Pressable>
     <View style={styles.compareRow}>
       <View style={styles.statusPill}><Text style={styles.status}>{filters[filterIndex].name} · {Math.round(strength * 100)}%</Text></View>
@@ -858,7 +858,7 @@ const styles = StyleSheet.create({
   retouchWarning: {color: '#E8A0A0', fontSize: 11, lineHeight: 16, paddingHorizontal: 16},
   adjustmentName: {color: '#fff0cf', fontWeight: '700'},
   bottomTabs: {flexShrink: 0, paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', justifyContent: 'space-evenly', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 16, elevation: 18},
-  toolsToggle: {alignSelf: 'center', width: 48, height: 32, alignItems: 'center', justifyContent: 'center'},
+  toolsToggle: {alignSelf: 'center', minWidth: 48, minHeight: 44, flexDirection: 'row', gap: 4, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center'},
   editorTab: {width: 48, height: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
   editorTabLabel: {color: '#AAB2B9', fontSize: 10, fontWeight: '500'},
   editorTabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
