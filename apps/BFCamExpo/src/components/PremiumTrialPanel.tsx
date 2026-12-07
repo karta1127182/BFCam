@@ -27,7 +27,7 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, bannerV
           <ActivityIndicator color={colors.primary} accessibilityLabel="正在讀取商店方案…" />}
         <Text style={styles.text}>智慧構圖＋一鍵美顏</Text>
         <Text style={styles.text}>{label}</Text>
-        {!closedTesting && <Text style={styles.detail}>免費體驗共 20 張。使用任一 Pro 功能後，成功儲存或完成分享才計次；同一張照片使用兩個功能只算一次。預覽、辨識失敗與取消不扣次。</Text>}
+        {!closedTesting && <Text style={styles.detail}>免費體驗共 20 張。每張照片首次成功儲存或分享時扣一張。重複輸出同一張、預覽與取消不扣次。</Text>}
         {billing.access.active && <Text style={styles.detail}>{billing.access.expiresAt
           ? `${billing.access.trial ? '試用' : '使用資格'}至 ${new Date(billing.access.expiresAt).toLocaleString()}。${billing.access.willRenew ? '到期自動續訂。' : '已關閉自動續訂，到期前仍可使用。'}`
           : '永久解鎖智慧構圖與一鍵美顏。'}</Text>}
@@ -57,7 +57,7 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, bannerV
         {billing.access.trial && billing.reminder !== 'scheduled' && <Pressable accessibilityRole="button" onPress={billing.notificationSettings} style={styles.button}><Text style={styles.text}>開啟系統通知設定</Text></Pressable>}
         {billing.status === 'error' && <Pressable accessibilityRole="button" disabled={billing.busy} onPress={billing.refresh} style={styles.button}><Text style={styles.text}>重新讀取商店</Text></Pressable>}
         {billing.hasLegalLinks && <View style={styles.links}><Pressable accessibilityRole="link" onPress={billing.terms}><Text style={styles.detail}>使用條款</Text></Pressable><Pressable accessibilityRole="link" onPress={billing.privacy}><Text style={styles.detail}>隱私權政策</Text></Pressable></View>}
-        <Text style={styles.detail}>免費體驗用完或訂閱到期後，仍可使用基本拍照與手動修圖；已儲存的照片不受影響。</Text>
+        <Text style={styles.detail}>免費額度用完後，輸出新照片需要有效的 Pro 資格。已輸出的照片可再次輸出。</Text>
         {status === 'error' && <Pressable accessibilityRole="button" onPress={onRetry} style={styles.button}><Text style={styles.text}>重新讀取體驗紀錄</Text></Pressable>}
         </ScrollView>
         </View>

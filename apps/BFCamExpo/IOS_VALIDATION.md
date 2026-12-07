@@ -1,5 +1,40 @@
 # iOS 功能同步與驗收
 
+## 2026-12-07 取景顯示剩餘試用張數
+
+主要 PRO-001，相關 PRO-002、CAM-006。iOS 取景左上角 Pro 旁以剩餘／總張數顯示免費體驗額度，例如 20/20。
+- 程式檢查：Expo TypeScript 與 `git diff --check` 通過。
+- iOS 建置：Xcode Release 建置與簽章驗證通過。
+- iPhone 17 實機：已安裝 20/20 版，尚未確認取景畫面。
+- APK／AAB：未產出。
+
+## 2026-12-07 Pro 方案捷徑
+
+主要 PRO-002，相關 CAM-006／008。iOS 取景左上角可直接開啟 Pro 方案。
+- 程式檢查：Expo TypeScript 與 `git diff --check` 通過。
+- iOS 建置：Xcode Release 建置與簽章驗證通過。
+- iPhone 17 實機：新版已安裝並啟動。使用者確認點選左上角 Pro 可開啟方案視窗，並補充原版試用張數需進入視窗才會顯示。Sandbox 購買、試用資格及恢復購買仍待驗收。
+- APK／AAB：未產出。
+
+## 2026-12-07 Apple 內購驗收
+
+主要 PRO-002，相關 PRO-001、REL-003。App Store Connect 的月訂閱、年訂閱及永久買斷皆設定全球供應。RevenueCat 憑證已驗證，三個 Apple 商品已綁定 Pro 權限與對應套件。
+
+- 程式檢查：Expo TypeScript、付款邏輯 7 項 Jest 測試與 `git diff --check` 通過。
+- iOS 建置：Xcode Release 建置及簽章驗證通過，封裝已確認包含 Apple 公開 SDK key。
+- iPhone 17 實機：新版已安裝並啟動。Mac 的 iPhone 鏡像需要登入 iCloud，尚未操作方案畫面或驗證商店價格、試用、購買與恢復購買。
+- 商店驗收：三個商品尚未送審，買斷商品審查截圖尚未上傳。
+- APK／AAB：未產出。
+
+## 2026-12-04 TestFlight 1.0.0（建置 2）
+
+主要 REL-003，相關 CAM-001／003、CMP-007／008、EDT-001／002。以提交 `d79df33` 封存 iOS Release，台灣時間 16:23 上傳 App Store Connect 成功，Apple 開始處理。建置 1 的外部審查未撤回。
+
+- 程式檢查：TypeScript 與 57 項 Expo 測試通過。封存檔確認為 1.0.0（建置 2），含即時濾鏡原生模組。
+- iOS 產物：發行簽署與上傳通過。部分第三方框架缺少 dSYM，影響相關崩潰報告的符號化。
+- iPhone 實機：建置 2 尚未驗收。
+- APK／AAB：本次未產出。
+
 ## 2026-12-04 拍照後優先預覽與直接儲存
 
 主要 EDT-001、OUT-001，相關 CMP-007。拍後工具預設收合，保留明確的編輯入口與右上儲存。智慧構圖評分卡一次顯示一則拍攝提示。

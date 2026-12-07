@@ -86,8 +86,6 @@ export function CameraScreen() {
   }, [saveNotice]);
   const trial = usePremiumTrial();
   const {requireAccess, recordExport} = trial;
-  const pendingSmartPhoto = useRef(false);
-  const exportedTrialPhoto = useRef<string | null>(null);
 
 
   const [foodComposition, setFoodComposition] = useState<FoodComposition | null>(null);
@@ -263,8 +261,6 @@ export function CameraScreen() {
       const path = await photoPicker.pickPhoto();
       if (!path) return;
       resetSmartComposition();
-      pendingSmartPhoto.current = false;
-      exportedTrialPhoto.current = null;
       setImportedPhotoPath(path);
       setPendingPhotoPath(path);
     } catch (error) {
@@ -626,8 +622,6 @@ export function CameraScreen() {
           await photo.toImageAsync();
 
         try {
-          pendingSmartPhoto.current = smartCompositionActive;
-          exportedTrialPhoto.current = null;
           setPendingPhotoPath(
             await oriented.saveToTemporaryFileAsync(
               'jpg',
@@ -736,7 +730,6 @@ export function CameraScreen() {
       edit: number[],
       geometry: PhotoGeometry,
       retouch: RetouchSettings,
-      oneTapEnabled: boolean,
     ) => {
       if (
         !pendingPhotoPath ||
@@ -746,8 +739,7 @@ export function CameraScreen() {
         return;
       }
 
-      const usesPremium = pendingSmartPhoto.current || oneTapEnabled;
-      if (usesPremium && !requireAccess(pendingPhotoPath)) return;
+      if (!requireAccess(pendingPhotoPath)) return;
       editExportLock.current = true;
       setIsSavingEdit(true);
 
@@ -774,23 +766,19 @@ export function CameraScreen() {
         );
 
         let trialRecordFailed = false;
-        if (usesPremium && exportedTrialPhoto.current !== pendingPhotoPath) {
-          exportedTrialPhoto.current = pendingPhotoPath;
-          try { await recordExport(pendingPhotoPath); }
-          catch { trialRecordFailed = true; }
-        }
-        pendingSmartPhoto.current = false;
+        try { await recordExport(pendingPhotoPath); }
+        catch { trialRecordFailed = true; }
         setImportedPhotoPath(null);
         setPendingPhotoPath(null);
 
         if (trialRecordFailed) {
-          Alert.alert('拍攝完成', '照片已儲存到 BFCam 相簿，但體驗紀錄未能保存；請重新讀取紀錄後再使用 Pro 功能。');
+          Alert.alert('拍攝完成', '照片已儲存到 BFCam 相簿，但體驗紀錄未能保存；請重新讀取紀錄後再輸出照片。');
         } else setSaveNotice(true);
       } catch (error) {
         Alert.alert(
           '無法儲存',
           friendlyCameraError(error, '請稍後再試。'),
-          [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => {void saveEdit(edit, geometry, retouch, oneTapEnabled);}}],
+          [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => {void saveEdit(edit, geometry, retouch);}}],
         );
       } finally {
         editExportLock.current = false;
@@ -808,7 +796,6 @@ export function CameraScreen() {
       edit: number[],
       geometry: PhotoGeometry,
       retouch: RetouchSettings,
-      oneTapEnabled: boolean,
     ) => {
       if (
         !pendingPhotoPath ||
@@ -818,8 +805,7 @@ export function CameraScreen() {
         return;
       }
 
-      const usesPremium = pendingSmartPhoto.current || oneTapEnabled;
-      if (usesPremium && !requireAccess(pendingPhotoPath)) return;
+      if (!requireAccess(pendingPhotoPath)) return;
       editExportLock.current = true;
       setIsSharingEdit(true);
 
@@ -838,10 +824,9 @@ export function CameraScreen() {
           type: 'image/jpeg',
           failOnCancel: false,
         });
-        if (result.success && !result.dismissedAction && usesPremium && exportedTrialPhoto.current !== pendingPhotoPath) {
-          exportedTrialPhoto.current = pendingPhotoPath;
+        if (result.success && !result.dismissedAction) {
           try { await recordExport(pendingPhotoPath); }
-          catch { Alert.alert('分享已完成', '體驗紀錄未能保存，請重新讀取紀錄後再使用 Pro 功能。'); }
+          catch { Alert.alert('分享已完成', '體驗紀錄未能保存，請重新讀取紀錄後再輸出照片。'); }
         }
       } catch (error) {
         Alert.alert(

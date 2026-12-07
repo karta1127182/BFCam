@@ -976,7 +976,7 @@ export function CameraControls(
               '快速上手',
               props.onShowOnboarding,
             )}
-            {button('Pro 體驗與方案', props.onOpenPlans)}
+            {!isIOS && button('Pro 體驗與方案', props.onOpenPlans)}
           </View>
         )}
 

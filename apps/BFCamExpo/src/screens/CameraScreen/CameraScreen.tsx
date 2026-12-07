@@ -67,6 +67,8 @@ import {compositionPlacementForPose} from '../../utils/posePlacement';
 import {foodAngleFromGravity, normalizeFoodComposition, type FoodAngle, type FoodComposition} from '../../utils/foodComposition';
 import {usePremiumTrial} from '../../hooks/usePremiumTrial';
 import {PremiumTrialPanel} from '../../components/PremiumTrialPanel';
+import {closedTesting} from '../../store/testingAccess';
+import {TRIAL_LIMIT} from '../../store/premiumTrial';
 import {Platform} from 'react-native';
 import {createLiveComposition, updateLiveComposition} from '../../utils/liveComposition';
 import {readCompositionFrame} from '../../utils/compositionFrame';
@@ -117,6 +119,7 @@ async function saveToBFCamAlbum(path: string) {
 export function CameraScreen() {
   const isIOS = Platform.OS === 'ios';
   const premium = usePremiumTrial();
+  const showTrialRemaining = !closedTesting && !premium.billing.access.active && premium.status === 'ready';
   const photoAccess = useRef({photoId: '', usedSmartComposition: false});
   const premiumPanel = <PremiumTrialPanel bannerVisible={false} remaining={premium.remaining} status={premium.status} billing={premium.billing} visible={premium.plansVisible} onOpen={() => premium.setPlansVisible(true)} onClose={() => premium.setPlansVisible(false)} onRetry={premium.reload} />;
   const insets = useSafeAreaInsets();
@@ -956,8 +959,8 @@ export function CameraScreen() {
   useEffect(()=>{captureRequest.current=requestCapture;},[requestCapture]);
   const exportEdit = useCallback(async (operation: 'save' | 'share', edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => {
     if (!pendingPhotoPath || exportLock.current) return;
-    const usesPremium = photoAccess.current.usedSmartComposition || retouch.faces.length > 0;
-    if (usesPremium && !premium.requireAccess(photoAccess.current.photoId)) return;
+    const {photoId} = photoAccess.current;
+    if (!premium.requireAccess(photoId)) return;
     exportLock.current = true; exportAbort.current = new AbortController(); setExportProgress(0);
     const setBusy = operation === 'save' ? setIsSavingEdit : setIsSharingEdit;
     setBusy(true); let output: string | null = null;
@@ -968,7 +971,7 @@ export function CameraScreen() {
       if (exportAbort.current.signal.aborted) throw new Error('已取消輸出');
       if (operation === 'save') {
         await saveToBFCamAlbum(output);
-        if (usesPremium) await premium.recordExport(photoAccess.current.photoId).catch(() => Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再使用 Pro 功能。'));
+        await premium.recordExport(photoId).catch(() => Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再輸出照片。'));
         await clearEditorDraft(); removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
         setPendingPhotoPath(null); setPreparedImage(null); setRestoredDraft(null);
         Alert.alert('已儲存', '照片已另存至 BFCam 相簿，原始相簿照片保持不變。');
@@ -977,11 +980,11 @@ export function CameraScreen() {
         if (Platform.OS === 'ios') {
           if (!editorRuntime?.sharePhoto) throw new Error('請重新建置 iOS App 以使用分享。');
           const completed = await editorRuntime.sharePhoto(toFileUri(output));
-          if (completed && usesPremium) await premium.recordExport(photoAccess.current.photoId).catch(() => Alert.alert('分享已完成，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
+          if (completed) await premium.recordExport(photoId).catch(() => Alert.alert('分享已完成，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
         } else {
           await Sharing.shareAsync(toFileUri(output), {mimeType: 'image/jpeg', dialogTitle: '分享 BFCam 照片'});
           // Android's chooser reports handoff, not delivery to the other app.
-          if (usesPremium) await premium.recordExport(photoAccess.current.photoId).catch(() => Alert.alert('分享已開啟，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
+          await premium.recordExport(photoId).catch(() => Alert.alert('分享已開啟，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
         }
       }
     } catch (error) {
@@ -1425,6 +1428,15 @@ export function CameraScreen() {
         onLayout={event => setCaptureHeaderHeight(event.nativeEvent.layout.height)}
         style={[styles.captureHeader, {top: captureHeaderTop, left: insets.left + 14, right: insets.right + 14}]}>
         <View style={styles.headerSide}>
+          {isIOS && <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={showTrialRemaining ? `Pro 體驗與方案，免費體驗共 ${TRIAL_LIMIT} 張，剩餘 ${premium.remaining} 張` : 'Pro 體驗與方案'}
+            disabled={modeLocked}
+            onPress={() => premium.setPlansVisible(true)}
+            style={({pressed}) => [styles.headerIcon, showTrialRemaining && styles.proWithRemaining, pressed && styles.proPressed, modeLocked && styles.proDisabled]}>
+            <Text style={styles.proLabel}>Pro</Text>
+            {showTrialRemaining && <Text numberOfLines={1} style={styles.proRemaining}>{premium.remaining}/{TRIAL_LIMIT}</Text>}
+          </Pressable>}
           {!isIOS && !videoMode && <Pressable style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="從相簿匯入照片"
             disabled={isCapturing || isDetecting} onPress={() => setLibraryVisible(true)}>
             <Images size={21} strokeWidth={1.7} color="#F7F8F9" />
@@ -1740,6 +1752,11 @@ const styles = StyleSheet.create({
   headerSide: {width: 82, minHeight: 44, justifyContent: 'center'},
   headerEnd: {alignItems: 'flex-end'},
   headerIcon: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(14,17,20,.86)', borderWidth: 1, borderColor: 'rgba(255,255,255,.15)'},
+  proLabel: {color: '#E8CC94', fontSize: 13, fontWeight: '800'},
+  proWithRemaining: {width: '100%', flexDirection: 'row', gap: 4},
+  proRemaining: {color: '#F7F8F9', fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums']},
+  proPressed: {opacity: .8},
+  proDisabled: {opacity: .45},
   modePicker: {flexDirection: 'row', borderRadius: 24, padding: 3, backgroundColor: 'rgba(14,17,20,.88)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)'},
   mode: {minWidth: 60, minHeight: 44, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'center', borderRadius: 20},
   modeSelected: {backgroundColor: '#E8CC94'},

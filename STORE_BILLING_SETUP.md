@@ -28,7 +28,7 @@ App 已整合 `react-native-purchases` 11.0.0，使用 RevenueCat 驗證商店�
 
 - Android 目前 applicationId 是 `com.bfcam`，必須與 Play Console、RevenueCat 的應用程式相同。
 - iOS 專案仍為 React Native 範本 Bundle Identifier。在 Xcode 確認最終 Bundle Identifier、簽署 Team 與 In-App Purchase capability，再用相同 ID 建立商店 App。不要在發佈後任意更換識別碼。
-- 商品 ID 由商店建立後固定。以下名稱已用於 Android；iOS 仍待建立。
+- 商品 ID 由商店建立後固定。以下商品 ID 已用於 Android；Expo iOS 已建立同名草稿。
 
 | 方案 | 建議商品 ID | 商店商品種類 | 試用 |
 |---|---|---|---|
@@ -41,6 +41,22 @@ App 已整合 `react-native-purchases` 11.0.0，使用 RevenueCat 驗證商店�
 - Google Play：月／年 base plan 採自動續訂；建立新客取得類的 3 天免費 offer，啟用商品與銷售地區。不要混入會被 SDK 自動選取的開發者自訂試用 offer。SDK 會從商店提供給目前使用者的選項選取可用優惠。
 - App Store：月／年商品放在同一訂閱群組，設定免費 3 天 introductory offer。已使用同群組試用者不一定能再領取；不要承諾每次重裝或每個方案都可再試用。
 - App 不會先扣一次訂閱款再倒數 3 天。使用者先在商店確認訂閱，符合優惠資格者先試用，到期依商店規則續訂扣款。取消續訂後保留至已驗證的有效期限。
+
+### BFCam Expo 的 Apple 商品設定（PRO-002，相關 PRO-001、REL-003）
+
+iOS 上架專案的 Bundle ID 為 `com.bfcam.expo`，App Store Connect 與 RevenueCat 的 Apple App 使用相同識別碼。沿用三個商品 ID。Apple 月費依已確認的價格點設定，年費與買斷沿用 Android 台灣價格。
+
+| Apple 商品 ID | 台灣售價 | 商品設定 |
+|---|---|---|
+| `bfcam_pro_monthly` | NT$60／月 | 自動續訂，符合資格者免費試用 3 天 |
+| `bfcam_pro_annual` | NT$390／年 | 自動續訂，與月訂閱同群組，符合資格者免費試用 3 天 |
+| `bfcam_pro_lifetime` | NT$990 | 非消耗型買斷 |
+
+以 App Store Connect 可選的台灣價格點為準。若目標金額無法選取，先確認替代金額。將三個 Apple 商品加入 RevenueCat 的 `bfcam_pro` 權限和同名 offering，對應既有 Monthly、Annual、Lifetime 套件。Expo 版的 `iosPublicKey` 設在 `apps/BFCamExpo/src/config/billing.ts`。
+
+2026-12-07 商店設定：三個 Apple 商品草稿已建立並定價。月／年／買斷均已確認選取 App Store 所有可用國家或地區。月／年現有的 3 天免費試用適用台灣，優惠自 2026-12-07 起且無結束日期。商品的本地化及審查資料待補，尚未送審。RevenueCat 顯示 Apple 內購憑證有效，三個 Apple 商品已加入 `bfcam_pro` 權限及 offering 的對應套件。Expo 已接入 Apple 公開 SDK key。實機驗收：待使用含新設定的 iOS 建置執行 Sandbox 購買、續訂取消、恢復購買及買斷。APK／AAB：未重新產出。
+
+Apple 收款前置狀態（2026-12-07）：App Store Connect「商務」顯示《付費 App 協議》為「新」，並要求先更新法律實體資訊。帳號持有人需確認法律實體、簽署協議及完成銀行／稅務資料；協議生效後才進行 Apple Sandbox 內購驗收。歐盟販售另待完成 DSA 合規。
 
 ## 2. RevenueCat
 
@@ -72,7 +88,7 @@ iOS：在 macOS 執行 `bundle exec pod install`（於 ios 目錄），以 Xcode
 
 ## 5. 必驗收
 
-- 免費 20 張計次不變；有效 Pro／訂閱試用期間輸出不扣免費張數。
+- 未取得有效 Pro 資格時，所有照片首次成功輸出皆計入免費 20 張，同張只計一次。有效 Pro／訂閱試用期間輸出不扣免費張數。
 - 符合資格者顯示免費 3 天、後續正常價格與週期；不符合或資格不明者不承諾免費 3 天，商店確認頁為最終依據。
 - 購買成功且權限驗證通過才解鎖；取消、失敗、待付款不解鎖、不消耗免費額度。
 - 點擊連打只啟動一筆商店流程；已有 Pro 不重複銷售。

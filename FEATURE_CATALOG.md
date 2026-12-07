@@ -47,7 +47,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/silhouetteCatalog.test.ts](__tests__/silhouetteCatalog.test.ts) | 情境可同時改變模板、輪廓與濾鏡；確認連動範圍。 |
-| CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[src/components/GuideRenderer/GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | [__tests__/compositionScore.test.ts](__tests__/compositionScore.test.ts) | 現有 18 種模板，包含人寵合照用的高低雙主體。線條與輪廓分開控制；subjectScale 只縮放手動模板的已選輪廓，智慧偵測尺寸優先。引導線不代表相機已自動辨識或驗證倒影／視線。 |
+| CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[src/components/GuideRenderer/GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | [__tests__/compositionScore.test.ts](__tests__/compositionScore.test.ts) | 現有 18 種模板，包含人寵合照用的高低雙主體。直線、框線與曲線使用固定細線寬及柔和暖白；線條與輪廓分開控制。subjectScale 只縮放手動模板的已選輪廓，智慧偵測尺寸優先。引導線不代表相機已自動辨識或驗證倒影／視線。 |
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/compositionRecommender.test.ts](__tests__/compositionRecommender.test.ts) | 推薦輪廓不等於動作已到位；前鏡頭須處理鏡像座標。 |
 | CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts)<br>[src/utils/geometryComposition.ts](src/utils/geometryComposition.ts) | [__tests__/sceneComposition.test.ts](__tests__/sceneComposition.test.ts)<br>[__tests__/geometryComposition.test.ts](__tests__/geometryComposition.test.ts) | 無人物時優先以 CMP-011 主線條分析推薦；標籤只作退回建議，並非完整深度或像素分割。 |
 | CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | [__tests__/subjectComposition.test.ts](__tests__/subjectComposition.test.ts) | 辨識不足時保留退回提示，不宣稱可靠辨識寵物朝向。 |
@@ -111,7 +111,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
-| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts)<br>[src/store/premiumTrial.ts](src/store/premiumTrial.ts) | [__tests__/premiumTrial.test.ts](__tests__/premiumTrial.test.ts)<br>[__tests__/premiumTrialHook.test.tsx](__tests__/premiumTrialHook.test.tsx) | 成功輸出才計次，同張避免重複計次。Android 有設定額度 API 時使用 [裝置額度服務](src/services/androidTrial.ts) 與 [Cloudflare Worker](backend/android-trial/worker.mjs) 保留同機重裝額度；既有本機紀錄首次連線會同步。 |
+| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts)<br>[src/store/premiumTrial.ts](src/store/premiumTrial.ts) | [__tests__/premiumTrial.test.ts](__tests__/premiumTrial.test.ts)<br>[__tests__/premiumTrialHook.test.tsx](__tests__/premiumTrialHook.test.tsx) | 每張照片首次成功儲存或分享時計次，涵蓋一般照片與 Pro 照片。同一照片重複輸出只計一次。Android 有設定額度 API 時使用 [裝置額度服務](src/services/androidTrial.ts) 與 [Cloudflare Worker](backend/android-trial/worker.mjs) 保留同機重裝額度；既有本機紀錄首次連線會同步。 |
 | PRO-002 | 方案、購買與恢復 | [src/hooks/useStoreBilling.ts](src/hooks/useStoreBilling.ts)<br>[src/services/billing.ts](src/services/billing.ts)<br>[src/config/billing.ts](src/config/billing.ts)<br>[src/components/PremiumTrialPanel.tsx](src/components/PremiumTrialPanel.tsx) | [__tests__/billing.test.ts](__tests__/billing.test.ts) | 方案視窗使用獨立 Modal 安全區，內容可捲動；商店設定與資格須另行驗收。 |
 | PRO-003 | 體驗提醒與通知 | [src/services/trialNotifications.ts](src/services/trialNotifications.ts)<br>[src/utils/trialReminder.ts](src/utils/trialReminder.ts)<br>[android/app/src/main/java/com/bfcam/TrialReminderModule.kt](android/app/src/main/java/com/bfcam/TrialReminderModule.kt)<br>[ios/BFCam/TrialReminderModule.swift](ios/BFCam/TrialReminderModule.swift) | [__tests__/trialNotifications.test.ts](__tests__/trialNotifications.test.ts) | 確認通知權限、排程取消與平台差異。 |
 | PRO-004 | 測試存取與版本資格 | [src/store/testingAccess.ts](src/store/testingAccess.ts)<br>[android/app/build.gradle](android/app/build.gradle) | [__tests__/premiumTrial.test.ts](__tests__/premiumTrial.test.ts) | 依現行程式與建置類型確認，不從舊文件推斷；不可在功能文件記錄私人代碼或金鑰。 |
@@ -167,6 +167,9 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-07 | PRO-001，相關 PRO-002、OUT-001／002 | iPhone 與 Android 的免費體驗涵蓋所有照片。首次成功輸出扣一張，額度用完後輸出新照片須有 Pro 資格。 | 程式檢查：兩版 TypeScript、46 項 Jest 測試及 git diff 檢查通過。實機驗收：尚未進行。APK／AAB：未產出。 |
+| 2026-12-07 | PRO-002，相關 PRO-001、REL-003 | Expo iOS 接入 Apple 公開 SDK key。RevenueCat 已驗證內購憑證並對應月／年／買斷商品；月／年設定台灣 3 天免費試用。 | 程式檢查：Expo TypeScript 通過。實機驗收：Sandbox 尚未執行。商店：商品草稿尚未送審。APK／AAB：未重新產出。 |
+| 2026-12-07 | CMP-002，相關 CMP-009、CAM-009 | 原生及 Expo 版的構圖引導線統一採用 0.8 固定線寬、柔和暖白及圓角，適用取景與構圖卡。 | 程式檢查：兩版 TypeScript 與 19 項原生版相關 Jest 測試通過。實機驗收：尚未進行。APK／AAB：未重新產出。 |
 | 2026-12-04 | CAM-006、OVL-001，相關 OVL-003、REL-001、REL-003 | Android 工具列四項入口與輪廓調整四個按鈕各自等寬排列，窄螢幕保留橫向捲動。 | TypeScript、216 項 Jest 測試及 ARM64 測試 APK 通過，實機待驗收。 |
 | 2026-12-04 | CAM-006、CAM-010、CMP-007、EDT-001、OUT-001 | Android 底列對齊相簿、快門與翻轉。智慧構圖優先顯示目前的拍攝提示，拍後預設收合工具，儲存失敗可直接重試。 | TypeScript、216 項 Jest 測試與 ARM64 測試 APK 通過，Android 實機待驗收。 |
 | 2026-12-04 | CAM-006、CAM-008，相關 CAM-004、EDT-002 | Android 依 iPhone 規劃加入主畫面智慧構圖與濾鏡捷徑。工具列預設收合，保留倍率與方向箭頭。 | TypeScript、216 項 Jest 測試與測試 APK 驗證通過。Android 實機待驗收，AAB 未產出。 |
