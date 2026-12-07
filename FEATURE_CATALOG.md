@@ -167,6 +167,7 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-07 | REL-002、REL-003，相關 PRO-001／002／005 | Android 2.0.1 升為版本碼 22，正式版內含額度與測試碼服務。 | 程式及產物檢查：Release 建置、AAB 結構及既有上傳簽章通過。實機尚未驗收。AAB 已產出，APK 未產出，尚未上傳 Google Play。 |
 | 2026-12-07 | REL-002、REL-003，相關 PRO-001／002、CAM-006、CMP-002 | iOS 1.0.0（3）上傳並加入 TE test 外部群組。Android 新版設定 2.0.1（21），正式版 2.0.0 已使用版本碼 20。 | 程式檢查：兩版 TypeScript、218 項 Jest 測試通過。iOS 外測：正在測試，實機尚未驗收。Android AAB：正式簽署及驗證通過，尚未上傳。APK 未產出，Android 實機結帳待驗收。 |
 | 2026-12-07 | PRO-001，相關 PRO-002、OUT-001／002 | iPhone 與 Android 的免費體驗涵蓋所有照片。首次成功輸出扣一張，額度用完後輸出新照片須有 Pro 資格。 | 程式檢查：兩版 TypeScript、46 項 Jest 測試及 git diff 檢查通過。實機驗收：尚未進行。APK／AAB：未產出。 |
 | 2026-12-07 | PRO-002，相關 PRO-001、REL-003 | Expo iOS 接入 Apple 公開 SDK key。RevenueCat 已驗證內購憑證並對應月／年／買斷商品；月／年設定台灣 3 天免費試用。 | 程式檢查：Expo TypeScript 通過。實機驗收：Sandbox 尚未執行。商店：商品草稿尚未送審。APK／AAB：未重新產出。 |

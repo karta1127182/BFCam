@@ -1,6 +1,13 @@
 # Android 上傳包與簽署
 
-目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.1`，versionCode `21`（Release 與 ClosedTesting 共用）。
+目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.1`，versionCode `22`（Release 與 ClosedTesting 共用）。
+
+## 2026-12-07：Android 2.0.1（22）正式上傳 AAB
+
+- REL-002、REL-003，相關 PRO-001／002／005。版本名稱沿用 2.0.1，版本碼升為 22。
+- 程式與產物檢查：`:app:bundleRelease`、bundletool 結構、版本、Google Play 結帳權限及 888 個項目的既有上傳簽章均通過。額度服務網址已在封裝 DEX 中確認。
+- AAB：`artifacts/BFCam-2.0.1-22-upload.aab`，214,959,573 bytes，SHA-256 `23ebd6f4fead7f93c1f2567a0be45c38efd88ac75dbcca051f4eb407e6478db7`。APK 未產出，尚未上傳 Google Play。
+- 實機驗收：結帳與測試碼兌換待驗收。
 
 ## 2026-12-07：Android 2.0.1（21）正式上傳 AAB
 

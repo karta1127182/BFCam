@@ -139,7 +139,7 @@ android {
         applicationId "com.bfcam"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 21
+        versionCode 22
         versionName "2.0.1"
     }
     buildFeatures { buildConfig true }
