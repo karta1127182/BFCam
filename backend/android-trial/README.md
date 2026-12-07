@@ -37,4 +37,4 @@ npx wrangler secret put BFCAM_TEST_CODE
 - 程式檢查：TypeScript、40 組 Jest 共 218 項、2 項 Worker 路由與 SQLite 測試及 `git diff --check` 通過。
 - Cloudflare：Wrangler 部署預檢通過。正式 Worker 與 D1 已部署，已使用合成識別透過 HTTPS 驗證 20 次初始額度、成功扣次、恢復額度、重複請求去重、無效碼拒絕及有效碼不限次數。
 - Android 實機：待以同簽章一般版驗收卸載重裝與兌換。
-- APK／AAB：尚未產出。
+- APK／AAB：正式 2.0.1（21）AAB 含額度服務網址，已驗證包內 DEX 與上傳簽章。尚未上傳 Google Play。

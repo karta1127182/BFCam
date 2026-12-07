@@ -1,5 +1,14 @@
 # iOS 功能同步與驗收
 
+## 2026-12-07 TestFlight 1.0.0（建置 3）
+
+主要 REL-003，相關 PRO-001／002、CAM-006、CMP-002。以 `c5e396a` 的程式碼封存 iOS Release，包含所有照片的首次輸出試用計次、取景 Pro 捷徑與剩餘額度。
+
+- 程式檢查：Expo TypeScript 與差異檢查通過。
+- iOS 產物：已確認版本及簽章，已上傳 App Store Connect。部分第三方框架缺少 dSYM。
+- 外部測試：建置 3 已加入既有 `TE test` 外部群組，App Store Connect 顯示「正在測試」。
+- iPhone 實機：建置 3 尚未驗收。APK／AAB：本次 iOS 建置未產出。
+
 ## 2026-12-07 取景顯示剩餘試用張數
 
 主要 PRO-001，相關 PRO-002、CAM-006。iOS 取景左上角 Pro 旁以剩餘／總張數顯示免費體驗額度，例如 20/20。
