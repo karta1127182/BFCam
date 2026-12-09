@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.bfcam.expo",
-      "buildNumber": "3",
+      "buildNumber": "8",
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "允許 BFCam 將照片與影片儲存到相簿。",
         "ITSAppUsesNonExemptEncryption": false,

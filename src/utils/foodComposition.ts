@@ -53,6 +53,12 @@ export function projectFoodPlacement(item: FoodPlacement, angle: FoodAngle) {
 export function foodPlacements(input: FoodComposition): FoodPlacement[] {
   const config = normalizeFoodComposition(input);
   const total = config.plates + config.cups;
+  if (config.arrangement === 'auto' && config.plates === 1 && config.cups === 1) {
+    return [
+      {kind: 'plate', x: .37, y: .60, radius: .29},
+      {kind: 'cup', x: .78, y: .33, radius: .10},
+    ];
+  }
   const arrangement = config.arrangement === 'auto'
     ? total === 3 ? 'triangle' : total <= 2 ? 'diagonal' : 'grid'
     : config.arrangement;
@@ -64,6 +70,7 @@ export function foodPlacements(input: FoodComposition): FoodPlacement[] {
   const rows = Math.ceil(total / columns);
   return kinds.map((kind, index) => {
     let x = .5, y = .5, radius = total === 1 ? .29 : .16;
+    if (total === 1 && kind === 'plate') radius = .36;
     if (total > 1 && arrangement === 'diagonal') {
       x = .22 + .56 * index / (total - 1);
       y = .22 + .56 * index / (total - 1);

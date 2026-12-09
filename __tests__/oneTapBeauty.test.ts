@@ -10,12 +10,14 @@ test('beauty strength increases gradually without adding face reshaping', () => 
   expect(bright.smoothing).toBeGreaterThan(normal.smoothing);
   expect(Object.values(bright).every(value => value >= 0 && value < .5)).toBe(true);
   expect(bright).not.toHaveProperty('slimFace');
+  expect([soft.rosy, normal.rosy, bright.rosy]).toEqual([0, 0, 0]);
 });
 
-test('does not brighten undetected eyes or teeth and softens skin edits without contours', () => {
+test('does not brighten undetected eyes or teeth and skips skin effects without complete contours', () => {
   const limited = oneTapBeautyValues('natural', {eyes: false, mouth: false, detailedSkin: false});
   expect(limited).toMatchObject({brightEyes: 0, teethWhitening: 0, darkCircle: 0});
-  expect(limited.smoothing).toBeLessThan(oneTapBeautyValues('natural', {eyes: false, mouth: false, detailedSkin: true}).smoothing);
+  expect(limited.smoothing).toBe(0);
+  expect(limited.whitening).toBe(0);
 });
 
 test('trial reminder uses the verified expiry and does not remind paid, lifetime or expired access', () => {

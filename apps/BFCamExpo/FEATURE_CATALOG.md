@@ -15,7 +15,7 @@
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
 | CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 收合／展開按鈕只顯示箭頭，保留 VoiceOver 操作標籤與展開狀態。收合工具仍可使用取景上的浮動倍率；Android 收合工具時同步收起倍率。 |
 | CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。 |
-| CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 |
+| CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 清單沒有可存取的照片時提供系統設定及重試入口，方便更新個別照片授權後重新讀取。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | 取景與構圖卡使用固定細線寬及柔和暖白。保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 |
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 |
@@ -34,7 +34,7 @@
 | OVL-001 | 輪廓調整入口與鎖定 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
 | OVL-003 | 輪廓旋轉與重設 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 |
-| OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 |
+| OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 |
 | OVL-005 | 輪廓透明度、顯示及跟隨倍率 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | OVL-006 | 新輪廓初始位置 | [src/utils/posePlacement.ts](src/utils/posePlacement.ts) | 同步安全區位置，選取新姿勢時重設手勢與旋轉。 |
 | OVL-007 | 姿勢場景交叉篩選 | [src/silhouettes/poseScenes.ts](src/silhouettes/poseScenes.ts) | 支援九種場景、姿態、人物分類交叉篩選；含結果數、清除、無結果提示。 |
@@ -44,15 +44,16 @@
 | POS-004 | 姿勢教學收合與展開 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | iOS 可將教學縮成取景右側 48 點人形按鈕，保留教學步驟與已開啟的姿勢判定；展開接續原步驟。 |
 | EDT-001 | 編輯器分頁與互動 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 底部分頁列固定保留安全區空間，照片預覽正下方的箭頭收合或展開工具。預覽隨可用高度調整，工具內容可捲動。  拍後工具預設收合，可直接儲存，也可點編輯或分頁展開。 |
 | EDT-002 | 濾鏡與強度 | [src/components/Filters/FilterStrip.tsx](src/components/Filters/FilterStrip.tsx)、[src/filters/index.ts](src/filters/index.ts)、[scripts/native-camera/BFCamCameraExtensions.swift](scripts/native-camera/BFCamCameraExtensions.swift) | 拍照濾鏡縮圖從左側開始，可點選或左右滑動停靠套用，保留原圖入口與分類。縮圖自動取樣，取樣暫不可用時顯示色票。iOS 拍照取景以 Metal 逐幀套用與照片輸出共用的濾鏡矩陣，單一滑桿調整 0～100% 強度；切回原圖則恢復一般取景。取景首次套用失敗時自動重試；強度為 0% 時切換到不同的非原圖濾鏡，從 100% 開始。 |
-| EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| EDT-004 | 裁切與幾何變換 | [src/filters/index.ts](src/filters/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| EDT-005 | 一鍵美顏 | [src/utils/oneTapBeauty.ts](src/utils/oneTapBeauty.ts) | 接上免費額度檢查與來源美顏參數；缺少詳細膚質輪廓時降低強度。 |
-| EDT-006 | 磨皮與膚色處理 | [src/filters/skinSmoothing.ts](src/filters/skinSmoothing.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 以固定起點換算色彩滑桿拖動位置，滑塊和填色裝飾不攔截觸控。iPhone 原版可重現曝光向右微拖卻跳到 -64%。修正版 TypeScript、57 項 Expo 測試、裝置版建置和簽章通過。iPhone 實機從 0% 小幅右拖顯示 +24%，重設後向左拖顯示 -20%，再次重設顯示 0%。對比小幅右拖顯示 +24%，重設後向左拖顯示 -18%，再重設回 0%。七個參數改為直接點選，共用同一條滑桿。新版簽章、安裝、啟動及實機互動通過，抽測曝光 +16%、對比 +17%、飽和 -12%、色溫 +19%、高光 -12%、陰影 +16%、褪色 -17%。重設褪色後色溫仍為 +19%，再逐項重設。雙平台匯出程式以 Mac CanvasKit 執行，七項色彩參數矩陣各自一致。將上述七個測試值套於同一張正側臉，兩平台 2848×4288 PNG 的 SHA-256 一致；皮膚抽樣區垂直細節對比約為中性輸出的 111.4%，此數值包含對比調整本身。iPhone 實機另以同幅戴眼鏡照比對中性及七項調整 JPEG，兩份均為 4284×5712。皮膚、鏡框鼻橋及遠端背景的垂直細節對比約為中性輸出的 107.0%、104.5%、108.1%，其中包含對比調整本身。測試調整已還原。未存測試調整。 |
+| EDT-004 | 裁切與幾何變換 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | iPhone 實機可拖動垂直透視至 +23% 並復原，發現水平校正軌道收縮至零寬度。全寬水平校正軌道的輔助操作可達 ±15°。iPhone 實機右拖至 +3.5°、左拖至 -3.2°，重設回 0.0°。新版把九宮格固定在裁切畫布。建置、簽章、安裝和啟動通過；iPhone 實機從 0° 調到 +5.8°，再旋轉 90°，兩次皆確認格線與可見裁切框對齊。同一張 4284×5712 戴眼鏡照以 +5.8° 校正後旋轉 90°，實機匯出橫向 5712×4284 JPEG，方向已寫入像素。目視四邊未見校正留白，測試變更已復原，未另存相簿。分數角度校正、透視與非 1:1 縮放的匯出使用與預覽相同的線性取樣。TypeScript 通過；Mac CanvasKit 純 90° 旋轉在 884 個對應取樣點 RGB 完全一致，+5.8° 校正加旋轉的參考輸出維持 4288×2848。新版建置、簽章與安裝通過；iPhone 鎖定，尚未啟動驗證。 |
+| EDT-005 | 一鍵美顏 | [src/utils/oneTapBeauty.ts](src/utils/oneTapBeauty.ts) | 接上免費額度檢查與來源美顏參數；缺少詳細膚質輪廓時降低強度。 一鍵美顏以提亮為主，五官保護遮罩完整才做低強度磨皮。 |
+| EDT-006 | 磨皮與膚色處理 | [src/filters/skinSmoothing.ts](src/filters/skinSmoothing.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 預覽與輸出共用保護遮罩規則；內縮臉緣，擴大五官與眼鏡區域的保護範圍，重疊仍保留排除，嘴角與唇緣保留較寬的保護範圍。磨皮預覽與輸出直接取樣照片。膚質濾鏡優先平滑色差，降低跨亮度邊界的取樣權重，保留鏡框與髮絲常見的高反差邊緣。低強度磨皮保有最小取樣半徑，以利用鄰近皮膚的色彩資料。頭部偏轉達 65° 時不套用臉部磨皮，避免使用被遮住的五官推測點。 |
 | EDT-007 | 五官與臉型調整 | [src/filters/faceReshape.ts](src/filters/faceReshape.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| EDT-008 | 黑眼圈與局部修飾 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| EDT-009 | 手動筆刷與局部變形 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| EDT-010 | 編輯畫面縮放與平移 | [src/utils/editorViewport.ts](src/utils/editorViewport.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| EDT-008 | 黑眼圈與局部修飾 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 黑眼圈在預覽與輸出皆以四層羽化局部提亮處理，手動黑眼圈筆刷共用同一色彩曲線。預覽與存檔使用相同的眼下、眼睛與牙齒提亮順序，並統一眼睛提亮的遮罩弧度。 |
+| EDT-009 | 手動筆刷與局部變形 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 手動磨皮的預覽與存檔共用臉部保護遮罩，輪廓不足或未定位時仍可手動磨皮，由使用者在皮膚區域落筆，並避開已辨識到的五官。實機操作與輸出品質待驗收。 |
+| EDT-010 | 編輯畫面縮放與平移 | [src/utils/editorViewport.ts](src/utils/editorViewport.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。修容工具提供 100% 原始像素檢視，依螢幕像素密度換算倍率，在 Skia 畫布內以原始尺寸影像繪製。需要時才載入原尺寸影像，切換影像時保留目前的臉部定位與選取。已定位人臉時對準目前選取的人臉，可按住比較原圖。分割比較依可見畫布寬度定位，放大及旋轉後仍可左右比較。 |
 | EDT-011 | 復原、重做與重設 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| EDT-012 | 拍後局部拉長 | [verticalStretchModel.ts](src/filters/verticalStretchModel.ts)、[VerticalStretchControls.tsx](src/components/Filters/VerticalStretchControls.tsx) | 拍後「拉長」用兩條水平線框選部位，拖動滑桿調整高度；預覽與匯出共用垂直映射，框外分別依螢幕實體像素和輸出像素整列平移，維持框外比例及輸出像素尺寸，原圖上下邊緣合計最多裁去高度的 6%。可復原、重做與比較原圖。 |
 | OUT-001 | 輸出渲染與照片儲存 | [src/filters/saveFilteredPhoto.ts](src/filters/saveFilteredPhoto.ts) | 成功相簿保存才計次；若體驗紀錄保存失敗，單獨提示，避免誤報照片儲存失敗。 |
 | OUT-002 | 系統分享 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | iOS 原生完成回報：取消不扣次。Android 分享面板正常交接後計次，系統不回報收件 App 的實際完成。 |
 | PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts) | 免費體驗共 20 張，iOS 取景左上角 Pro 旁以「剩餘／總張數」顯示額度，例如 20/20。一般照片與 Pro 照片皆在首次成功輸出時扣一張，同張重複輸出不另扣。草稿保留照片識別與智慧構圖使用狀態。 |

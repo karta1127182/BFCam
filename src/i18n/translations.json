@@ -4803,5 +4803,30 @@
     "Start shooting",
     "撮影を始める",
     "촬영 시작"
+  ],
+  "未定位人臉，可手動磨皮。請避開五官。": [
+    "No face detected. You can still brush over skin. Keep clear of facial features.",
+    "顔を検出できませんでした。手動で美肌ブラシを使えます。目や口などを避けてください。",
+    "얼굴을 감지하지 못했습니다. 피부를 직접 보정할 수 있습니다. 눈과 입 등은 피해 주세요."
+  ],
+  "人臉分析失敗，仍可手動磨皮。請避開五官。": [
+    "Face analysis failed. You can still brush over skin. Keep clear of facial features.",
+    "顔の解析に失敗しました。手動で美肌ブラシを使えます。目や口などを避けてください。",
+    "얼굴 분석에 실패했습니다. 피부를 직접 보정할 수 있습니다. 눈과 입 등은 피해 주세요."
+  ],
+  "五官定位不完整，一鍵美顏會略過磨皮與膚色提亮。仍可手動磨皮。": [
+    "Some facial features could not be located. One-tap beauty skips smoothing and skin brightening. You can still smooth skin with the brush.",
+    "一部の顔のパーツを検出できませんでした。自動美肌と肌の明るさ補正をスキップします。美肌ブラシは使えます。",
+    "일부 얼굴 특징을 감지하지 못했습니다. 원터치 보정에서 피부 보정과 밝기 조정을 건너뜁니다. 브러시로 피부를 보정할 수 있습니다."
+  ],
+  "局部橡皮擦": [
+    "Local eraser",
+    "部分消しゴム",
+    "부분 지우개"
+  ],
+  "擦除指定範圍效果": [
+    "Erase edits in this area",
+    "指定した範囲の補正を消す",
+    "이 영역의 보정 효과를 지웁니다"
   ]
 }

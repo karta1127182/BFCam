@@ -16,7 +16,7 @@ npx wrangler secret put BFCAM_TEST_CODE
 
 最後一個命令會提示輸入測試碼。使用安全亂數產生至少 24 個字元，例如 `openssl rand -hex 16`，只透過私下管道提供給測試者。更新 Worker 時不必重建資料庫。輪替測試碼會停用舊碼的後續兌換，已解鎖裝置仍保有測試資格。
 
-建置 Android 一般版時，把 Worker 的 HTTPS origin 設為環境變數或 Gradle 屬性 `BFCAM_ANDROID_TRIAL_API_URL`。使用一般版測試扣次與兌換，因為 `closedTesting` 版本會整體免扣次。沒有設定 API 的建置會沿用本機紀錄。
+Android 一般版預設連到正式 Worker。測試其他環境時，可用環境變數或 Gradle 屬性 `BFCAM_ANDROID_TRIAL_API_URL` 指定 Worker 的 HTTPS origin。使用一般版測試扣次與兌換，因為 `closedTesting` 版本會整體免扣次。
 
 ## 行為與實機驗收
 
@@ -30,7 +30,7 @@ npx wrangler secret put BFCAM_TEST_CODE
 
 ## 正式環境
 
-2026-12-04 部署至 `https://bfcam-android-trial.android-trial.workers.dev`，D1 建於 APAC。Android 一般版建置時將此網址設定為 `BFCAM_ANDROID_TRIAL_API_URL`。
+2026-12-04 部署至 `https://bfcam-android-trial.android-trial.workers.dev`，D1 建於 APAC。此網址是 Android 一般版的建置預設值。
 
 ## 驗證狀態
 

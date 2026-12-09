@@ -80,6 +80,9 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
         bitmap.recycle()
       }
       promise.resolve(output.absolutePath)
+    } catch (error: OutOfMemoryError) {
+      output?.delete()
+      promise.reject("PHOTO_PICKER_OUT_OF_MEMORY", "Not enough memory to import the photo at its original resolution")
     } catch (error: Exception) {
       output?.delete()
       promise.reject("PHOTO_PICKER_DECODE_FAILED", error)
@@ -89,21 +92,12 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
   private fun decode(uri: Uri): Bitmap {
     val resolver = context.contentResolver
     if (Build.VERSION.SDK_INT >= 28) {
-      return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+      return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, _, _ ->
         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        val longest = maxOf(info.size.width, info.size.height)
-        if (longest > MAX_EDGE) decoder.setTargetSize(
-          maxOf(1, (info.size.width.toLong() * MAX_EDGE / longest).toInt()),
-          maxOf(1, (info.size.height.toLong() * MAX_EDGE / longest).toInt()))
       }
     }
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-    var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_EDGE) sample *= 2
-    val bitmap = resolver.openInputStream(uri)?.use {
-      BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-    } ?: error("Could not decode selected image")
+    val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+      ?: error("Could not decode selected image")
     val orientation = runCatching {
       resolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }
     }.getOrNull() ?: 1
@@ -132,6 +126,5 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
   private companion object {
     const val PHOTO_REQUEST = 2054
     const val FILE_PREFIX = "bfcam-picked-"
-    const val MAX_EDGE = 4096
   }
 }

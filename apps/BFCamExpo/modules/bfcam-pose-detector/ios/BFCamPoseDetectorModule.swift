@@ -221,6 +221,7 @@ public class BFCamPoseDetectorModule: Module {
             "bounds": ["x": face.frame.origin.x, "y": face.frame.origin.y,
                        "width": face.frame.size.width, "height": face.frame.size.height],
             "landmarks": landmarks,
+            "yawAngle": face.hasHeadEulerAngleY ? face.headEulerAngleY : 0,
             "contours": contours
           ]
         }

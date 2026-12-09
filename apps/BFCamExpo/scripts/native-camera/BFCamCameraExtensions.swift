@@ -350,6 +350,7 @@ final class BFCamFilterView: UIView {
     let frameRevision = revision
     if presentedRevision != frameRevision && submittedRevision != frameRevision {
       submittedRevision = frameRevision
+      #if !targetEnvironment(simulator)
       drawable.addPresentedHandler { [weak self] displayed in
         guard displayed.presentedTime > 0 else { return }
         DispatchQueue.main.async {
@@ -358,7 +359,17 @@ final class BFCamFilterView: UIView {
           self.finishFirstFrame(true)
         }
       }
+      #endif
       command.addCompletedHandler { [weak self] result in
+        #if targetEnvironment(simulator)
+        if result.status == .completed {
+          DispatchQueue.main.async {
+            guard let self, self.revision == frameRevision, !self.isHidden else { return }
+            self.presentedRevision = frameRevision
+            self.finishFirstFrame(true)
+          }
+        }
+        #endif
         guard result.status == .error else { return }
         DispatchQueue.main.async {
           guard let self, self.revision == frameRevision else { return }

@@ -1,4 +1,4 @@
-import {buildFaceReshapeUniforms, MAX_RESHAPE_FACES} from '../src/filters/faceReshapeModel';
+import {buildFaceReshapeUniforms, mapOutputPointToReshapeSource, MAX_RESHAPE_FACES, reshapePreviewBounds} from '../src/filters/faceReshapeModel';
 import {initialRetouch, type FaceRetouchSettings} from '../src/filters';
 
 const face = (overrides: Partial<FaceRetouchSettings> = {}): FaceRetouchSettings => ({
@@ -35,4 +35,25 @@ test('excludes faces without reshape edits', () => {
   const uniforms = buildFaceReshapeUniforms([face({smoothing: .8}), face({whitening: .5})]);
   expect(uniforms.faceCount).toBe(0);
   expect((uniforms.faceRects as number[][]).every(values => values.every(value => value === 0))).toBe(true);
+});
+
+test('local reshape uses only the active stroke region and leaves the rest outside the clip', () => {
+  const base = {...buildFaceReshapeUniforms([]), manualWarpCount: 0, manualWarpPoints: [], manualWarpVectors: []};
+  expect(reshapePreviewBounds([base])).toBeUndefined();
+  const bounds = reshapePreviewBounds([{...base, manualWarpCount: 1,
+    manualWarpPoints: [[100, 130, 14, 3]], manualWarpVectors: [[0, 0, 1, 0]],
+  }])!;
+  expect(bounds.x).toBeGreaterThan(70);
+  expect(bounds.x).toBeLessThan(86);
+  expect(bounds.x + bounds.width).toBeGreaterThan(114);
+  expect(bounds.x + bounds.width).toBeLessThan(130);
+});
+
+
+test('maps a brush tap back to the source pixel sampled by an existing push', () => {
+  const stroke = {tool: 'slimFace' as const, x: 90, y: 110, dx: 40, dy: -20, radius: 100, strength: .8};
+  const visibleCenter = {x: 106, y: 102};
+  expect(mapOutputPointToReshapeSource(visibleCenter, [], [stroke])).toEqual({x: 74, y: 118});
+  const background = {x: 260, y: 300};
+  expect(mapOutputPointToReshapeSource(background, [], [stroke])).toEqual(background);
 });

@@ -1,19 +1,25 @@
+import {verticalStretchEffect} from '../../filters/verticalStretch';
+import {defaultVerticalStretch, hasVerticalStretch, previewStretchEdges, sourceStretchY, type VerticalStretch} from '../../filters/verticalStretchModel';
+import {VerticalStretchControls, VerticalStretchGuides} from '../../components/Filters/VerticalStretchControls';
+import {innerMouthContour, protectSkinMask} from '../../filters/skinMask';
+import {clipBrushToFeature, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, featheredSkinMask, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from '../../filters/skinMaskPath';
 import {Alert, Pressable, Text, View} from '../../i18n/components';
 import {oneTapBeautyValues, type BeautyLevel} from '../../utils/oneTapBeauty';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AccessibilityInfo, BackHandler, LayoutAnimation, PanResponder, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
-import {Canvas, Circle, ColorMatrix, FillType, Group, Image as SkiaImage, Line, Paint, RoundedRect, RuntimeShader, Skia, useImage} from '@shopify/react-native-skia';
+import {AccessibilityInfo, BackHandler, LayoutAnimation, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
+import {ArrowUpDown, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
-import {darkCircleMatrix, cropAspectRatio, editMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, type CropAspect, type FaceRegion, type HealSpot, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
+import {darkCircleMatrix, centerCropRect, cropAspectRatio, editMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, type CropAspect, type FaceRegion, type HealSpot, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {FilterStrip} from '../../components/Filters/FilterStrip';
 import {ColorSlider} from '../../components/Filters/ColorSlider';
+import {mapOutputPointToReshapeSource, reshapePreviewBounds} from '../../filters/faceReshapeModel';
 import {faceReshapeEffect, faceReshapeUniforms} from '../../filters/faceReshape';
-import {addBrushDabs, darkCircleLayers, appendBrushPoint, BRUSH_FEATHER_LAYERS, HEAL_FEATHER_LAYERS, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius, warpEndFromDrag} from '../../filters/manualRetouch';
-import {skinSmoothingEffect, skinSmoothingUniforms} from '../../filters/skinSmoothing';
+import {isSkinBrush, addBrushDabs, darkCircleLayers, appendBrushPoint, BRUSH_FEATHER_LAYERS, healBlendLayers, eraseManualRetouch, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius, warpEndFromDrag} from '../../filters/manualRetouch';
+import {automaticSmoothingParameters, skinSmoothingEffect, skinSmoothingUniforms} from '../../filters/skinSmoothing';
 import {colors, radii} from '../../theme';
-import {clampEditorPan, clampEditorZoom, zoomFromPinch} from '../../utils/editorViewport';
+import {centerEditorPoint, clampEditorPan, clampEditorZoom, zoomFromPinch} from '../../utils/editorViewport';
 
 type Props = {
   path: string;
@@ -32,9 +38,9 @@ type Props = {
 type AdjustmentKey = keyof PhotoAdjustments;
 type FaceRetouchValues = {smoothing: number; whitening: number; rosy: number; brightEyes: number; teethWhitening: number; darkCircle: number; slimFace: number; chin: number; largeEyes: number; smallNose: number};
 type EditState = {filterIndex: number; strength: number; adjustments: PhotoAdjustments; geometry: PhotoGeometry; oneTapEnabled: boolean; beautyLevel: BeautyLevel; retouchByFace: Record<number, FaceRetouchValues>; healSpots: HealSpot[]; brushStrokes: ManualBrushStroke[]; warpStrokes: ManualWarpStroke[]};
-type RetouchTool = 'smooth' | 'whiten' | 'rosy' | 'brightEyes' | 'teeth' | 'darkCircle' | 'slimFace' | 'chin' | 'largeEyes' | 'smallNose' | 'heal';
+type RetouchTool = 'smooth' | 'whiten' | 'rosy' | 'brightEyes' | 'teeth' | 'darkCircle' | 'slimFace' | 'chin' | 'largeEyes' | 'smallNose' | 'heal' | 'eraser';
 type RetouchContourKey = 'FACE' | 'LEFT_EYE' | 'RIGHT_EYE' | 'LEFT_EYEBROW_TOP' | 'LEFT_EYEBROW_BOTTOM' | 'RIGHT_EYEBROW_TOP' | 'RIGHT_EYEBROW_BOTTOM' | 'UPPER_LIP_TOP' | 'UPPER_LIP_BOTTOM' | 'LOWER_LIP_TOP' | 'LOWER_LIP_BOTTOM' | 'NOSE_BRIDGE' | 'NOSE_BOTTOM';
-type RetouchFace = {bounds: FaceRegion; eyes: Array<{x: number; y: number}>; contours: Partial<Record<RetouchContourKey, Array<{x: number; y: number}>>>; hasLandmarks: boolean; hasContours: boolean};
+type RetouchFace = {bounds: FaceRegion; yawAngle?: number; eyes: Array<{x: number; y: number}>; contours: Partial<Record<RetouchContourKey, Array<{x: number; y: number}>>>};
 const adjustmentLabels: Record<AdjustmentKey, string> = {exposure: '曝光', contrast: '對比', saturation: '飽和', temperature: '色溫', highlights: '高光', shadows: '陰影', fade: '褪色'};
 const adjustmentIcons: Record<AdjustmentKey, LucideIcon> = {
   exposure: Sun, contrast: Contrast, saturation: Droplets, temperature: Thermometer,
@@ -45,8 +51,11 @@ const combineContour = (top?: Array<{x: number; y: number}>, bottom?: Array<{x: 
 const skinMaskForFace = (face?: RetouchFace): SkinMask | null => {
   const outer = face?.contours.FACE;
   if (!outer?.length) return null;
-  const exclusions = [face?.contours.LEFT_EYE ?? [], face?.contours.RIGHT_EYE ?? [], combineContour(face?.contours.LEFT_EYEBROW_TOP, face?.contours.LEFT_EYEBROW_BOTTOM), combineContour(face?.contours.RIGHT_EYEBROW_TOP, face?.contours.RIGHT_EYEBROW_BOTTOM), combineContour(face?.contours.UPPER_LIP_TOP, face?.contours.LOWER_LIP_BOTTOM)].filter(points => points.length >= 3);
-  return {outer, exclusions};
+  const exclusions = [face?.contours.LEFT_EYE ?? [], face?.contours.RIGHT_EYE ?? [], combineContour(face?.contours.LEFT_EYEBROW_TOP, face?.contours.LEFT_EYEBROW_BOTTOM), combineContour(face?.contours.RIGHT_EYEBROW_TOP, face?.contours.RIGHT_EYEBROW_BOTTOM), [...(face?.contours.UPPER_LIP_TOP ?? []), ...(face?.contours.UPPER_LIP_BOTTOM ?? []), ...(face?.contours.LOWER_LIP_TOP ?? []), ...(face?.contours.LOWER_LIP_BOTTOM ?? [])]];
+  const mask = protectSkinMask(outer, exclusions, face?.yawAngle);
+  if (!mask) return null;
+  const mouthInterior = innerMouthContour(face?.contours.UPPER_LIP_BOTTOM, face?.contours.LOWER_LIP_TOP);
+  return {...mask, mouthInterior};
 };
 const boundsForPoints = (points: Array<{x: number; y: number}>): FaceRegion | undefined => {
   if (points.length < 3) return undefined;
@@ -54,6 +63,22 @@ const boundsForPoints = (points: Array<{x: number; y: number}>): FaceRegion | un
   const x = Math.min(...xs); const y = Math.min(...ys);
   return {x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y};
 };
+
+function ReshapeLayerStack({uniforms, screenScale, children}: {screenScale: number; uniforms: ReturnType<typeof faceReshapeUniforms>[]; children: React.ReactNode}) {
+  const effect = faceReshapeEffect;
+  const bounds = useMemo(() => reshapePreviewBounds(uniforms), [uniforms]);
+  if (!effect || !bounds) return <>{children}</>;
+  const clip = Skia.XYWHRect(bounds.x, bounds.y, bounds.width, bounds.height);
+  // Work in screen pixels so the image filter does not magnify a logical-pixel layer.
+  const pixelScale = Math.max(1, screenScale);
+  const warped = uniforms.reduceRight<React.ReactNode>((content, values, index) =>
+    Number(values.faceCount) > 0 || Number(values.manualWarpCount) > 0
+      ? <Group key={index} layer={<Paint><RuntimeShader source={effect} uniforms={{...values, pixelScale}} /></Paint>}>{content}</Group>
+      : content, <Group transform={[{scale: pixelScale}]}>{children}</Group>);
+  return <><Group clip={clip} invertClip>{children}</Group><Group clip={clip}>
+    <Group transform={[{scale: 1 / pixelScale}]}>{warped}</Group>
+  </Group></>;
+}
 
 export function EditorScreen({path, importedPhoto = false, saving, sharing, initialFilterIndex, initialFilterStrength, onCancel, onSave, onShare, onRequestPremium, trialPanel}: Props) {
   const insets = useSafeAreaInsets();
@@ -64,7 +89,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const [edit, setEdit] = useState(initialState);
   const [undoStack, setUndoStack] = useState<EditState[]>([]);
   const [redoStack, setRedoStack] = useState<EditState[]>([]);
-  const [section, updateSection] = useState<'filters' | 'retouch' | 'adjust' | 'crop'>('filters');
+  const [section, updateSection] = useState<'filters' | 'retouch' | 'adjust' | 'crop' | 'stretch'>('filters');
   const [adjustmentTool, setAdjustmentTool] = useState<AdjustmentKey>('exposure');
   const [colorDraft, setColorDraft] = useState<{target: 'strength' | AdjustmentKey; value: number} | null>(null);
   const reduceMotion = useRef(false);
@@ -127,6 +152,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const editZoomRef = useRef(1); const editPanRef = useRef(editPan);
   const dragStart = useRef(editPan);
   const pinchStart = useRef({distance: 0, scale: 1, centerX: 0, centerY: 0, panX: 0, panY: 0});
+  const draftErasePoints = useRef<RetouchPoint[]>([]);
   const strokeStart = useRef<RetouchPoint | null>(null);
   const draftWarpRef = useRef<ManualWarpStroke | null>(null);
   const [draftWarp, setDraftWarp] = useState<ManualWarpStroke | null>(null);
@@ -161,18 +187,26 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const categories = useMemo(() => ['全部', ...Array.from(new Set(filters.map(filter => filter.category)))], []);
 
   const {filterIndex, strength, adjustments, geometry} = edit;
+  const [stretchDraft, setStretchDraft] = useState<VerticalStretch | null>(null);
+  const verticalStretch = stretchDraft ?? geometry.verticalStretch ?? defaultVerticalStretch;
+  const stretchToolOpen = toolsExpanded && section === 'stretch';
   const previewStrength = colorDraft?.target === 'strength' ? colorDraft.value : strength;
   const previewAdjustments = useMemo(() => colorDraft && colorDraft.target !== 'strength'
     ? {...adjustments, [colorDraft.target]: colorDraft.value} : adjustments, [adjustments, colorDraft]);
   const matrix = useMemo(() => editMatrix(filterIndex, previewStrength, previewAdjustments), [filterIndex, previewStrength, previewAdjustments]);
   const [previewHeight, setPreviewHeight] = useState(Math.max(120, height - 390 - insets.top - insets.bottom));
+  const [previewTop, setPreviewTop] = useState(0);
+  const [retouchSheetTop, setRetouchSheetTop] = useState<number | null>(null);
   const viewportWidth = Math.max(1, width);
   const sourceAspect = image ? image.width() / image.height() : viewportWidth / previewHeight;
   const rotatedSourceAspect = geometry.rotation % 180 === 0 ? sourceAspect : 1 / sourceAspect;
   const cropPreview = fitAspectWithin(Math.max(0, viewportWidth - 20), Math.max(0, previewHeight - 12), cropAspectRatio(geometry.cropAspect, rotatedSourceAspect));
-  const clampedPan = clampEditorPan(editPan.x, editPan.y, editZoom, cropPreview.width, cropPreview.height);
-  editZoomRef.current = editZoom;
-  editPanRef.current = clampedPan;
+  const outputHeight = useMemo(() => {
+    if (!image) return undefined;
+    const rotated = geometry.rotation % 180 !== 0;
+    const crop = centerCropRect(rotated ? image.height() : image.width(), rotated ? image.width() : image.height(), geometry.cropAspect);
+    return Math.ceil(crop.endY) - Math.floor(crop.startY);
+  }, [geometry.cropAspect, geometry.rotation, image]);
   const previewCanvasWidth = geometry.rotation % 180 === 0 ? cropPreview.width : cropPreview.height;
   const previewCanvasHeight = geometry.rotation % 180 === 0 ? cropPreview.height : cropPreview.width;
   const previewMapping = useMemo(() => {
@@ -182,19 +216,65 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     const offsetY = (previewCanvasHeight - image.height() * scale) / 2;
     return {scale, offsetX, offsetY};
   }, [image, previewCanvasHeight, previewCanvasWidth]);
-  const healSpotClips = useMemo(() => previewMapping ? edit.healSpots.map(spot => HEAL_FEATHER_LAYERS.map(layer => Skia.RRectXY(Skia.XYWHRect(previewMapping.offsetX + (spot.x - spot.radius * layer.radius) * previewMapping.scale, previewMapping.offsetY + (spot.y - spot.radius * layer.radius) * previewMapping.scale, spot.radius * layer.radius * 2 * previewMapping.scale, spot.radius * layer.radius * 2 * previewMapping.scale), spot.radius * layer.radius * previewMapping.scale, spot.radius * layer.radius * previewMapping.scale))) : [], [edit.healSpots, previewMapping]);
+  const pixelZoom = previewMapping ? 1 / (previewMapping.scale * PixelRatio.get()) : 0;
+  const canInspectPixels = Number.isFinite(pixelZoom) && pixelZoom >= 1;
+  const maxEditZoom = canInspectPixels ? Math.max(5, pixelZoom) : 5;
+  const clampedPan = clampEditorPan(editPan.x, editPan.y, editZoom, cropPreview.width, cropPreview.height, maxEditZoom);
+  const stretchHeight = cropPreview.height * editZoom;
+  const previewPixelRatio = PixelRatio.get();
+  const previewPixelHeight = stretchHeight * previewPixelRatio;
+  const stretchWindow = useMemo(() => previewStretchEdges(verticalStretch, outputHeight, previewPixelHeight),
+    [verticalStretch, outputHeight, previewPixelHeight]);
+  const previewStretchEnabled = !comparing && !(toolsExpanded && section === 'crop') && hasVerticalStretch(stretchWindow);
+  const stretchTop = (cropPreview.height - stretchHeight) / 2 + clampedPan.y;
+  const stretchLayer = previewStretchEnabled && verticalStretchEffect && stretchHeight > 0
+    ? <Paint><RuntimeShader source={verticalStretchEffect} uniforms={{top: stretchTop * previewPixelRatio, height: previewPixelHeight, edges: stretchWindow, rowStep: Math.max(1, previewPixelHeight / (outputHeight || previewPixelHeight))}} /></Paint>
+    : undefined;
+  editZoomRef.current = editZoom;
+  editPanRef.current = clampedPan;
+  const healSpotClips = useMemo(() => {
+    if (!previewMapping) return [];
+    return edit.healSpots.map(spot => healBlendLayers(1, spot.strength).map(layer => {
+      const radius = spot.radius * layer.radius * previewMapping.scale;
+      const x = previewMapping.offsetX + spot.x * previewMapping.scale;
+      const y = previewMapping.offsetY + spot.y * previewMapping.scale;
+      const clip = Skia.RRectXY(Skia.XYWHRect(x - radius, y - radius, 2 * radius, 2 * radius), radius, radius);
+      return {clip, opacity: layer.opacity};
+    }));
+  }, [edit.healSpots, previewMapping]);
+  const brushProtection = useMemo(() => {
+    if (!previewMapping) return {skin: [], eyes: [], brightEyes: null, teeth: null};
+    const {scale, offsetX, offsetY} = previewMapping;
+    const faces = retouchFaces.map(face => ({region: face.bounds, skinMask: skinMaskForFace(face) ?? undefined}));
+    const map = (points: RetouchPoint[]) => points.map(({x, y}) => ({x: offsetX + x * scale, y: offsetY + y * scale}));
+    return {
+      skin: makeBrushProtectionPaths(faces, map),
+      eyes: makeEyeProtectionPaths(faces, map),
+      brightEyes: makeBrushFeaturePath(faces, 'eyes', map),
+      teeth: makeBrushFeaturePath(faces, 'teeth', map),
+    };
+  }, [previewMapping, retouchFaces]);
+  useEffect(() => () => {
+    [...brushProtection.skin, ...brushProtection.eyes].forEach(path => path.dispose());
+    brushProtection.brightEyes?.dispose();
+    brushProtection.teeth?.dispose();
+  }, [brushProtection]);
   const previewBrushStrokes = useMemo(() => {
     if (!previewMapping) return [];
     return [...edit.brushStrokes, ...(draftBrush ? [draftBrush] : [])].map(stroke => {
       const paths = BRUSH_FEATHER_LAYERS.map(layer => {
         const pathValue = Skia.Path.Make();
         addBrushDabs(pathValue, stroke.points, stroke.radius * layer.radius, previewMapping.scale, previewMapping.offsetX, previewMapping.offsetY);
+        if (isSkinBrush(stroke.tool)) return protectBrushPath(pathValue, brushProtection.skin);
+        if (stroke.tool === 'darkCircle') return protectBrushPath(pathValue, brushProtection.eyes);
+        if (stroke.tool === 'brightEyes') return clipBrushToFeature(pathValue, brushProtection.brightEyes);
+        if (stroke.tool === 'teethWhitening') return clipBrushToFeature(pathValue, brushProtection.teeth);
         return pathValue;
       });
       const effectMatrix = stroke.tool === 'darkCircle' ? darkCircleMatrix(matrix, stroke.strength) : stroke.tool === 'rosy' ? localizedRosyMatrix(matrix, stroke.strength) : localizedBrightnessMatrix(matrix, stroke.tool === 'whitening' ? stroke.strength * .72 : stroke.tool === 'teethWhitening' ? stroke.strength * .85 : stroke.tool === 'brightEyes' ? stroke.strength * .7 : 0);
       return {stroke, paths, matrix: effectMatrix};
     });
-  }, [draftBrush, edit.brushStrokes, matrix, previewMapping]);
+  }, [brushProtection, draftBrush, edit.brushStrokes, matrix, previewMapping]);
   useEffect(() => () => previewBrushStrokes.forEach(item => item.paths.forEach(brushPath => brushPath.dispose())), [previewBrushStrokes]);
   const previewFaceEffects = useMemo(() => {
     if (!previewMapping) return [];
@@ -206,33 +286,78 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       const mask = skinMaskForFace(face);
       let clip: ReturnType<typeof Skia.RRectXY> | ReturnType<typeof Skia.Path.Make> = regionClip(face.bounds, .45);
       let ownedPath: ReturnType<typeof Skia.Path.Make> | null = null;
-      if (mask) {ownedPath = Skia.Path.Make(); ownedPath.setFillType(FillType.EvenOdd); ownedPath.addPoly(mapPoints(mask.outer), true); mask.exclusions.forEach(points => ownedPath?.addPoly(mapPoints(points), true)); clip = ownedPath;}
-      const underEyes = face.eyes.flatMap(eye => darkCircleLayers({x: eye.x - face.bounds.width * .13, y: eye.y + face.bounds.height * .025, width: face.bounds.width * .26, height: face.bounds.height * .105}).map(layer => ({clip: regionClip(layer.region), opacity: layer.opacity})));
-      const eyes = face.eyes.map(eye => regionClip({x: eye.x - face.bounds.width * .14, y: eye.y - face.bounds.height * .075, width: face.bounds.width * .28, height: face.bounds.height * .15}));
-      const mouth = boundsForPoints([...(face.contours.UPPER_LIP_TOP ?? []), ...(face.contours.LOWER_LIP_BOTTOM ?? [])]);
-      return {values, clip, ownedPath, mappedBounds, underEyes, eyes, mouth: mouth ? regionClip(mouth, .48) : null, whiteningMatrix: localizedBrightnessMatrix(matrix, values.whitening * .72), rosyMatrix: localizedRosyMatrix(matrix, values.rosy), darkCircleMatrix: darkCircleMatrix(matrix, values.darkCircle), brightEyesMatrix: localizedBrightnessMatrix(matrix, values.brightEyes * .7), teethMatrix: localizedBrightnessMatrix(matrix, values.teethWhitening * .85)};
+      if (mask) {ownedPath = makeSkinMaskPath(mask, mapPoints); clip = ownedPath;}
+      const feather = ownedPath && (values.smoothing > 0 || values.whitening > 0 || values.rosy > 0)
+        ? featheredSkinMask(ownedPath, mappedBounds.width) : null;
+      const protectedEyes = values.darkCircle > 0 && mask ? makeEyeProtectionPaths([{skinMask: mask}], mapPoints) : [];
+      const underEyes = values.darkCircle > 0 ? face.eyes.flatMap(eye => darkCircleLayers({x: eye.x - face.bounds.width * .13, y: eye.y + face.bounds.height * .025, width: face.bounds.width * .26, height: face.bounds.height * .105}).map(({
+        region, opacity,
+      }) => ({
+        clip: protectedRoundedPath(regionClip(region), protectedEyes),
+        opacity,
+      }))) : [];
+      protectedEyes.forEach(path => path.dispose());
+      const eyeHighlight = mask && values.brightEyes > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'eyes', mapPoints) : null;
+      const toothHighlight = mask && values.teethWhitening > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'teeth', mapPoints) : null;
+      return {values: {...values, smoothing: mask?.exclusions.length === 6 ? values.smoothing : 0}, clip, ownedPath, feather, mappedBounds, underEyes, eyeHighlight, toothHighlight, whiteningMatrix: localizedBrightnessMatrix(matrix, values.whitening * .72), rosyMatrix: localizedRosyMatrix(matrix, values.rosy), darkCircleMatrix: darkCircleMatrix(matrix, values.darkCircle), brightEyesMatrix: localizedBrightnessMatrix(matrix, values.brightEyes * .7), teethMatrix: localizedBrightnessMatrix(matrix, values.teethWhitening * .85)};
     });
   }, [edit.oneTapEnabled, edit.retouchByFace, matrix, previewMapping, retouchFaces]);
-  useEffect(() => () => previewFaceEffects.forEach(effect => effect.ownedPath?.dispose()), [previewFaceEffects]);
+  useEffect(() => () => previewFaceEffects.forEach(effect => {
+    effect.ownedPath?.dispose();
+    effect.feather?.inset.dispose();
+    effect.eyeHighlight?.dispose();
+    effect.toothHighlight?.dispose();
+    effect.underEyes.forEach(({clip}) => clip.dispose());
+  }), [previewFaceEffects]);
+  const compareOriginal = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="按住比較原圖"
+      onAccessibilityTap={() => setComparing(value => !value)}
+      onPressIn={() => setComparing(true)}
+      onPressOut={() => setComparing(false)}
+      style={styles.compare}>
+      <Text style={styles.buttonText}>按住比較原圖</Text>
+    </Pressable>
+  );
+  const inspectFacePixels = () => {
+    setEditZoom(pixelZoom);
+    const bounds = previewFaceEffects[selectedFaceIndex]?.mappedBounds;
+    if (!bounds) {
+      setEditPan({x: 0, y: 0});
+      return;
+    }
+    const offset = {
+      x: bounds.x + (bounds.width - previewCanvasWidth) / 2,
+      y: bounds.y + (bounds.height - previewCanvasHeight) / 2,
+    };
+    const cropTop = previewTop + (previewHeight - cropPreview.height) / 2;
+    const visibleHeight = retouchSheetTop === null
+      ? cropPreview.height
+      : Math.max(0, Math.min(cropPreview.height, retouchSheetTop - cropTop));
+    const targetY = (visibleHeight - cropPreview.height) / 2;
+    setEditPan(centerEditorPoint(offset, cropPreview, pixelZoom, geometry.rotation, geometry.mirrored, 1, targetY));
+  };
   const retouchSettings = useMemo<RetouchSettings>(() => ({healSpots: edit.healSpots, brushStrokes: edit.brushStrokes, warpStrokes: edit.warpStrokes, faces: retouchFaces.map((face, index) => {
     const values = edit.oneTapEnabled ? edit.retouchByFace[index] ?? initialRetouch : initialRetouch;
+    const skinMask = skinMaskForFace(face) ?? undefined;
     return {
       region: face.bounds,
-      skinMask: skinMaskForFace(face) ?? undefined,
+      skinMask,
       eyes: face.eyes.map(eye => ({x: eye.x - face.bounds.width * .14, y: eye.y - face.bounds.height * .075, width: face.bounds.width * .28, height: face.bounds.height * .15})),
       nose: boundsForPoints([...(face.contours.NOSE_BRIDGE ?? []), ...(face.contours.NOSE_BOTTOM ?? [])]),
       mouth: boundsForPoints([...(face.contours.UPPER_LIP_TOP ?? []), ...(face.contours.LOWER_LIP_BOTTOM ?? [])]),
       underEyes: face.eyes.map(eye => ({x: eye.x - face.bounds.width * .13, y: eye.y + face.bounds.height * .025, width: face.bounds.width * .26, height: face.bounds.height * .105})),
       ...values,
+      smoothing: skinMask?.exclusions.length === 6 ? values.smoothing : 0,
     };
-  }).filter(face => face.smoothing > 0 || face.whitening > 0 || face.rosy > 0 || face.brightEyes > 0 || face.teethWhitening > 0 || face.darkCircle > 0 || face.slimFace > 0 || face.chin > 0 || face.largeEyes > 0 || face.smallNose > 0)}), [edit.brushStrokes, edit.healSpots, edit.oneTapEnabled, edit.retouchByFace, edit.warpStrokes, retouchFaces]);
+  }).filter(face => edit.brushStrokes.length > 0 || face.smoothing > 0 || face.whitening > 0 || face.rosy > 0 || face.brightEyes > 0 || face.teethWhitening > 0 || face.darkCircle > 0 || face.slimFace > 0 || face.chin > 0 || face.largeEyes > 0 || face.smallNose > 0)}), [edit.brushStrokes, edit.healSpots, edit.oneTapEnabled, edit.retouchByFace, edit.warpStrokes, retouchFaces]);
   const previewReshapeUniforms = useMemo(() => {
     if (!previewMapping) return faceReshapeUniforms([]);
     const mapRegion = (region: FaceRegion): FaceRegion => ({x: previewMapping.offsetX + region.x * previewMapping.scale, y: previewMapping.offsetY + region.y * previewMapping.scale, width: region.width * previewMapping.scale, height: region.height * previewMapping.scale});
     const mapWarp = (stroke: ManualWarpStroke): ManualWarpStroke => ({...stroke, x: previewMapping.offsetX + stroke.x * previewMapping.scale, y: previewMapping.offsetY + stroke.y * previewMapping.scale, dx: stroke.dx * previewMapping.scale, dy: stroke.dy * previewMapping.scale, radius: stroke.radius * previewMapping.scale});
     return faceReshapeUniforms(retouchSettings.faces.map(face => ({...face, region: mapRegion(face.region), eyes: face.eyes.map(mapRegion), nose: face.nose ? mapRegion(face.nose) : undefined, mouth: face.mouth ? mapRegion(face.mouth) : undefined, underEyes: face.underEyes.map(mapRegion)})), 1, [...retouchSettings.warpStrokes, ...(draftWarp ? [draftWarp] : [])].map(mapWarp));
   }, [draftWarp, previewMapping, retouchSettings.faces, retouchSettings.warpStrokes]);
-  const hasPreviewReshape = Number(previewReshapeUniforms.faceCount) > 0 || Number(previewReshapeUniforms.manualWarpCount) > 0;
   const previewDraftWarp = useMemo(() => !draftWarp || !previewMapping ? null : {
     x: previewMapping.offsetX + draftWarp.x * previewMapping.scale,
     y: previewMapping.offsetY + draftWarp.y * previewMapping.scale,
@@ -247,6 +372,16 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     color: brushCursor.color,
   }), [brushCursor, previewMapping]);
   const commit = useCallback((next: EditState) => {setUndoStack(stack => [...stack, edit]); setRedoStack([]); setEdit(next);}, [edit]);
+  const commitStretch = (value: VerticalStretch) => {
+    const previous = geometry.verticalStretch ?? defaultVerticalStretch;
+    if (previous.start === value.start && previous.end === value.end && previous.amount === value.amount) return;
+    commit({...edit, geometry: {...geometry, verticalStretch: value}});
+  };
+  const openStretch = () => {
+    setSection('stretch');
+    setEditZoom(1);
+    setEditPan({x: 0, y: 0});
+  };
   const setAdjustment = (key: AdjustmentKey, value: number) => {
     if (value !== adjustments[key]) commit({...edit, adjustments: {...adjustments, [key]: value}});
   };
@@ -264,28 +399,43 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       ...oneTapBeautyValues(level, {
         eyes: face.eyes.length === 2,
         mouth: !!(face.contours.UPPER_LIP_TOP?.length && face.contours.LOWER_LIP_BOTTOM?.length),
-        detailedSkin: face.hasContours,
+        detailedSkin: (skinMaskForFace(face)?.exclusions.length ?? 0) === 6,
       }),
     }])) as Record<number, FaceRetouchValues>;
     commit({...edit, beautyLevel: level, retouchByFace, oneTapEnabled: true});
   };
   const brushTool = (tool: RetouchTool): ManualBrushTool | null => tool === 'smooth' ? 'smoothing' : tool === 'whiten' ? 'whitening' : tool === 'rosy' ? 'rosy' : tool === 'brightEyes' ? 'brightEyes' : tool === 'teeth' ? 'teethWhitening' : tool === 'darkCircle' ? 'darkCircle' : null;
   const warpTool = (tool: RetouchTool): ManualWarpTool | null => tool === 'slimFace' || tool === 'chin' || tool === 'largeEyes' || tool === 'smallNose' ? tool : null;
-  const screenToSource = useCallback((locationX: number, locationY: number): RetouchPoint | null => {
+  const screenToImagePoint = useCallback((locationX: number, locationY: number) => {
     if (!image || !previewMapping) return null;
     const screenX = (locationX - cropPreview.width / 2 - editPanRef.current.x) / editZoomRef.current;
-    const screenY = (locationY - cropPreview.height / 2 - editPanRef.current.y) / editZoomRef.current;
+    const photoHeight = cropPreview.height * editZoomRef.current;
+    const photoTop = (cropPreview.height - photoHeight) / 2 + editPanRef.current.y;
+    const mappedY = previewStretchEnabled && photoHeight > 0
+      ? photoTop + sourceStretchY((locationY - photoTop) / photoHeight, stretchWindow) * photoHeight
+      : locationY;
+    const screenY = (mappedY - cropPreview.height / 2 - editPanRef.current.y) / editZoomRef.current;
     const angle = -geometry.rotation * Math.PI / 180;
-    const localX = screenX * Math.cos(angle) - screenY * Math.sin(angle);
-    const localY = screenX * Math.sin(angle) + screenY * Math.cos(angle);
-    const canvasX = (geometry.mirrored ? -localX : localX) + previewCanvasWidth / 2;
+    const displayX = geometry.mirrored ? -screenX : screenX;
+    const localX = displayX * Math.cos(angle) - screenY * Math.sin(angle);
+    const localY = displayX * Math.sin(angle) + screenY * Math.cos(angle);
+    const canvasX = localX + previewCanvasWidth / 2;
     const canvasY = localY + previewCanvasHeight / 2;
-    return {x: Math.max(0, Math.min(image.width(), (canvasX - previewMapping.offsetX) / previewMapping.scale)), y: Math.max(0, Math.min(image.height(), (canvasY - previewMapping.offsetY) / previewMapping.scale))};
-  }, [cropPreview.height, cropPreview.width, geometry.mirrored, geometry.rotation, image, previewCanvasHeight, previewCanvasWidth, previewMapping]);
+    const visible = {
+      x: Math.max(0, Math.min(image.width(), (canvasX - previewMapping.offsetX) / previewMapping.scale)),
+      y: Math.max(0, Math.min(image.height(), (canvasY - previewMapping.offsetY) / previewMapping.scale)),
+    };
+    const source = mapOutputPointToReshapeSource(visible, retouchSettings.faces, edit.warpStrokes);
+    return {visible, source: {
+      x: Math.max(0, Math.min(image.width(), source.x)),
+      y: Math.max(0, Math.min(image.height(), source.y)),
+    }};
+  }, [previewStretchEnabled, stretchWindow, cropPreview.height, cropPreview.width, geometry.mirrored, geometry.rotation, image, previewCanvasHeight, previewCanvasWidth, previewMapping, retouchSettings.faces, edit.warpStrokes]);
   const previewGesture = useMemo(() => {
     const clearDraft = () => {
       setBrushCursor(null);
       strokeStart.current = null;
+      draftErasePoints.current = [];
       draftBrushRef.current = null;
       setDraftBrush(null);
       draftWarpRef.current = null;
@@ -316,14 +466,16 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         const touches = event.nativeEvent.touches;
         if (touches.length >= 2) {beginPinch(getPinch(touches)); return;}
         if (!retouchActive) return;
-        const point = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
+        const touch = screenToImagePoint(event.nativeEvent.locationX, event.nativeEvent.locationY);
+        const point = touch?.source ?? null;
         strokeStart.current = point;
+        if (point && retouchTool === 'eraser') draftErasePoints.current = [point];
         const selectedBrush = brushTool(retouchTool);
-        if (point && image && previewMapping) {
+        if (touch && image && previewMapping) {
           const radius = warpTool(retouchTool)
             ? Math.max(image.width() * manualBrushSize * 1.8, 36 / (previewMapping.scale * editZoomRef.current))
             : image.width() * (retouchTool === 'heal' ? healBrushSize : manualBrushSize);
-          setBrushCursor({point, radius, color: retouchTool === 'heal' ? '#7ED9D1' : warpTool(retouchTool) ? '#D7B978' : '#FFF0CF'});
+          setBrushCursor({point: touch.visible, radius, color: retouchTool === 'eraser' ? colors.danger : retouchTool === 'heal' ? '#7ED9D1' : warpTool(retouchTool) ? '#D7B978' : '#FFF0CF'});
         }
         if (point && selectedBrush && image) {
           const stroke = {tool: selectedBrush, points: [point], radius: image.width() * manualBrushSize, strength: manualStrength};
@@ -341,21 +493,23 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
           const pinch = getPinch(touches);
           if (pinchStart.current.distance <= 0) beginPinch(pinch);
           const start = pinchStart.current;
-          const nextZoom = zoomFromPinch(start.scale, start.distance, pinch.distance);
+          const nextZoom = zoomFromPinch(start.scale, start.distance, pinch.distance, maxEditZoom);
           setEditZoom(nextZoom);
           setEditPan(clampEditorPan(start.panX + pinch.centerX - start.centerX,
-            start.panY + pinch.centerY - start.centerY, nextZoom, cropPreview.width, cropPreview.height));
+            start.panY + pinch.centerY - start.centerY, nextZoom, cropPreview.width, cropPreview.height, maxEditZoom));
           return;
         }
         if (usedPinch.current) return;
         if (!retouchActive) {
           if (editZoomRef.current <= 1) return;
           setEditPan(clampEditorPan(dragStart.current.x + gesture.dx, dragStart.current.y + gesture.dy,
-            editZoomRef.current, cropPreview.width, cropPreview.height));
+            editZoomRef.current, cropPreview.width, cropPreview.height, maxEditZoom));
           return;
         }
-        const point = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
-        if (point) setBrushCursor(current => current ? {...current, point} : current);
+        const touch = screenToImagePoint(event.nativeEvent.locationX, event.nativeEvent.locationY);
+        const point = touch?.source ?? null;
+        if (touch) setBrushCursor(current => current ? {...current, point: touch.visible} : current);
+        if (point && retouchTool === 'eraser') draftErasePoints.current.push(point);
         const selectedWarp = warpTool(retouchTool);
         if (selectedWarp && strokeStart.current && image && previewMapping) {
           const end = warpEndFromDrag(strokeStart.current, gesture.dx, gesture.dy, previewMapping.scale, editZoomRef.current, geometry.rotation, geometry.mirrored);
@@ -379,7 +533,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         if (!retouchActive || usedPinch.current) {clearDraft(); return;}
         setBrushCursor(null);
         setDraftWarp(null);
-        const end = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
+        const end = screenToImagePoint(event.nativeEvent.locationX, event.nativeEvent.locationY)?.source;
         const selectedWarp = warpTool(retouchTool);
         const completedBrush = draftBrushRef.current;
         if (completedBrush) {
@@ -389,6 +543,11 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
           const dragEnd = warpEndFromDrag(strokeStart.current, gesture.dx, gesture.dy, previewMapping.scale, editZoomRef.current, geometry.rotation, geometry.mirrored);
           const stroke = draftWarpRef.current ?? makeWarpStroke(selectedWarp, strokeStart.current, dragEnd, Math.max(image.width() * manualBrushSize * 1.8, 36 / (previewMapping.scale * editZoomRef.current)), manualStrength);
           if (edit.warpStrokes.length < MAX_MANUAL_WARPS && (selectedWarp === 'largeEyes' || selectedWarp === 'smallNose' || Math.hypot(stroke.dx, stroke.dy) > 0)) commit({...edit, warpStrokes: [...edit.warpStrokes, stroke]});
+        }
+        else if (retouchTool === 'eraser' && draftErasePoints.current.length && image) {
+          const manualEdits = {brushStrokes: edit.brushStrokes, healSpots: edit.healSpots, warpStrokes: edit.warpStrokes};
+          const erased = eraseManualRetouch(manualEdits, draftErasePoints.current, image.width() * manualBrushSize);
+          if (erased !== manualEdits) commit({...edit, ...erased});
         }
         else if (end && retouchTool === 'heal' && image) {
           if (pickingHealSource || !healSource) {
@@ -403,7 +562,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       onPanResponderTerminate: () => {pinchStart.current.distance = 0; clearDraft();},
       onPanResponderTerminationRequest: () => false,
     });
-  }, [commit, cropPreview.height, cropPreview.width, edit, geometry.mirrored, geometry.rotation, healBrushSize, healSource, image, manualBrushSize, manualStrength, pickingHealSource, previewMapping, retouchActive, retouchTool, screenToSource]);
+  }, [maxEditZoom, commit, cropPreview.height, cropPreview.width, edit, geometry.mirrored, geometry.rotation, healBrushSize, healSource, image, manualBrushSize, manualStrength, pickingHealSource, previewMapping, retouchActive, retouchTool, screenToImagePoint]);
   const resetEdits = () => Alert.alert('重設編輯', '將移除目前的修圖效果，可使用復原還原。', [
     {text: '取消', style: 'cancel'}, {text: '重設', style: 'destructive', onPress: () => {commit(initialState); setMoreVisible(false);}},
   ]);
@@ -411,6 +570,12 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const button = (label: string, onPress: () => void, selected = false, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{selected, disabled}} disabled={disabled} onPress={onPress} style={({pressed}) => [styles.button, selected && styles.selected, pressed && styles.pressed, disabled && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   const editorTab = (label: string, Icon: LucideIcon, onPress: () => void, selected = false, disabled = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={onPress} style={[styles.editorTab, disabled && styles.disabled]}><Icon size={20} color={selected ? '#D7B978' : '#AAB2B9'} strokeWidth={1.8} /><Text style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{label}</Text>{selected && <View style={styles.editorIndicator} />}</Pressable>;
   const retouchToolCard = (tool: RetouchTool, label: string, description: string, enabled = true) => <Pressable accessibilityRole="button" accessibilityState={{selected: retouchTool === tool, disabled: !enabled}} accessibilityHint={enabled ? `選擇${label}工具` : `${label}需要更完整的臉部定位`} disabled={!enabled} onPress={() => setRetouchTool(tool)} style={[styles.retouchToolCard, retouchTool === tool && styles.retouchToolCardActive, !enabled && styles.disabled]}><Text style={[styles.retouchToolName, retouchTool === tool && styles.retouchToolNameActive]}>{label}</Text><Text style={styles.retouchToolDescription}>{enabled ? description : '目前照片不可用'}</Text></Pressable>;
+  const historyControls = <View style={styles.historyActions}>
+    {historyAction('復原', Undo2, undo, !undoStack.length || !!colorDraft)}
+    {historyAction('重做', Redo2, redo, !redoStack.length || !!colorDraft)}
+
+  </View>;
+  const moreAction = historyAction(moreVisible ? '收合更多' : '更多編輯選項', Ellipsis, () => setMoreVisible(value => !value));
   const activeManualCount = brushTool(retouchTool) ? edit.brushStrokes.filter(stroke => stroke.tool === brushTool(retouchTool)).length : warpTool(retouchTool) ? edit.warpStrokes.filter(stroke => stroke.tool === warpTool(retouchTool)).length : edit.healSpots.length;
   const clearActiveTool = () => {const brush = brushTool(retouchTool); const warp = warpTool(retouchTool); commit({...edit, brushStrokes: brush ? edit.brushStrokes.filter(stroke => stroke.tool !== brush) : edit.brushStrokes, warpStrokes: warp ? edit.warpStrokes.filter(stroke => stroke.tool !== warp) : edit.warpStrokes, healSpots: retouchTool === 'heal' ? [] : edit.healSpots});};
   const updateManualStrength = (locationX: number) => setManualStrength(Math.max(.1, Math.min(1, locationX / manualBarWidth)));
@@ -424,15 +589,17 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const brushSizePixels = image ? Math.round(image.width() * activeBrushSize) : 0;
   const manualToolPanel = <View style={styles.healPanel}>
     <View style={styles.sliderLabelRow}>
-      <Text style={styles.sliderLabel}>{retouchTool === 'slimFace' ? '從臉頰邊緣往內推，直接收窄輪廓' : retouchTool === 'chin' ? '從下巴位置向下或向內推拉' : retouchTool === 'largeEyes' ? '點按眼睛中心，直接放大局部' : retouchTool === 'smallNose' ? '點按鼻翼，直接縮小局部' : retouchTool === 'heal' ? pickingHealSource || !healSource ? '先點乾淨皮膚取樣' : '再點瑕疵修復；可重選取樣點' : '單指塗抹效果，雙指縮放移動'}</Text>
+      <Text style={styles.sliderLabel}>{retouchTool === 'slimFace' ? '從臉頰邊緣往內推，直接收窄輪廓' : retouchTool === 'chin' ? '從下巴位置向下或向內推拉' : retouchTool === 'largeEyes' ? '點按眼睛中心，直接放大局部' : retouchTool === 'smallNose' ? '點按鼻翼，直接縮小局部' : retouchTool === 'eraser' ? '擦除指定範圍效果' : retouchTool === 'heal' ? pickingHealSource || !healSource ? '先點乾淨皮膚取樣' : '再點瑕疵修復；可重選取樣點' : '單指塗抹效果，雙指縮放移動'}</Text>
     </View>
     {retouchTool === 'heal' && <View style={styles.healActions}>{button('重新取樣', () => setPickingHealSource(true), pickingHealSource)}<Text style={styles.sliderLabel}>{healSource && !pickingHealSource ? '已選取乾淨皮膚' : '尚未選取來源'}</Text></View>}
     {warpTool(retouchTool) && edit.warpStrokes.length >= MAX_MANUAL_WARPS && <Text style={styles.sliderLabel}>已達 {MAX_MANUAL_WARPS} 筆上限；請復原或清除推拉後繼續。</Text>}
-    <View style={styles.healActions}>{button('小筆刷', () => {setManualBrushSize(.02); setHealBrushSize(.018);}, manualBrushSize === .02)}{button('中筆刷', () => {setManualBrushSize(.035); setHealBrushSize(.028);}, manualBrushSize === .035)}{button('大筆刷', () => {setManualBrushSize(.055); setHealBrushSize(.042);}, manualBrushSize === .055)}{button(`清除 ${activeManualCount}`, clearActiveTool, false, !activeManualCount)}</View>
+    <View style={styles.healActions}>{button('小筆刷', () => {setManualBrushSize(.02); setHealBrushSize(.018);}, manualBrushSize === .02)}{button('中筆刷', () => {setManualBrushSize(.035); setHealBrushSize(.028);}, manualBrushSize === .035)}{button('大筆刷', () => {setManualBrushSize(.055); setHealBrushSize(.042);}, manualBrushSize === .055)}{retouchTool !== 'eraser' && button(`清除 ${activeManualCount}`, clearActiveTool, false, !activeManualCount)}</View>
     <View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>筆刷大小</Text><Text style={styles.sliderValue}>{brushSizePixels} px</Text></View>
     <View accessibilityRole="adjustable" accessibilityLabel="筆刷大小" accessibilityValue={{min: 1, max: image ? Math.round(image.width() * .075) : 100, now: brushSizePixels, text: `${brushSizePixels} px`}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => {const next = Math.max(.012, Math.min(.075, activeBrushSize + (event.nativeEvent.actionName === 'increment' ? .005 : -.005))); if (retouchTool === 'heal') setHealBrushSize(next); else setManualBrushSize(next);}} onLayout={event => setBrushSizeBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => updateBrushSize(event.nativeEvent.locationX)} onResponderMove={event => updateBrushSize(event.nativeEvent.locationX)} style={styles.strengthBar}><View style={[styles.strengthFill, {width: `${Math.max(0, Math.min(1, brushSizePercent)) * 100}%`}]} /><View style={[styles.strengthThumb, {left: `${Math.max(0, Math.min(1, brushSizePercent)) * 100}%`}]} /></View>
-    <View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>效果強度</Text><Text style={styles.sliderValue}>{Math.round(manualStrength * 100)}%</Text></View>
-    <View accessibilityRole="adjustable" accessibilityLabel="筆刷強度" accessibilityValue={{min: 10, max: 100, now: Math.round(manualStrength * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => setManualStrength(value => Math.max(.1, Math.min(1, value + (event.nativeEvent.actionName === 'increment' ? .1 : -.1))))} onLayout={event => setManualBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => updateManualStrength(event.nativeEvent.locationX)} onResponderMove={event => updateManualStrength(event.nativeEvent.locationX)} style={styles.strengthBar}><View style={[styles.strengthFill, {width: `${manualStrength * 100}%`}]} /><View style={[styles.strengthThumb, {left: `${manualStrength * 100}%`}]} /></View>
+    {retouchTool !== 'eraser' && <>
+      <View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>效果強度</Text><Text style={styles.sliderValue}>{Math.round(manualStrength * 100)}%</Text></View>
+      <View accessibilityRole="adjustable" accessibilityLabel="筆刷強度" accessibilityValue={{min: 10, max: 100, now: Math.round(manualStrength * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => setManualStrength(value => Math.max(.1, Math.min(1, value + (event.nativeEvent.actionName === 'increment' ? .1 : -.1))))} onLayout={event => setManualBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => updateManualStrength(event.nativeEvent.locationX)} onResponderMove={event => updateManualStrength(event.nativeEvent.locationX)} style={styles.strengthBar}><View style={[styles.strengthFill, {width: `${manualStrength * 100}%`}]} /><View style={[styles.strengthThumb, {left: `${manualStrength * 100}%`}]} /></View>
+    </>}
   </View>;
 
   useEffect(() => {
@@ -441,7 +608,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     try {
       const faces = faceDetector.detectFaces(`file://${path}`);
       if (active) {
-        setRetouchFaces(faces.map(face => ({bounds: {...face.bounds}, eyes: [face.landmarks?.LEFT_EYE, face.landmarks?.RIGHT_EYE].filter((point): point is {x: number; y: number} => Boolean(point)), contours: face.contours ? {...face.contours} : {}, hasLandmarks: Boolean(face.landmarks), hasContours: Boolean(face.contours?.FACE?.length)})));
+        setRetouchFaces(faces.map(face => ({bounds: {...face.bounds}, yawAngle: face.yawAngle, eyes: [face.landmarks?.LEFT_EYE, face.landmarks?.RIGHT_EYE].filter((point): point is {x: number; y: number} => Boolean(point)), contours: face.contours ? {...face.contours} : {}})));
         setSelectedFaceIndex(0);
         setFaceAnalysis(faces.length ? 'ready' : 'empty');
       }
@@ -468,30 +635,43 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       {button(importedPhoto ? '返回相機' : '重拍', requestDiscard, false, saving || sharing)}
       <Text accessibilityRole="header" style={styles.title}>編輯照片</Text>
       <View style={styles.headerActions}>
-        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, edit.oneTapEnabled), false, saving || sharing || !image || !!colorDraft)}
-        {button(saving ? '儲存中…' : importedPhoto ? '另存副本' : '儲存', () => onSave(matrix, geometry, retouchSettings, edit.oneTapEnabled), true, saving || sharing || !image || !!colorDraft)}
+        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, edit.oneTapEnabled), false, saving || sharing || !image || !!colorDraft || !!stretchDraft)}
+        {button(saving ? '儲存中…' : importedPhoto ? '另存副本' : '儲存', () => onSave(matrix, geometry, retouchSettings, edit.oneTapEnabled), true, saving || sharing || !image || !!colorDraft || !!stretchDraft)}
       </View>
     </View>
     {trialPanel}
-    <View onLayout={event => setPreviewHeight(Math.max(1, event.nativeEvent.layout.height))} style={styles.preview}>
+    <View onLayout={({nativeEvent: {layout}}) => {
+      setPreviewTop(layout.y);
+      setPreviewHeight(Math.max(1, layout.height));
+    }} style={styles.preview}>
     <View style={[styles.cropPreview, {width: cropPreview.width, height: cropPreview.height}]}>
-    <Canvas style={{width: previewCanvasWidth, height: previewCanvasHeight, transform: [{translateX: clampedPan.x}, {translateY: clampedPan.y}, {scale: editZoom}, {rotate: `${geometry.rotation}deg`}, {scaleX: geometry.mirrored ? -1 : 1}]}}>
-      <Group layer={!comparing && hasPreviewReshape && faceReshapeEffect ? <Paint><RuntimeShader source={faceReshapeEffect} uniforms={previewReshapeUniforms} /></Paint> : undefined}>
+    <Canvas style={StyleSheet.absoluteFill}>
+      {/* Apply the image filter in device pixels while keeping photo geometry in layout points. */}
+      <Group transform={stretchLayer ? [{scale: 1 / previewPixelRatio}] : undefined}>
+      <Group layer={stretchLayer}>
+      <Group transform={stretchLayer ? [{scale: previewPixelRatio}] : undefined}>
+      <Group transform={[{translateX: cropPreview.width / 2 - previewCanvasWidth / 2}, {translateY: cropPreview.height / 2 - previewCanvasHeight / 2}]}>
+        <Group origin={{x: previewCanvasWidth / 2, y: previewCanvasHeight / 2}} transform={[{translateX: clampedPan.x}, {translateY: clampedPan.y}, {scale: editZoom}, {scaleX: geometry.mirrored ? -1 : 1}, {rotate: geometry.rotation * Math.PI / 180}]}>
+      <ReshapeLayerStack screenScale={editZoom * PixelRatio.get()} uniforms={comparing ? [] : [previewReshapeUniforms]}>
       {image && <SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover">
         <ColorMatrix matrix={comparing ? identity : matrix} />
       </SkiaImage>}
       {image && !comparing && previewFaceEffects.map((effect, faceIndex) => <React.Fragment key={`face-effect-${faceIndex}`}>
-        {effect.values.smoothing > 0 && skinSmoothingEffect && <Group clip={effect.clip} layer={<Paint><RuntimeShader source={skinSmoothingEffect} uniforms={skinSmoothingUniforms(smoothingBlurRadius(image.width(), effect.values.smoothing) * previewMapping!.scale, effect.values.smoothing)} /></Paint>}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={matrix} /></SkiaImage></Group>}
-        {effect.values.whitening > 0 && <Group clip={effect.clip} opacity={Math.min(.65, effect.values.whitening * .65)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.whiteningMatrix} /></SkiaImage></Group>}
-        {effect.values.rosy > 0 && <Group clip={effect.clip} opacity={Math.min(.62, effect.values.rosy * .62)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.rosyMatrix} /></SkiaImage></Group>}
+        {(effect.values.smoothing > 0 || effect.values.whitening > 0 || effect.values.rosy > 0) && <Group clip={effect.clip}>
+          <Mask mask={effect.feather ? <Path path={effect.feather.inset} color="white"><BlurMask blur={effect.feather.sigma} /></Path> : <Rect x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} color="white" />}>
+            {effect.values.smoothing > 0 && skinSmoothingEffect && <Group><Rect x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight}><Shader source={skinSmoothingEffect} uniforms={skinSmoothingUniforms(...automaticSmoothingParameters(smoothingBlurRadius(image.width(), effect.values.smoothing) * previewMapping!.scale, effect.values.smoothing))}><ImageShader image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover" tx="clamp" ty="clamp" sampling={{filter: FilterMode.Linear, mipmap: MipmapMode.None}} /></Shader><ColorMatrix matrix={matrix} /></Rect></Group>}
+            {effect.values.whitening > 0 && <Group opacity={Math.min(.65, effect.values.whitening * .65)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.whiteningMatrix} /></SkiaImage></Group>}
+            {effect.values.rosy > 0 && <Group opacity={Math.min(.62, effect.values.rosy * .62)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.rosyMatrix} /></SkiaImage></Group>}
+          </Mask>
+        </Group>}
         {effect.values.darkCircle > 0 && effect.underEyes.map(({clip, opacity}, index) => <Group key={`dark-${index}`} clip={clip} opacity={opacity}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.darkCircleMatrix} /></SkiaImage></Group>)}
-        {effect.values.brightEyes > 0 && effect.eyes.map((clip, index) => <Group key={`bright-${index}`} clip={clip} opacity={Math.min(.7, effect.values.brightEyes * .7)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.brightEyesMatrix} /></SkiaImage></Group>)}
-        {effect.values.teethWhitening > 0 && effect.mouth && <Group clip={effect.mouth} opacity={Math.min(.55, effect.values.teethWhitening * .55)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.teethMatrix} /></SkiaImage></Group>}
+        {effect.eyeHighlight && <Group clip={effect.eyeHighlight} opacity={Math.min(.7, effect.values.brightEyes * .7)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.brightEyesMatrix} /></SkiaImage></Group>}
+        {effect.toothHighlight && <Group clip={effect.toothHighlight} opacity={Math.min(.55, effect.values.teethWhitening * .55)}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={effect.teethMatrix} /></SkiaImage></Group>}
       </React.Fragment>)}
-      {image && !comparing && previewBrushStrokes.map(({stroke, paths, matrix: strokeMatrix}, index) => paths.map((strokePath, layerIndex) => stroke.tool === 'smoothing' && skinSmoothingEffect ? <Group key={`brush-${index}-${layerIndex}`} clip={strokePath} opacity={BRUSH_FEATHER_LAYERS[layerIndex].opacity} layer={<Paint><RuntimeShader source={skinSmoothingEffect} uniforms={skinSmoothingUniforms(smoothingBlurRadius(image.width(), stroke.strength) * previewMapping!.scale, stroke.strength)} /></Paint>}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={matrix} /></SkiaImage></Group> : <Group key={`brush-${index}-${layerIndex}`} clip={strokePath} opacity={Math.min(.78, stroke.strength * .78) * BRUSH_FEATHER_LAYERS[layerIndex].opacity}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={strokeMatrix} /></SkiaImage></Group>))}
-      {image && !comparing && healSpotClips.map((clips, index) => {const spot = edit.healSpots[index]; const scale = previewMapping?.scale ?? 1; return clips.map((clip, layerIndex) => <Group key={`heal-${index}-${layerIndex}`} clip={clip} opacity={spot.strength * HEAL_FEATHER_LAYERS[layerIndex].opacity}><SkiaImage image={image} x={(spot.x - spot.sourceX) * scale} y={(spot.y - spot.sourceY) * scale} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={matrix} /></SkiaImage></Group>);})}
-      {retouchActive && retouchTool === 'heal' && healSource && !comparing && previewMapping && <RoundedRect x={previewMapping.offsetX + healSource.x * previewMapping.scale - 6} y={previewMapping.offsetY + healSource.y * previewMapping.scale - 6} width={12} height={12} r={6} style="stroke" strokeWidth={2} color="#D7B978" />}
-      </Group>
+      {image && !comparing && previewBrushStrokes.map(({stroke, paths, matrix: strokeMatrix}, index) => paths.map((strokePath, layerIndex) => stroke.tool === 'smoothing' && skinSmoothingEffect ? <Group key={`brush-${index}-${layerIndex}`} clip={strokePath} opacity={BRUSH_FEATHER_LAYERS[layerIndex].opacity}><Rect x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight}><Shader source={skinSmoothingEffect} uniforms={skinSmoothingUniforms(smoothingBlurRadius(image.width(), stroke.strength) * previewMapping!.scale, stroke.strength)}><ImageShader image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover" tx="clamp" ty="clamp" sampling={{filter: FilterMode.Linear, mipmap: MipmapMode.None}} /></Shader><ColorMatrix matrix={matrix} /></Rect></Group> : <Group key={`brush-${index}-${layerIndex}`} clip={strokePath} opacity={Math.min(.78, stroke.strength * .78) * BRUSH_FEATHER_LAYERS[layerIndex].opacity}><SkiaImage image={image} x={0} y={0} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={strokeMatrix} /></SkiaImage></Group>))}
+      {image && !comparing && healSpotClips.map((clips, index) => {const spot = edit.healSpots[index]; const scale = previewMapping?.scale ?? 1; return clips.map(({clip, opacity}, layerIndex) => <Group key={`heal-${index}-${layerIndex}`} clip={clip} opacity={opacity}><SkiaImage image={image} x={(spot.x - spot.sourceX) * scale} y={(spot.y - spot.sourceY) * scale} width={previewCanvasWidth} height={previewCanvasHeight} fit="cover"><ColorMatrix matrix={matrix} /></SkiaImage></Group>);})}
+      {retouchActive && retouchTool === 'heal' && healSource && !comparing && previewMapping && <Circle cx={previewMapping.offsetX + healSource.x * previewMapping.scale} cy={previewMapping.offsetY + healSource.y * previewMapping.scale} r={6 / editZoom} style="stroke" strokeWidth={1.5 / editZoom} color="#D7B978" />}
+      </ReshapeLayerStack>
       {retouchActive && previewDraftWarp && <>
         <Circle cx={previewDraftWarp.x} cy={previewDraftWarp.y} r={previewDraftWarp.radius} style="stroke" strokeWidth={1.5} color="rgba(255,240,207,.75)" />
         <Line p1={{x: previewDraftWarp.x, y: previewDraftWarp.y}} p2={{x: previewDraftWarp.endX, y: previewDraftWarp.endY}} strokeWidth={2.5} color="#D7B978" />
@@ -502,19 +682,28 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         <Circle cx={previewBrushCursor.x} cy={previewBrushCursor.y} r={previewBrushCursor.radius} style="stroke" strokeWidth={1.5 / editZoom} color={previewBrushCursor.color} />
         <Circle cx={previewBrushCursor.x} cy={previewBrushCursor.y} r={2.5 / editZoom} color={previewBrushCursor.color} />
       </>}
-      {retouchActive && previewFaceEffects[selectedFaceIndex] && <RoundedRect x={previewFaceEffects[selectedFaceIndex].mappedBounds.x} y={previewFaceEffects[selectedFaceIndex].mappedBounds.y} width={previewFaceEffects[selectedFaceIndex].mappedBounds.width} height={previewFaceEffects[selectedFaceIndex].mappedBounds.height} r={16} style="stroke" strokeWidth={1.5} color="rgba(215,185,120,.85)" />}
+      {retouchActive && !comparing && editZoom !== pixelZoom && previewFaceEffects[selectedFaceIndex] && <RoundedRect x={previewFaceEffects[selectedFaceIndex].mappedBounds.x} y={previewFaceEffects[selectedFaceIndex].mappedBounds.y} width={previewFaceEffects[selectedFaceIndex].mappedBounds.width} height={previewFaceEffects[selectedFaceIndex].mappedBounds.height} r={16} style="stroke" strokeWidth={1.5} color="rgba(215,185,120,.85)" />}
+        </Group>
+      </Group>
+      </Group>
+      </Group>
+      </Group>
     </Canvas>
-    {image && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: 500, now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5)))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
+    {stretchToolOpen && image && <VerticalStretchGuides value={verticalStretch} edges={stretchWindow} height={cropPreview.height}
+      onPreview={setStretchDraft} onCommit={commitStretch} />}
+    {image && !stretchToolOpen && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: Math.round(maxEditZoom * 100), now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5), maxEditZoom))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
     </View>
     </View>
     {toolsToggle}
     {toolsExpanded && <>
-    <View style={styles.historyRow}>
-      <View style={styles.historyActions}>{historyAction('復原', Undo2, undo, !undoStack.length || !!colorDraft)}{historyAction('重做', Redo2, redo, !redoStack.length || !!colorDraft)}</View>
-      <Pressable accessibilityRole="button" onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)} style={styles.compare}><Text style={styles.buttonText}>按住比較原圖</Text></Pressable>
-      {historyAction(moreVisible ? '收合更多' : '更多編輯選項', Ellipsis, () => setMoreVisible(value => !value))}
-    </View>
-    {moreVisible && <View style={styles.moreActions}>{button('重設全部', resetEdits, false, !!colorDraft)}</View>}
+    {section !== 'retouch' && <>
+      <View style={styles.historyRow}>
+        {historyControls}
+        {compareOriginal}
+        {moreAction}
+      </View>
+      {moreVisible && <View style={styles.moreActions}>{button('重設全部', resetEdits, false, !!colorDraft)}</View>}
+    </>}
     {section === 'filters' ? <View style={styles.filterTools}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>{categories.map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected: category === item}} onPress={() => setCategory(item)} style={[styles.category, category === item && styles.selected]}><Text style={styles.buttonText}>{item}</Text></Pressable>)}</ScrollView>
       <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={previewStrength} adjustments={adjustments} disabled={!!colorDraft}
@@ -530,6 +719,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       </View>
     </View> : section === 'retouch' ? <ScrollView
       style={[styles.retouchTools, {height: visibleRetouchSheetHeight, bottom: 68 + bottomInset}]}
+      onLayout={event => setRetouchSheetTop(event.nativeEvent.layout.y)}
       contentContainerStyle={styles.retouchToolsContent}
       showsVerticalScrollIndicator={false}
       nestedScrollEnabled
@@ -537,20 +727,30 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       <View accessibilityRole="adjustable" accessibilityLabel="修容工具面板高度" accessibilityHint="上下拖曳以展開或收合" style={styles.sheetHandleArea} {...retouchSheetPan.panHandlers}>
         <View style={styles.sheetHandle} />
       </View>
-      <View style={styles.retouchHeader}><View><Text style={styles.retouchEyebrow}>PORTRAIT RETOUCH</Text><Text style={styles.retouchTitle}>人像精修</Text></View><View style={[styles.faceBadge, faceAnalysis === 'ready' && styles.faceBadgeReady]}><Text style={styles.faceBadgeText}>{faceAnalysis === 'detecting' ? '分析中' : faceAnalysis === 'ready' ? `${retouchFaces.length} 張臉` : '未定位'}</Text></View></View>
-      <Text style={styles.retouchMessage}>{faceAnalysis === 'detecting' ? '正在分析人臉輪廓與五官位置…' : faceAnalysis === 'ready' ? '效果只套用在目前選取的人臉' : faceAnalysis === 'empty' ? '請使用光線充足、臉部清楚的正面照片' : '人臉分析失敗，請重拍清晰正面照片'}</Text>
+      <View style={styles.retouchHeader}>
+        <View style={styles.retouchTitleGroup}>
+          <Text style={styles.retouchTitle} numberOfLines={1}>人像精修</Text>
+          <View style={[styles.faceBadge, faceAnalysis === 'ready' && styles.faceBadgeReady]}>
+            <Text style={styles.faceBadgeText}>{faceAnalysis === 'detecting' ? '分析中' : faceAnalysis === 'ready' ? `${retouchFaces.length} 張臉` : '未定位'}</Text>
+          </View>
+        </View>
+        {historyControls}
+        {moreAction}
+      </View>
+      {moreVisible && <View style={styles.moreActions}>{button('重設全部', resetEdits, false, !!colorDraft)}</View>}
+      <Text style={styles.retouchMessage}>{faceAnalysis === 'detecting' ? '正在分析人臉輪廓與五官位置…' : faceAnalysis === 'ready' ? '手動工具依落點作用，一鍵美顏套用所有已定位人臉' : faceAnalysis === 'empty' ? '未定位人臉，可手動磨皮。請避開五官。' : '人臉分析失敗，仍可手動磨皮。請避開五官。'}</Text>
       {retouchFaces.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faceSelector}>{retouchFaces.map((_, index) => button(`臉 ${index + 1}`, () => setSelectedFaceIndex(index), selectedFaceIndex === index))}</ScrollView>}
-      {faceAnalysis === 'ready' && <Text style={styles.retouchStatus}>{retouchFaces[selectedFaceIndex]?.hasContours && retouchFaces[selectedFaceIndex]?.hasLandmarks ? '✓ 臉型與五官定位完成' : '僅取得臉部範圍，精細工具暫停使用'}</Text>}
-      <View style={styles.viewportControls}><Text style={styles.viewportHint}>單指使用工具 · 雙指縮放與移動畫面</Text><View style={styles.viewportActions}>{button('1×', () => {setEditZoom(1); setEditPan({x: 0, y: 0});}, editZoom === 1)}{button('2×', () => setEditZoom(2), editZoom === 2)}{button('3×', () => setEditZoom(3), editZoom === 3)}</View></View>
-      <Pressable accessibilityRole="switch" accessibilityLabel="一鍵美顏所有人臉" accessibilityState={{checked: edit.oneTapEnabled, disabled: faceAnalysis !== 'ready' && !edit.oneTapEnabled}} disabled={faceAnalysis !== 'ready' && !edit.oneTapEnabled} onPress={applyOneTapBeauty} style={[styles.oneTapBeauty, faceAnalysis !== 'ready' && !edit.oneTapEnabled && styles.disabled]}><View style={styles.oneTapIcon}><Sparkles size={19} color={colors.primarySoft} strokeWidth={1.9} /></View><View style={styles.oneTapCopy}><Text style={styles.oneTapTitle}>一鍵美顏</Text><Text style={styles.oneTapDescription}>{edit.oneTapEnabled ? '已開啟 · 關閉不影響手動畫筆與推拉' : '自然磨皮、提亮膚色與眼神，一次套用所有人臉'}</Text></View><Text style={styles.oneTapAction}>{edit.oneTapEnabled ? '開啟 ●' : '關閉 ○'}</Text></Pressable>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.retouchToolList}>{retouchToolCard('heal', '修復筆', '點按祛痘', Boolean(image))}{retouchToolCard('smooth', '磨皮', '手動畫膚質', Boolean(image))}{retouchToolCard('whiten', '美白', '手動提亮', Boolean(image))}{retouchToolCard('rosy', '粉嫩', '手動畫紅潤', Boolean(image))}{retouchToolCard('brightEyes', '亮眼', '手動畫眼神', Boolean(image))}{retouchToolCard('teeth', '白牙', '手動畫笑容', Boolean(image))}{retouchToolCard('darkCircle', '黑眼圈', '手動畫淡化', Boolean(image))}{retouchToolCard('slimFace', '瘦臉', '手指推拉', Boolean(image && faceReshapeEffect))}{retouchToolCard('chin', '下巴', '手指推拉', Boolean(image && faceReshapeEffect))}{retouchToolCard('largeEyes', '大眼', '點按局部放大', Boolean(image && faceReshapeEffect))}{retouchToolCard('smallNose', '縮鼻', '點按局部縮小', Boolean(image && faceReshapeEffect))}</ScrollView>
+      {faceAnalysis === 'ready' && <Text style={styles.retouchStatus}>{(skinMaskForFace(retouchFaces[selectedFaceIndex])?.exclusions.length ?? 0) === 6 ? '✓ 臉型與五官定位完成' : '五官定位不完整，一鍵美顏會略過磨皮與膚色提亮。仍可手動磨皮。'}</Text>}
+      <View style={styles.viewportControls}>{compareOriginal}<View style={styles.viewportActions}>{button('1×', () => {setEditZoom(1); setEditPan({x: 0, y: 0});}, editZoom === 1)}{button('2×', () => setEditZoom(2), editZoom === 2)}{canInspectPixels ? button('100%', inspectFacePixels, editZoom === pixelZoom) : button('3×', () => setEditZoom(3), editZoom === 3)}</View></View>
+      <Pressable accessibilityRole="switch" accessibilityLabel="一鍵美顏所有人臉" accessibilityState={{checked: edit.oneTapEnabled, disabled: faceAnalysis !== 'ready' && !edit.oneTapEnabled}} disabled={faceAnalysis !== 'ready' && !edit.oneTapEnabled} onPress={applyOneTapBeauty} style={[styles.oneTapBeauty, faceAnalysis !== 'ready' && !edit.oneTapEnabled && styles.disabled]}><View style={styles.oneTapIcon}><Sparkles size={19} color={colors.primarySoft} strokeWidth={1.9} /></View><View style={styles.oneTapCopy}><Text style={styles.oneTapTitle}>一鍵美顏</Text><Text style={styles.oneTapDescription}>{edit.oneTapEnabled ? '已開啟 · 關閉不影響手動畫筆與推拉' : '磨皮、淡化小瑕疵、提亮膚色與眼神，一次套用所有人臉'}</Text></View><Text style={styles.oneTapAction}>{edit.oneTapEnabled ? '開啟 ●' : '關閉 ○'}</Text></Pressable>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.retouchToolList}>{retouchToolCard('heal', '修復筆', '點按祛痘', Boolean(image))}{retouchToolCard('eraser', '局部橡皮擦', '擦除指定範圍效果', Boolean(image))}{retouchToolCard('smooth', '磨皮', '手動畫膚質', Boolean(image))}{retouchToolCard('whiten', '美白', '手動提亮', Boolean(image))}{retouchToolCard('rosy', '粉嫩', '手動畫紅潤', Boolean(image))}{retouchToolCard('brightEyes', '亮眼', '手動畫眼神', Boolean(image))}{retouchToolCard('teeth', '白牙', '手動畫笑容', Boolean(image))}{retouchToolCard('darkCircle', '黑眼圈', '手動畫淡化', Boolean(image))}{retouchToolCard('slimFace', '瘦臉', '手指推拉', Boolean(image && faceReshapeEffect))}{retouchToolCard('chin', '下巴', '手指推拉', Boolean(image && faceReshapeEffect))}{retouchToolCard('largeEyes', '大眼', '點按局部放大', Boolean(image && faceReshapeEffect))}{retouchToolCard('smallNose', '縮鼻', '點按局部縮小', Boolean(image && faceReshapeEffect))}</ScrollView>
       {manualToolPanel}
       {!faceReshapeEffect && <Text accessibilityRole="alert" style={styles.retouchWarning}>此裝置無法建立五官變形效果，其他修容工具仍可正常使用。</Text>}
       <View style={styles.healActions}>{(['soft', 'natural', 'bright'] as BeautyLevel[]).map(level => button(
         level === 'soft' ? '輕柔美顏' : level === 'natural' ? '自然美顏' : '明亮美顏',
         () => setBeautyLevel(level), edit.oneTapEnabled && edit.beautyLevel === level, faceAnalysis !== 'ready',
       ))}</View>
-      <Text style={styles.retouchHint}>手動工具不會自動抓五官；只有「一鍵美顏」使用人臉定位。</Text>
+      <Text style={styles.retouchHint}>在皮膚上落筆。偵測到五官輪廓時，磨皮會避開已定位的五官。</Text>
     </ScrollView> : section === 'adjust' ? <View style={styles.adjustmentTools}>
       <View style={styles.optionRow}>
         {(Object.keys(adjustmentLabels) as AdjustmentKey[]).map(key => {
@@ -575,7 +775,8 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
           onPreview={value => setColorDraft(value === null ? null : {target: adjustmentTool, value})}
           onCommit={value => setAdjustment(adjustmentTool, value)} />
       </View>
-    </View> : <View style={styles.cropTools}>
+    </View> : section === 'stretch' ? <VerticalStretchControls value={verticalStretch}
+      onPreview={setStretchDraft} onCommit={commitStretch} /> : <View style={styles.cropTools}>
       <View style={styles.optionRow}>
         {editorTab('比例', Proportions, () => setCropMenu(menu => menu === 'aspect' ? null : 'aspect'), cropMenu === 'aspect')}
         {editorTab('翻轉／旋轉', FlipHorizontal2, () => setCropMenu(menu => menu === 'transform' ? null : 'transform'), cropMenu === 'transform')}
@@ -604,6 +805,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       {editorTab('修顏', Sparkles, () => setSection('retouch'), section === 'retouch')}
       {editorTab('調整', SlidersHorizontal, () => setSection('adjust'), section === 'adjust')}
       {editorTab('裁切', Crop, () => setSection('crop'), section === 'crop')}
+      {editorTab('拉長', ArrowUpDown, openStretch, section === 'stretch')}
     </View>
     <View style={[styles.panelSafeArea, {height: bottomInset}]} />
   </View>;
@@ -642,8 +844,8 @@ const styles = StyleSheet.create({
   retouchToolsContent: {paddingBottom: 22, gap: 8},
   sheetHandleArea: {height: 30, alignItems: 'center', justifyContent: 'center'},
   sheetHandle: {width: 42, height: 5, borderRadius: 3, backgroundColor: '#667078'},
-  retouchHeader: {paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  retouchEyebrow: {color: '#887450', fontSize: 12, fontWeight: '700', letterSpacing: 1.4},
+  retouchHeader: {paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6},
+  retouchTitleGroup: {flex: 1, minWidth: 0, alignItems: 'flex-start'},
   retouchTitle: {color: '#FFF', fontSize: 18, fontWeight: '800', marginTop: 2},
   retouchMessage: {color: '#AAB2B9', fontSize: 12, paddingHorizontal: 16},
   faceBadge: {paddingHorizontal: 10, paddingVertical: 6, borderRadius: 13, backgroundColor: '#242B31', borderWidth: 1, borderColor: '#343C43'},
@@ -653,7 +855,6 @@ const styles = StyleSheet.create({
   faceSelector: {gap: 8, paddingHorizontal: 14},
   retouchStatus: {color: '#D7B978', fontSize: 12, paddingHorizontal: 16},
   viewportControls: {marginHorizontal: 12, paddingHorizontal: 11, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 13, backgroundColor: 'rgba(255,255,255,.035)'},
-  viewportHint: {flex: 1, color: colors.textMuted, fontSize: 10},
   viewportActions: {flexDirection: 'row', gap: 6},
   oneTapBeauty: {marginHorizontal: 12, minHeight: 66, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(215,185,120,.42)', backgroundColor: colors.primaryMuted},
   oneTapIcon: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(215,185,120,.38)', backgroundColor: 'rgba(215,185,120,.12)'},

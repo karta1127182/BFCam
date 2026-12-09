@@ -1,4 +1,7 @@
-import type {ManualBrushStroke, ManualWarpStroke, RetouchPoint, FaceRegion} from './index';
+import type {ManualBrushStroke, ManualWarpStroke, RetouchPoint, FaceRegion, HealSpot} from './index';
+
+export const isSkinBrush = (tool: ManualBrushStroke['tool']) =>
+  tool === 'smoothing' || tool === 'whitening' || tool === 'rosy';
 
 export const MAX_MANUAL_WARPS = 48;
 
@@ -14,13 +17,24 @@ export const BRUSH_FEATHER_LAYERS = [
 
 // The center needs near-complete coverage to replace a blemish rather than
 // merely tint it; the outer passes blend the sampled skin into its neighbor.
-export const HEAL_FEATHER_LAYERS = [
-  {radius: 1, opacity: .18},
-  {radius: .73, opacity: .42},
-  {radius: .48, opacity: .95},
-] as const;
+export function healBlendLayers(feather: number, strength: number, steps = 10) {
+  const amount = Math.max(0, Math.min(1, Number.isFinite(feather) ? feather : 1));
+  const targetStrength = Math.max(0, Math.min(1, Number.isFinite(strength) ? strength : 1));
+  const count = Math.max(2, Math.min(20, Math.round(Number.isFinite(steps) ? steps : 10)));
+  if (amount <= .001) return [{radius: 1, opacity: targetStrength}];
+  const coreRadius = 1 - amount * .68;
+  let compositeOpacity = 0;
+  return Array.from({length: count}, (_, index) => {
+    const progress = index / (count - 1);
+    const smooth = progress * progress * (3 - 2 * progress);
+    const desiredOpacity = targetStrength * (.025 + .975 * smooth);
+    const opacity = Math.max(0, Math.min(1, (desiredOpacity - compositeOpacity) / Math.max(1e-6, 1 - compositeOpacity)));
+    compositeOpacity = 1 - (1 - compositeOpacity) * (1 - opacity);
+    return {radius: 1 - (1 - coreRadius) * progress, opacity};
+  });
+}
 
-export const smoothingBlurRadius = (imageWidth: number, strength: number) => Math.max(1, imageWidth * .004 * Math.max(0, Math.min(1, strength)));
+export const smoothingBlurRadius = (imageWidth: number, strength: number) => Math.max(1, imageWidth * .004 * Math.max(.375, Math.min(1, strength)));
 
 export function addBrushDabs(path: {addCircle(x: number, y: number, radius: number): void}, points: RetouchPoint[], radius: number, scale = 1, offsetX = 0, offsetY = 0) {
   const dabRadius = Math.max(.5, radius * scale);
@@ -44,15 +58,64 @@ export function addBrushDabs(path: {addCircle(x: number, y: number, radius: numb
 export function warpEndFromDrag(start: RetouchPoint, dx: number, dy: number, scale: number, zoom: number, rotation: number, mirrored: boolean): RetouchPoint {
   const divisor = Math.max(.0001, scale * zoom);
   const angle = -rotation * Math.PI / 180;
-  const x = (dx * Math.cos(angle) - dy * Math.sin(angle)) / divisor;
-  const y = (dx * Math.sin(angle) + dy * Math.cos(angle)) / divisor;
-  return {x: start.x + (mirrored ? -x : x), y: start.y + y};
+  const displayX = mirrored ? -dx : dx;
+  const x = (displayX * Math.cos(angle) - dy * Math.sin(angle)) / divisor;
+  const y = (displayX * Math.sin(angle) + dy * Math.cos(angle)) / divisor;
+  return {x: start.x + x, y: start.y + y};
 }
 
 export function appendBrushPoint(stroke: ManualBrushStroke, point: RetouchPoint) {
   const previous = stroke.points[stroke.points.length - 1];
   if (previous && distance(previous, point) < Math.max(1, stroke.radius * .22)) return stroke;
   return {...stroke, points: [...stroke.points, point]};
+}
+
+export function eraseManualRetouch(
+  input: {brushStrokes: ManualBrushStroke[]; healSpots: HealSpot[]; warpStrokes: ManualWarpStroke[]},
+  path: RetouchPoint[],
+  radius: number,
+) {
+  const safeRadius = Math.max(1, Number.isFinite(radius) ? radius : 1);
+  const touches = (point: RetouchPoint, padding: number) => path.some((end, index) => {
+    const start = path[index - 1] ?? end;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const progress = lengthSquared > 0
+      ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
+      : 0;
+    return Math.hypot(point.x - start.x - dx * progress, point.y - start.y - dy * progress) <= safeRadius + padding;
+  });
+
+  let brushChanged = false;
+  const brushStrokes = input.brushStrokes.flatMap(stroke => {
+    const runs: ManualBrushStroke[] = [];
+    let points: RetouchPoint[] = [];
+    let changed = false;
+    const flush = () => {
+      if (points.length) runs.push({...stroke, points});
+      points = [];
+    };
+    addBrushDabs({
+      addCircle(x, y) {
+        const sample = {x, y};
+        if (touches(sample, stroke.radius * .45)) {
+          changed = true;
+          flush();
+        } else {
+          points.push(sample);
+        }
+      },
+    }, stroke.points, stroke.radius);
+    if (!changed) return [stroke];
+    brushChanged = true;
+    flush();
+    return runs;
+  });
+  const healSpots = input.healSpots.filter(spot => !touches(spot, spot.radius * .45));
+  const warpStrokes = input.warpStrokes.filter(stroke => !touches(stroke, stroke.radius * .35));
+  if (!brushChanged && healSpots.length === input.healSpots.length && warpStrokes.length === input.warpStrokes.length) return input;
+  return {brushStrokes, healSpots, warpStrokes};
 }
 
 export function makeWarpStroke(tool: ManualWarpStroke['tool'], start: RetouchPoint, end: RetouchPoint, radius: number, strength: number): ManualWarpStroke {
@@ -80,10 +143,21 @@ export function manualWarpUniforms(strokes: ManualWarpStroke[]) {
 
 // Fine feathering retains texture rather than blurring the eye area.
 export function darkCircleLayers(region: FaceRegion) {
-  return Array.from({length: 16}, (_, i) => {
-    const radius = 1 - i * .045;
-    return {opacity: .045, region: {x: region.x + region.width * (1-radius)/2, y: region.y + region.height * (1-radius)/2, width: region.width * radius, height: region.height * radius}};
-  });
+  // Each pass needs enough opacity to survive 8-bit compositing at low strength.
+  return [
+    {radius: 1, opacity: .10},
+    {radius: .83, opacity: .17},
+    {radius: .66, opacity: .22},
+    {radius: .49, opacity: .25},
+  ].map(({radius, opacity}) => ({
+    opacity,
+    region: {
+      x: region.x + region.width * (1 - radius) / 2,
+      y: region.y + region.height * (1 - radius) / 2,
+      width: region.width * radius,
+      height: region.height * radius,
+    },
+  }));
 }
 
 // Intersect with the output after crop/rotation; retain only actual face pixels.

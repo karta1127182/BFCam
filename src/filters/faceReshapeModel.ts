@@ -1,4 +1,5 @@
-import type {FaceRegion, FaceRetouchSettings} from './index';
+import type {FaceRegion, FaceRetouchSettings, ManualWarpStroke, RetouchPoint} from './index';
+import {MAX_MANUAL_WARPS} from './manualRetouch';
 
 export const MAX_RESHAPE_FACES = 8;
 export type FaceReshapeUniformData = Record<string, number | number[][]>;
@@ -22,4 +23,103 @@ export function buildFaceReshapeUniforms(faces: FaceRetouchSettings[], pixelScal
     noses: pad(active.map(item => featureUniform(item.face.nose))),
     reshapeAmounts: pad(active.map(item => item.amounts)),
   };
+}
+
+const smoothstep = (edge0: number, edge1: number, value: number) => {
+  const amount = Math.max(0, Math.min(1, (value - edge0) / Math.max(.000001, edge1 - edge0)));
+  return amount * amount * (3 - 2 * amount);
+};
+
+const ellipseFalloff = (point: RetouchPoint, center: RetouchPoint, radius: RetouchPoint) => {
+  const dx = (point.x - center.x) / Math.max(1, radius.x);
+  const dy = (point.y - center.y) / Math.max(1, radius.y);
+  return 1 - smoothstep(.05, 1, Math.hypot(dx, dy));
+};
+
+/** Mirrors the RuntimeShader's inverse lookup so a touch on the deformed
+ * preview is stored at the source pixel that is actually visible there. */
+export function mapOutputPointToReshapeSource(point: RetouchPoint, faces: FaceRetouchSettings[], warpStrokes: ManualWarpStroke[]): RetouchPoint {
+  const activeWarps = warpStrokes.slice(0, MAX_MANUAL_WARPS);
+  if (!activeWarps.length && !faces.some(face => face.slimFace > 0 || face.chin > 0 || face.largeEyes > 0 || face.smallNose > 0)) return point;
+  let mapped = {...point};
+  const uniforms = buildFaceReshapeUniforms(faces);
+  const count = Number(uniforms.faceCount);
+  const faceRects = uniforms.faceRects as number[][];
+  const leftEyes = uniforms.leftEyes as number[][];
+  const rightEyes = uniforms.rightEyes as number[][];
+  const noses = uniforms.noses as number[][];
+  const amounts = uniforms.reshapeAmounts as number[][];
+  const feature = (values: number[], amount: number, enlarge: boolean) => {
+    if (amount <= 0 || values[2] <= 0 || values[3] <= 0) return;
+    const center = {x: values[0], y: values[1]};
+    const influence = ellipseFalloff(mapped, center, {x: values[2], y: values[3]});
+    const factor = enlarge ? 1 - amount * .18 * influence : 1 + amount * .16 * influence;
+    mapped = {x: center.x + (mapped.x - center.x) * factor, y: center.y + (mapped.y - center.y) * factor};
+  };
+  for (let index = 0; index < count; index++) {
+    const rect = faceRects[index];
+    if (rect[2] <= 0 || rect[3] <= 0) continue;
+    const amount = amounts[index];
+    const center = {x: rect[0] + rect[2] * .5, y: rect[1] + rect[3] * .52};
+    const local = {x: (mapped.x - rect[0]) / rect[2], y: (mapped.y - rect[1]) / rect[3]};
+    const influence = ellipseFalloff(mapped, center, {x: rect[2] * .54, y: rect[3] * .52});
+    const cheekBand = smoothstep(.12, .34, local.y) * (1 - smoothstep(.88, 1.02, local.y));
+    const jawBand = smoothstep(.08, .48, Math.abs(local.x - .5));
+    mapped.x += (mapped.x - center.x) * amount[0] * .16 * influence * cheekBand * jawBand;
+    const chinBand = smoothstep(.58, .86, local.y) * (1 - smoothstep(.96, 1.08, local.y));
+    const chinCenter = 1 - smoothstep(.12, .48, Math.abs(local.x - .5));
+    mapped.y -= rect[3] * amount[1] * .085 * chinBand * chinCenter;
+    feature(leftEyes[index], amount[2], true);
+    feature(rightEyes[index], amount[2], true);
+    feature(noses[index], amount[3], false);
+  }
+  for (const stroke of activeWarps) {
+    const center = stroke.tool === 'slimFace' || stroke.tool === 'chin'
+      ? {x: stroke.x + stroke.dx * .5 * stroke.strength, y: stroke.y + stroke.dy * .5 * stroke.strength}
+      : {x: stroke.x, y: stroke.y};
+    const influence = 1 - smoothstep(.05, 1, Math.hypot(mapped.x - center.x, mapped.y - center.y) / Math.max(stroke.radius, 1));
+    if (stroke.tool === 'slimFace' || stroke.tool === 'chin') {
+      mapped.x -= stroke.dx * stroke.strength * influence;
+      mapped.y -= stroke.dy * stroke.strength * influence;
+    } else {
+      const factor = stroke.tool === 'largeEyes' ? 1 - stroke.strength * .22 * influence : 1 + stroke.strength * .18 * influence;
+      mapped = {x: center.x + (mapped.x - center.x) * factor, y: center.y + (mapped.y - center.y) * factor};
+    }
+  }
+  return mapped;
+}
+
+// Include a margin around the influence and any pixels sampled by the warp.
+export function reshapePreviewBounds(passes: Array<Record<string, unknown>>): FaceRegion | undefined {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  const include = (x: number, y: number, w: number, h: number) => {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x + w);
+    bottom = Math.max(bottom, y + h);
+  };
+  for (const uniforms of passes) {
+    const faces = uniforms.faceRects as number[][];
+    for (const [index, [x, y, w, h]] of faces.slice(0, Number(uniforms.faceCount)).entries()) {
+      include(x - w * .25 - 2, y - h * .25 - 2, w * 1.5 + 4, h * 1.5 + 4);
+      for (const key of ['leftEyes', 'rightEyes', 'noses']) {
+        const feature = (uniforms[key] as number[][])[index];
+        const [fx, fy, rx, ry] = feature;
+        if (rx > 0 && ry > 0) include(fx - rx * 1.2 - 2, fy - ry * 1.2 - 2, rx * 2.4 + 4, ry * 2.4 + 4);
+      }
+    }
+    const points = uniforms.manualWarpPoints as number[][];
+    const vectors = uniforms.manualWarpVectors as number[][];
+    points.slice(0, Number(uniforms.manualWarpCount)).forEach(([x, y, radius, kind], i) => {
+      const [dx, dy, strength] = vectors[i];
+      const offsetX = kind < 2.5 ? dx * strength : 0;
+      const offsetY = kind < 2.5 ? dy * strength : 0;
+      const padding = Math.max(1, radius) * 1.22 + Math.hypot(offsetX, offsetY) + 2;
+      include(x + offsetX * .5 - padding, y + offsetY * .5 - padding, padding * 2, padding * 2);
+    });
+  }
+  return Number.isFinite(left) ? {x: left, y: top, width: right - left, height: bottom - top} : undefined;
 }

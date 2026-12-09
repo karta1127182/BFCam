@@ -69,6 +69,10 @@ export function LibraryPicker({visible, onClose, onPick}: {
     if (!loading.current) onClose();
   }
 
+  const openSettings = () => {
+    void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));
+  };
+
   return <Modal visible={visible} onShow={() => {void load(true);}}
     onRequestClose={close} animationType="slide">
     <SafeAreaProvider>
@@ -83,7 +87,15 @@ export function LibraryPicker({visible, onClose, onPick}: {
         <FlatList data={assets} numColumns={3} keyExtractor={item => item.id}
           contentContainerStyle={styles.gallery}
           ListEmptyComponent={!busy && !problem
-            ? <Text style={styles.body}>目前沒有可存取的照片，可到系統設定調整授權。</Text> : undefined}
+            ? <View style={styles.footer}>
+              <Text style={styles.body}>目前沒有可存取的照片，可到系統設定調整授權。</Text>
+              <Pressable accessibilityRole="button" style={styles.button} onPress={openSettings}>
+                <Text style={styles.action}>開啟系統設定</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.button} onPress={() => {void load(true);}}>
+                <Text style={styles.action}>重試</Text>
+              </Pressable>
+            </View> : undefined}
           ListFooterComponent={<View style={styles.footer}>
             {busy ? <>
               <ActivityIndicator color={colors.primary} />
@@ -98,7 +110,7 @@ export function LibraryPicker({visible, onClose, onPick}: {
                 <Text style={styles.action}>重試</Text>
               </Pressable>
               {problem === 'permission' && <Pressable accessibilityRole="button" style={styles.button}
-                onPress={() => {void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));}}>
+                onPress={openSettings}>
                 <Text style={styles.action}>開啟系統設定</Text>
               </Pressable>}
             </> : cursor ? <Pressable accessibilityRole="button" onPress={() => {void load(false);}} style={styles.button}>

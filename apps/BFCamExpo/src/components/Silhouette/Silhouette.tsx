@@ -12,6 +12,7 @@ import {clampOverlayTranslation, overlayScaleForZoom} from '../../utils/zoom';
 import {extraPosePaths} from '../../silhouettes/extraPoses';
 import {getReferencePose, isReferencePose} from '../../silhouettes/referencePoses';
 import type {ReferencePoseId} from '../../silhouettes/referencePoses';
+import {redrawnPoseArtwork} from '../../silhouettes/redrawnPoseArtwork';
 
 type Props = {
   drawing?: React.ReactNode;
@@ -197,6 +198,10 @@ const wallPoseColor = '#FF372F';
 
 export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']}) {
   const redOutline = Platform.OS === 'ios';
+  const redrawn = redrawnPoseArtwork(variant);
+  if (redrawn) {
+    return <Image key={variant} source={redrawn} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={styles.referencePose} />;
+  }
   if (isReferencePose(variant)) {
     const referencePose = getReferencePose(variant)!;
     return <Image key={variant} source={referencePose.source} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={[styles.referencePose, (redOutline || referencePose.redOnly || variant === 'ref-mixed-11') && {tintColor: wallPoseColor}]} />;

@@ -1,4 +1,4 @@
-import {Skia, type SkImageFilter, type Uniforms} from '@shopify/react-native-skia';
+import {FilterMode, MipmapMode, Skia, TileMode, type SkImage, type Uniforms} from '@shopify/react-native-skia';
 import {skinSmoothingUniforms as buildSkinSmoothingUniforms} from './skinSmoothingModel';
 
 // Edge-aware smoothing: nearby pixels are averaged only when their colour is
@@ -8,15 +8,22 @@ export const skinSmoothingEffect = Skia.RuntimeEffect.Make(`
 uniform shader image;
 uniform float radius;
 uniform float amount;
+uniform float toneEvening;
+
+float luminance(half3 color) {
+  return dot(color, half3(0.2126, 0.7152, 0.0722));
+}
 
 float sampleWeight(half3 sampleColor, half3 centerColor, float spatialWeight) {
   half3 delta = sampleColor - centerColor;
-  return spatialWeight / (1.0 + dot(delta, delta) * 96.0);
+  float luminanceStep = abs(luminance(delta));
+  float sameSide = 1.0 - smoothstep(0.12, 0.30, luminanceStep);
+  return sameSide * spatialWeight / (1.0 + dot(delta, delta) * 96.0);
 }
 
 half4 main(float2 p) {
   half4 center = image.eval(p);
-  float r = max(radius, 0.5);
+  float r = max(radius, 0.5) * (toneEvening > 0.0 ? 1.0 : 1.25);
   half3 sum = center.rgb * 3.0;
   float total = 3.0;
 
@@ -53,17 +60,62 @@ half4 main(float2 p) {
   total += w8 + w9 + w10 + w11;
 
   half3 smoothed = sum / max(total, 0.001);
-  return half4(mix(center.rgb, smoothed, clamp(amount, 0.0, 1.0)), center.a);
+  half3 delta = smoothed - center.rgb;
+  float luminanceDelta = luminance(delta);
+  half3 chromaDelta = delta - half3(luminanceDelta);
+  float centerLuma = luminance(center.rgb);
+  float edgeX = max(abs(luminance(s8.rgb) - centerLuma), abs(luminance(s9.rgb) - centerLuma));
+  float edgeY = max(abs(luminance(s10.rgb) - centerLuma), abs(luminance(s11.rgb) - centerLuma));
+  float detailProtection = 1.0 - smoothstep(0.12, 0.30, max(edgeX, edgeY));
+  float strength = clamp(amount, 0.0, 1.0) * detailProtection;
+  // Preserve luminance texture while gently evening out nearby color variation.
+  float colorStrength = max(amount, toneEvening) * detailProtection;
+  float luminanceMix = toneEvening > 0.0 ? 0.12 : 0.48;
+  half3 correction = chromaDelta * colorStrength + half3(luminanceDelta * strength * luminanceMix);
+  // Reduce excess local red while keeping the luminance contribution neutral.
+  float redExcess = (center.r - center.g) - (smoothed.r - smoothed.g);
+  float redness = min(0.024, max(0.0, redExcess - 0.012) * toneEvening) * detailProtection;
+  correction += half3(-0.7874, 0.2126, 0.2126) * redness;
+  // An isolated dark spot is darker than its surroundings in all four directions.
+  float surroundingLuma = min(min(luminance(s8.rgb), luminance(s9.rgb)),
+                              min(luminance(s10.rgb), luminance(s11.rgb)));
+  float spotDepth = surroundingLuma - centerLuma;
+  float isolatedSpot = smoothstep(0.035, 0.095, spotDepth) * (1.0 - smoothstep(0.12, 0.20, spotDepth));
+  float spotLift = min(0.032, max(0.0, spotDepth) * 0.48) * isolatedSpot * detailProtection;
+  correction += half3(spotLift * toneEvening);
+
+  // Fill a narrow crease only when opposite samples on both sides are brighter.
+  float acrossX = min(luminance(s8.rgb), luminance(s9.rgb));
+  float acrossY = min(luminance(s10.rgb), luminance(s11.rgb));
+  float acrossDiagonalA = min(luminance(s4.rgb), luminance(s5.rgb));
+  float acrossDiagonalB = min(luminance(s6.rgb), luminance(s7.rgb));
+  float creaseDepth = max(max(acrossX, acrossY), max(acrossDiagonalA, acrossDiagonalB)) - centerLuma;
+  float crease = smoothstep(0.031, 0.087, creaseDepth) * (1.0 - smoothstep(0.145, 0.25, creaseDepth));
+  float creaseStrength = toneEvening > 0.0 ? min(0.45, amount) : amount;
+  float creaseLift = min(0.14, max(0.0, creaseDepth)) * crease * creaseStrength * detailProtection;
+  correction += half3(creaseLift);
+  // Lift skin midtones while retaining deep shadows, highlights and edge contrast.
+  float midtones = smoothstep(0.10, 0.30, centerLuma) * (1.0 - smoothstep(0.62, 0.91, centerLuma));
+  float lift = midtones * toneEvening * 0.026 * detailProtection;
+  float warmCast = smoothstep(0.08, 0.24, center.r - center.g) * midtones;
+  correction += half3(lift) + half3(-0.7874, 0.2126, 0.2126) * (0.018 * toneEvening * warmCast * detailProtection);
+  return half4(clamp(center.rgb + correction, half3(0.0), half3(center.a)), center.a);
 }
 `);
 
-export const skinSmoothingUniforms = (radius: number, amount: number): Uniforms => buildSkinSmoothingUniforms(radius, amount) as Uniforms;
+export function automaticSmoothingParameters(radius: number, amount: number): [number, number, number] {
+  return [radius * 1.65, amount, amount * 2.8];
+}
 
-export function makeSkinSmoothingFilter(radius: number, amount: number): SkImageFilter | null {
+export const skinSmoothingUniforms = (radius: number, amount: number, toneEvening = 0): Uniforms => buildSkinSmoothingUniforms(radius, amount, toneEvening) as Uniforms;
+
+export function makeSkinSmoothingShader(image: SkImage, radius: number, amount: number, toneEvening = 0) {
   if (!skinSmoothingEffect || amount <= 0) return null;
-  const builder = Skia.RuntimeShaderBuilder(skinSmoothingEffect);
-  const uniforms = skinSmoothingUniforms(radius, amount);
-  builder.setUniform('radius', [uniforms.radius as number]);
-  builder.setUniform('amount', [uniforms.amount as number]);
-  return Skia.ImageFilter.MakeRuntimeShader(builder, 'image', null);
+  const input = image.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None);
+  try {
+    const uniforms = buildSkinSmoothingUniforms(radius, amount, toneEvening);
+    return skinSmoothingEffect.makeShaderWithChildren([uniforms.radius, uniforms.amount, uniforms.toneEvening], [input]);
+  } finally {
+    input.dispose();
+  }
 }

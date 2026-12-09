@@ -1,3 +1,5 @@
+import type {VerticalStretch} from './verticalStretchModel';
+
 export const identity = [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0];
 const tone = (red: number, green: number, blue: number, redOffset = 0, greenOffset = 0, blueOffset = 0) => [red,0,0,0,redOffset, 0,green,0,0,greenOffset, 0,0,blue,0,blueOffset, 0,0,0,1,0];
 export const filters = [
@@ -95,10 +97,10 @@ export function filterMatrix(index: number, strength: number) {
 
 export type PhotoAdjustments = {exposure: number; contrast: number; saturation: number; temperature: number; highlights: number; shadows: number; fade: number};
 export type CropAspect = 'original' | '1:1' | '4:3' | '3:2' | '9:16';
-export type PhotoGeometry = {rotation: 0 | 90 | 180 | 270; cropAspect: CropAspect; mirrored: boolean};
+export type PhotoGeometry = {verticalStretch?: VerticalStretch; rotation: 0 | 90 | 180 | 270; cropAspect: CropAspect; mirrored: boolean};
 export type FaceRegion = {x: number; y: number; width: number; height: number};
 export type RetouchPoint = {x: number; y: number};
-export type SkinMask = {outer: RetouchPoint[]; exclusions: RetouchPoint[][]};
+export type SkinMask = {outer: RetouchPoint[]; exclusions: RetouchPoint[][]; eyeExclusions?: RetouchPoint[][]; eyeContours?: RetouchPoint[][]; mouthInterior?: RetouchPoint[]};
 export type HealSpot = {x: number; y: number; sourceX: number; sourceY: number; radius: number; strength: number};
 export type ManualBrushTool = 'smoothing' | 'whitening' | 'rosy' | 'brightEyes' | 'teethWhitening' | 'darkCircle';
 export type ManualWarpTool = 'slimFace' | 'chin' | 'largeEyes' | 'smallNose';

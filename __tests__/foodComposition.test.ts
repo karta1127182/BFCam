@@ -20,7 +20,7 @@ test('retains tabletop depth order and places the cup rim above its base', () =>
   for (const angle of ['overhead', 'angled', 'level'] as const) {
     const projectedPlate = projectFoodPlacement(plate, angle);
     const projectedCup = projectFoodPlacement(cup, angle);
-    expect(projectedPlate.y).toBeLessThan(projectedCup.y);
+    expect(projectedPlate.y).toBeGreaterThan(projectedCup.y);
     expect(projectedCup.cupRimY).toBeLessThan(projectedCup.cupBaseY);
   }
 });
@@ -63,4 +63,16 @@ test('recommends triangle placement for three items and scales cups below plates
   const items = foodPlacements(config);
   expect(items[2].radius).toBeLessThan(items[0].radius);
   expect(new Set(items.map(item => `${item.x},${item.y}`)).size).toBe(3);
+});
+
+test('gives the main plate more room while keeping clear space around the cup', () => {
+  const [solo] = foodPlacements({plates: 1, cups: 0, arrangement: 'auto'});
+  expect(solo).toMatchObject({x: .5, y: .5});
+  expect(solo.radius).toBeGreaterThan(.3);
+
+  const counts = {plates: 1, cups: 1};
+  const [plate, cup] = foodPlacements({...counts, arrangement: 'auto'});
+  const [diagonalPlate] = foodPlacements({...counts, arrangement: 'diagonal'});
+  expect(plate.radius).toBeGreaterThan(diagonalPlate.radius);
+  expect(plate.x + plate.radius).toBeLessThan(cup.x - cup.radius);
 });

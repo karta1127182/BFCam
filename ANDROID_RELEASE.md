@@ -274,3 +274,11 @@ Set-Location C:\Workspace\BFCam
 - https://developer.android.com/studio/publish/app-signing
 - https://developer.android.com/tools/bundletool
 - https://developer.android.com/guide/practices/page-sizes
+
+## 2026-12-08 Android 2.0.1（25）姿勢線稿
+
+- 主要 OVL-004、REL-002。相關 OVL-007、POS-001／002、REL-003。替換 236 張參考姿勢圖與 38 張內建人物或寵物姿勢圖，沿用原姿勢 ID。
+- 程式檢查：TypeScript 與 Jest 42 組、239 項通過。Metro 已封裝 274 張姿勢素材。
+- 產物驗證：AAB 已簽署，bundletool 驗證通過，含 274 張姿勢素材。SHA-256 `0437c8b7614107e9e651bd5ba7a0346d281d84c8469b9b258fa5f9ce094e70df`。Google Play 尚未上傳，尚未實機驗收。
+
+- Google Play 正式版（2026-12-09）已上傳 2.0.1（25），提交全面推出，目前 Play Console 正在執行快速檢查。尚未確認公開上架。

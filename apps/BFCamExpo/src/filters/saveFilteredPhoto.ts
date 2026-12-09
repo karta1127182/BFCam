@@ -1,10 +1,12 @@
-import {ClipOp, FillType, ImageFormat, Skia} from '@shopify/react-native-skia';
+import {renderVerticalStretch} from './verticalStretch';
+import {clipBrushToFeature, drawWithSkinFeather, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from './skinMaskPath';
+import {ClipOp, FilterMode, ImageFormat, MipmapMode, Skia} from '@shopify/react-native-skia';
 import {File, Paths} from 'expo-file-system';
-import {localizedBrightnessMatrix, localizedRosyMatrix, outputDimensions, positionedCropRect, straightenCoverScale, type ExportOptions, type FaceRegion, type PhotoGeometry, type RetouchSettings} from './index';
+import {darkCircleMatrix, localizedBrightnessMatrix, localizedRosyMatrix, outputDimensions, positionedCropRect, straightenCoverScale, type ExportOptions, type PhotoGeometry, type RetouchSettings} from './index';
 import {perspectiveMatrix} from '../utils/perspective';
 import {makeFaceReshapeLayers} from './faceReshape';
-import {addBrushDabs, BRUSH_FEATHER_LAYERS, featherLayerOpacity, healBlendLayers, smoothingBlurRadius} from './manualRetouch';
-import {makeSkinSmoothingFilter} from './skinSmoothing';
+import {isSkinBrush, darkCircleLayers, addBrushDabs, BRUSH_FEATHER_LAYERS, featherLayerOpacity, healBlendLayers, smoothingBlurRadius} from './manualRetouch';
+import {automaticSmoothingParameters, makeSkinSmoothingShader} from './skinSmoothing';
 import {copyPhotoMetadata} from '../utils/editorFiles';
 export type ExportRuntimeOptions = {onProgress?: (progress: number) => void; signal?: AbortSignal};
 async function checkpoint(runtime: ExportRuntimeOptions, progress: number) {
@@ -35,102 +37,132 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           const region = face.region;
           const clipped = {x: Math.max(0, region.x), y: Math.max(0, region.y), width: Math.min(region.width, regionWidth - Math.max(0, region.x)), height: Math.min(region.height, regionHeight - Math.max(0, region.y))};
           if (clipped.width <= 0 || clipped.height <= 0) continue;
-          const clipFace = () => {
-            if (face.skinMask?.outer.length) {
-              const builder = Skia.PathBuilder.Make();
-              builder.setFillType(FillType.EvenOdd);
-              builder.addPoly(face.skinMask.outer, true);
-              face.skinMask.exclusions.forEach(points => builder.addPoly(points, true));
-              const pathValue = builder.detach();
-              builder.dispose();
-              canvas.clipPath(pathValue, ClipOp.Intersect, true);
-              pathValue.dispose();
-            } else canvas.clipRRect(Skia.RRectXY(Skia.XYWHRect(clipped.x, clipped.y, clipped.width, clipped.height), clipped.width * .45, clipped.height * .45), ClipOp.Intersect, true);
-          };
           const smoothing = Math.max(0, Math.min(1, face.smoothing));
-          if (smoothing > 0) {
-          const blurPaint = Skia.Paint();
-          const blurColorFilter = Skia.ColorFilter.MakeMatrix(matrix);
-          const smoothingFilter = makeSkinSmoothingFilter(smoothingBlurRadius(image.width(), smoothing), smoothing);
-          try {
-            blurPaint.setColorFilter(blurColorFilter);
-            if (smoothingFilter) blurPaint.setImageFilter(smoothingFilter);
-            canvas.save(); clipFace(); canvas.drawImage(image, 0, 0, blurPaint); canvas.restore();
-          } finally {
-            blurPaint.dispose(); blurColorFilter.dispose(); smoothingFilter?.dispose();
-          }
-        }
           const whitening = Math.max(0, Math.min(1, face.whitening));
-          if (whitening > 0) {
-          const whiteningPaint = Skia.Paint();
-          const whiteningColorFilter = Skia.ColorFilter.MakeMatrix(localizedBrightnessMatrix(matrix, whitening * .72));
-          try {
-            whiteningPaint.setColorFilter(whiteningColorFilter);
-            whiteningPaint.setAlphaf(Math.min(.65, whitening * .65));
-            canvas.save(); clipFace(); canvas.drawImage(image, 0, 0, whiteningPaint); canvas.restore();
-          } finally {
-            whiteningPaint.dispose(); whiteningColorFilter.dispose();
-          }
-        }
           const rosy = Math.max(0, Math.min(1, face.rosy));
-          if (rosy > 0) {
-            const rosyPaint = Skia.Paint(); const rosyFilter = Skia.ColorFilter.MakeMatrix(localizedRosyMatrix(matrix, rosy));
-            try { rosyPaint.setColorFilter(rosyFilter); rosyPaint.setAlphaf(Math.min(.62, rosy * .62)); canvas.save(); clipFace(); canvas.drawImage(image, 0, 0, rosyPaint); canvas.restore(); }
-            finally { rosyPaint.dispose(); rosyFilter.dispose(); }
+          if (smoothing > 0 || whitening > 0 || rosy > 0) {
+            const draw = () => {
+              if (smoothing > 0) {
+                const blurPaint = Skia.Paint();
+                const blurColorFilter = Skia.ColorFilter.MakeMatrix(matrix);
+                const smoothingShader = makeSkinSmoothingShader(image, ...automaticSmoothingParameters(smoothingBlurRadius(image.width(), smoothing), smoothing));
+                try {
+                  blurPaint.setColorFilter(blurColorFilter);
+                  if (smoothingShader) blurPaint.setShader(smoothingShader);
+                  if (smoothingShader) {canvas.drawRect(Skia.XYWHRect(0, 0, regionWidth, regionHeight), blurPaint);}
+                } finally {
+                  blurPaint.dispose(); blurColorFilter.dispose(); smoothingShader?.dispose();
+                }
+              }
+              if (whitening > 0) {
+                const whiteningPaint = Skia.Paint();
+                const whiteningColorFilter = Skia.ColorFilter.MakeMatrix(localizedBrightnessMatrix(matrix, whitening * .72));
+                try {
+                  whiteningPaint.setColorFilter(whiteningColorFilter);
+                  whiteningPaint.setAlphaf(Math.min(.65, whitening * .65));
+                  canvas.drawImage(image, 0, 0, whiteningPaint);
+                } finally {
+                  whiteningPaint.dispose(); whiteningColorFilter.dispose();
+                }
+              }
+              if (rosy > 0) {
+                const rosyPaint = Skia.Paint(); const rosyFilter = Skia.ColorFilter.MakeMatrix(localizedRosyMatrix(matrix, rosy));
+                try { rosyPaint.setColorFilter(rosyFilter); rosyPaint.setAlphaf(Math.min(.62, rosy * .62)); canvas.drawImage(image, 0, 0, rosyPaint); }
+                finally { rosyPaint.dispose(); rosyFilter.dispose(); }
+              }
+            };
+            if (face.skinMask?.outer.length) {
+              const skin = makeSkinMaskPath(face.skinMask);
+              try {
+                drawWithSkinFeather(canvas, skin, region.width, draw);
+              } finally {
+                skin.dispose();
+              }
+            } else {
+              canvas.save();
+              try {
+                const rect = Skia.XYWHRect(clipped.x, clipped.y, clipped.width, clipped.height);
+                canvas.clipRRect(Skia.RRectXY(rect, clipped.width * .45, clipped.height * .45), ClipOp.Intersect, true);
+                draw();
+              } finally {
+                canvas.restore();
+              }
+            }
           }
-          const applyBrightening = (regions: FaceRegion[], amount: number, opacity: number) => {
+          const applyBrightening = (feature: 'eyes' | 'teeth', amount: number, opacity: number) => {
             if (amount <= 0) return;
+            const clip = makeBrushFeaturePath([face], feature);
+            if (!clip) return;
             const localPaint = Skia.Paint(); const localFilter = Skia.ColorFilter.MakeMatrix(localizedBrightnessMatrix(matrix, amount));
             try {
               localPaint.setColorFilter(localFilter); localPaint.setAlphaf(opacity);
-              for (const localRegion of regions) {
-                if (localRegion.width <= 0 || localRegion.height <= 0) continue;
-                canvas.save(); canvas.clipRRect(Skia.RRectXY(Skia.XYWHRect(localRegion.x, localRegion.y, localRegion.width, localRegion.height), localRegion.width * .48, localRegion.height * .48), ClipOp.Intersect, true); canvas.drawImage(image, 0, 0, localPaint); canvas.restore();
+              canvas.save();
+              try {
+                canvas.clipPath(clip, ClipOp.Intersect, true);
+                canvas.drawImage(image, 0, 0, localPaint);
+              } finally {
+                canvas.restore();
               }
-            } finally { localPaint.dispose(); localFilter.dispose(); }
+            } finally { localPaint.dispose(); localFilter.dispose(); clip.dispose(); }
           };
-          const brightEyes = Math.max(0, Math.min(1, face.brightEyes));
-          applyBrightening(face.eyes, brightEyes * .7, Math.min(.7, brightEyes * .7));
-          const teethWhitening = Math.max(0, Math.min(1, face.teethWhitening));
-          applyBrightening(face.mouth ? [face.mouth] : [], teethWhitening * .85, Math.min(.55, teethWhitening * .55));
           const darkCircle = Math.max(0, Math.min(1, face.darkCircle));
           if (darkCircle > 0) {
-          const eyePaint = Skia.Paint();
-          const eyeColorFilter = Skia.ColorFilter.MakeMatrix(localizedBrightnessMatrix(matrix, darkCircle));
-          try {
-            eyePaint.setColorFilter(eyeColorFilter);
-            for (const eyeRegion of face.underEyes) {
-              const eyeClip = {x: Math.max(0, eyeRegion.x), y: Math.max(0, eyeRegion.y), width: Math.min(eyeRegion.width, regionWidth - Math.max(0, eyeRegion.x)), height: Math.min(eyeRegion.height, regionHeight - Math.max(0, eyeRegion.y))};
-              if (eyeClip.width <= 0 || eyeClip.height <= 0) continue;
-              canvas.save();
-              canvas.clipRRect(Skia.RRectXY(Skia.XYWHRect(eyeClip.x, eyeClip.y, eyeClip.width, eyeClip.height), eyeClip.width * .5, eyeClip.height * .5), ClipOp.Intersect, true);
-              canvas.drawImage(image, 0, 0, eyePaint);
-              canvas.restore();
+            const eyePaint = Skia.Paint();
+            const eyeColorFilter = Skia.ColorFilter.MakeMatrix(darkCircleMatrix(matrix, darkCircle));
+            const protectedEyes = makeEyeProtectionPaths([face]);
+            try {
+              eyePaint.setColorFilter(eyeColorFilter);
+              for (const {region: eyeClip, opacity} of face.underEyes.flatMap(darkCircleLayers)) {
+                const oval = Skia.RRectXY(Skia.XYWHRect(eyeClip.x, eyeClip.y, eyeClip.width, eyeClip.height), eyeClip.width * .5, eyeClip.height * .5);
+                const clip = protectedRoundedPath(oval, protectedEyes);
+                eyePaint.setAlphaf(opacity);
+                canvas.save();
+                try {
+                  canvas.clipPath(clip, ClipOp.Intersect, true);
+                  canvas.drawImage(image, 0, 0, eyePaint);
+                } finally {
+                  canvas.restore();
+                  clip.dispose();
+                }
+              }
+            } finally {
+              eyePaint.dispose();
+              eyeColorFilter.dispose();
+              protectedEyes.forEach(path => path.dispose());
             }
-          } finally {
-            eyePaint.dispose(); eyeColorFilter.dispose();
           }
-        }
+          const brightEyes = Math.max(0, Math.min(1, face.brightEyes));
+          applyBrightening('eyes', brightEyes * .7, Math.min(.7, brightEyes * .7));
+          const teethWhitening = Math.max(0, Math.min(1, face.teethWhitening));
+          applyBrightening('teeth', teethWhitening * .85, Math.min(.55, teethWhitening * .55));
         }
         for (const stroke of brushStrokes) {
           if (!stroke.points.length) continue;
           const strokePaint = Skia.Paint();
-          const strokeMatrix = stroke.tool === 'rosy' ? localizedRosyMatrix(matrix, stroke.strength) : localizedBrightnessMatrix(matrix, stroke.tool === 'whitening' ? stroke.strength * .72 : stroke.tool === 'teethWhitening' ? stroke.strength * .85 : stroke.tool === 'brightEyes' ? stroke.strength * .7 : stroke.tool === 'darkCircle' ? stroke.strength : 0);
+          const strokeMatrix = stroke.tool === 'darkCircle' ? darkCircleMatrix(matrix, stroke.strength) : stroke.tool === 'rosy' ? localizedRosyMatrix(matrix, stroke.strength) : localizedBrightnessMatrix(matrix, stroke.tool === 'whitening' ? stroke.strength * .72 : stroke.tool === 'teethWhitening' ? stroke.strength * .85 : stroke.tool === 'brightEyes' ? stroke.strength * .7 : 0);
           const strokeColorFilter = Skia.ColorFilter.MakeMatrix(stroke.tool === 'smoothing' ? matrix : strokeMatrix);
-          const strokeSmoothing = stroke.tool === 'smoothing' ? makeSkinSmoothingFilter(smoothingBlurRadius(image.width(), stroke.strength), stroke.strength) : null;
+          const strokeSmoothing = stroke.tool === 'smoothing' ? makeSkinSmoothingShader(image, smoothingBlurRadius(image.width(), stroke.strength), stroke.strength) : null;
+          const protectedAreas = isSkinBrush(stroke.tool) ? makeBrushProtectionPaths(faces)
+            : stroke.tool === 'darkCircle' ? makeEyeProtectionPaths(faces) : [];
+          const feature = stroke.tool === 'brightEyes' ? makeBrushFeaturePath(faces, 'eyes')
+            : stroke.tool === 'teethWhitening' ? makeBrushFeaturePath(faces, 'teeth') : null;
           try {
-            strokePaint.setColorFilter(strokeColorFilter); if (strokeSmoothing) strokePaint.setImageFilter(strokeSmoothing);
+            strokePaint.setColorFilter(strokeColorFilter); if (strokeSmoothing) strokePaint.setShader(strokeSmoothing);
             for (const [layerIndex, layer] of BRUSH_FEATHER_LAYERS.entries()) {
               const builder = Skia.PathBuilder.Make();
               let strokePath: ReturnType<typeof Skia.Path.Make> | null = null;
               try {
                 addBrushDabs(builder, stroke.points, stroke.radius * layer.radius);
                 strokePaint.setAlphaf((stroke.tool === 'smoothing' ? 1 : Math.min(.78, stroke.strength * .78)) * featherLayerOpacity(layer.opacity, layerIndex, BRUSH_FEATHER_LAYERS.length, retouch.feather ?? 1));
-                strokePath = builder.detach();
-                canvas.save(); canvas.clipPath(strokePath, ClipOp.Intersect, true); canvas.drawImage(image, 0, 0, strokePaint); canvas.restore();
+                strokePath = clipBrushToFeature(protectBrushPath(builder.detach(), protectedAreas), feature);
+                canvas.save();
+                canvas.clipPath(strokePath, ClipOp.Intersect, true);
+                if (strokeSmoothing) canvas.drawRect(Skia.XYWHRect(0, 0, regionWidth, regionHeight), strokePaint);
+                else canvas.drawImage(image, 0, 0, strokePaint);
+                canvas.restore();
               } finally {strokePath?.dispose(); builder.dispose();}
             }
-          } finally {strokePaint.dispose(); strokeColorFilter.dispose(); strokeSmoothing?.dispose();}
+          } finally {feature?.dispose(); protectedAreas.forEach(path => path.dispose()); strokePaint.dispose(); strokeColorFilter.dispose(); strokeSmoothing?.dispose();}
         }
         for (const spot of healSpots) {
           if (spot.x + spot.radius < 0 || spot.y + spot.radius < 0 || spot.x - spot.radius > regionWidth || spot.y - spot.radius > regionHeight) continue;
@@ -166,18 +198,26 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
      const c=target.getCanvas();
      c.translate(size.width/2,size.height/2);
      const scale=size.width/(rotated?ch:cw)*straightenCoverScale(cw,ch,geometry.straighten);
-     c.scale(scale,scale); c.rotate(geometry.rotation+geometry.straighten,0,0);
+     c.scale(scale,scale);
      if(geometry.mirrored)c.scale(-1,1);
+     c.rotate(geometry.rotation+geometry.straighten,0,0);
      c.translate(-cw/2,-ch/2);
      c.concat(perspectiveMatrix(cw,ch,geometry.perspectiveVertical,geometry.perspectiveHorizontal));
-     c.translate(-crop.startX,-crop.startY); c.drawImage(edited,0,0);
+     c.translate(-crop.startX, -crop.startY);
+     if (scale !== 1 || geometry.straighten || geometry.perspectiveVertical || geometry.perspectiveHorizontal) {
+      c.drawImageOptions(edited, 0, 0, FilterMode.Linear, MipmapMode.None);
+     } else {
+      c.drawImage(edited, 0, 0);
+     }
      target.flush(); await checkpoint(runtime,.9);
      const snapshot=target.makeImageSnapshot();
+     let stretched = snapshot;
      try {
-      const bytes=snapshot.encodeToBytes(ImageFormat.JPEG,options.quality);
+      stretched = renderVerticalStretch(snapshot, geometry.verticalStretch);
+      const bytes=stretched.encodeToBytes(ImageFormat.JPEG,options.quality);
       output=new File(Paths.cache,`bfcam-edited-${Date.now()}.jpg`);
       output.create({overwrite:true}); output.write(bytes);
-     } finally {snapshot.dispose();}
+     } finally {if (stretched !== snapshot) stretched.dispose(); snapshot.dispose();}
     } finally {target.dispose();}
    } finally {edited.dispose();}
   } finally {reshapeLayers.forEach(layer=>{layer.paint.dispose();layer.filter.dispose();});paint.dispose();colorFilter.dispose();surface.dispose();}

@@ -85,3 +85,38 @@ export function mapOutputPointToReshapeSource(point: RetouchPoint, faces: FaceRe
   }
   return mapped;
 }
+
+// Include a margin around the influence and any pixels sampled by the warp.
+export function reshapePreviewBounds(passes: Array<Record<string, unknown>>): FaceRegion | undefined {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  const include = (x: number, y: number, w: number, h: number) => {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x + w);
+    bottom = Math.max(bottom, y + h);
+  };
+  for (const uniforms of passes) {
+    const faces = uniforms.faceRects as number[][];
+    for (const [index, [x, y, w, h]] of faces.slice(0, Number(uniforms.faceCount)).entries()) {
+      include(x - w * .25 - 2, y - h * .25 - 2, w * 1.5 + 4, h * 1.5 + 4);
+      for (const key of ['leftEyes', 'rightEyes', 'noses']) {
+        const feature = (uniforms[key] as number[][])[index];
+        const [fx, fy, rx, ry] = feature;
+        if (rx > 0 && ry > 0) include(fx - rx * 1.2 - 2, fy - ry * 1.2 - 2, rx * 2.4 + 4, ry * 2.4 + 4);
+      }
+    }
+    const points = uniforms.manualWarpPoints as number[][];
+    const vectors = uniforms.manualWarpVectors as number[][];
+    points.slice(0, Number(uniforms.manualWarpCount)).forEach(([x, y, radius, kind], i) => {
+      const [dx, dy, strength] = vectors[i];
+      const offsetX = kind < 2.5 ? dx * strength : 0;
+      const offsetY = kind < 2.5 ? dy * strength : 0;
+      const padding = Math.max(1, radius) * 1.22 + Math.hypot(offsetX, offsetY) + 2;
+      include(x + offsetX * .5 - padding, y + offsetY * .5 - padding, padding * 2, padding * 2);
+    });
+  }
+  return Number.isFinite(left) ? {x: left, y: top, width: right - left, height: bottom - top} : undefined;
+}

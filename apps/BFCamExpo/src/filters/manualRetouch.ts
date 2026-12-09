@@ -1,4 +1,7 @@
-import type {HealSpot, ManualBrushStroke, ManualWarpStroke, RetouchPoint} from './index';
+import type {FaceRegion, HealSpot, ManualBrushStroke, ManualWarpStroke, RetouchPoint} from './index';
+
+export const isSkinBrush = (tool: ManualBrushStroke['tool']) =>
+  tool === 'smoothing' || tool === 'whitening' || tool === 'rosy';
 
 export const MAX_MANUAL_WARPS = 48;
 
@@ -43,7 +46,7 @@ export function featherLayerOpacity(opacity: number, layerIndex: number, layerCo
   return layerIndex === layerCount - 1 ? opacity : opacity * amount;
 }
 
-export const smoothingBlurRadius = (imageWidth: number, strength: number) => Math.max(1, imageWidth * .004 * Math.max(0, Math.min(1, strength)));
+export const smoothingBlurRadius = (imageWidth: number, strength: number) => Math.max(1, imageWidth * .004 * Math.max(.375, Math.min(1, strength)));
 
 export function addBrushDabs(path: {addCircle(x: number, y: number, radius: number): void}, points: RetouchPoint[], radius: number, scale = 1, offsetX = 0, offsetY = 0) {
   const dabRadius = Math.max(.5, radius * scale);
@@ -67,9 +70,10 @@ export function addBrushDabs(path: {addCircle(x: number, y: number, radius: numb
 export function warpEndFromDrag(start: RetouchPoint, dx: number, dy: number, scale: number, zoom: number, rotation: number, mirrored: boolean): RetouchPoint {
   const divisor = Math.max(.0001, scale * zoom);
   const angle = -rotation * Math.PI / 180;
-  const x = (dx * Math.cos(angle) - dy * Math.sin(angle)) / divisor;
-  const y = (dx * Math.sin(angle) + dy * Math.cos(angle)) / divisor;
-  return {x: start.x + (mirrored ? -x : x), y: start.y + y};
+  const displayX = mirrored ? -dx : dx;
+  const x = (displayX * Math.cos(angle) - dy * Math.sin(angle)) / divisor;
+  const y = (displayX * Math.sin(angle) + dy * Math.cos(angle)) / divisor;
+  return {x: start.x + x, y: start.y + y};
 }
 
 export function appendBrushPoint(stroke: ManualBrushStroke, point: RetouchPoint) {
@@ -86,24 +90,52 @@ export function commitDraftBrush(strokes: ManualBrushStroke[], draft: ManualBrus
   return draft ? [...strokes, draft] : strokes;
 }
 
-export function eraseManualRetouchAt(input: {brushStrokes: ManualBrushStroke[]; healSpots: HealSpot[]; warpStrokes: ManualWarpStroke[]}, point: RetouchPoint, radius: number) {
+export function eraseManualRetouch(
+  input: {brushStrokes: ManualBrushStroke[]; healSpots: HealSpot[]; warpStrokes: ManualWarpStroke[]},
+  path: RetouchPoint[],
+  radius: number,
+) {
   const safeRadius = Math.max(1, Number.isFinite(radius) ? radius : 1);
+  const touches = (point: RetouchPoint, padding: number) => path.some((end, index) => {
+    const start = path[index - 1] ?? end;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const progress = lengthSquared > 0
+      ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared))
+      : 0;
+    return Math.hypot(point.x - start.x - dx * progress, point.y - start.y - dy * progress) <= safeRadius + padding;
+  });
+
+  let brushChanged = false;
   const brushStrokes = input.brushStrokes.flatMap(stroke => {
     const runs: ManualBrushStroke[] = [];
     let points: RetouchPoint[] = [];
-    const flush = () => {if (points.length) runs.push({...stroke, points}); points = [];};
-    for (const sample of stroke.points) {
-      if (distance(sample, point) <= safeRadius + stroke.radius * .45) flush();
-      else points.push(sample);
-    }
+    let changed = false;
+    const flush = () => {
+      if (points.length) runs.push({...stroke, points});
+      points = [];
+    };
+    addBrushDabs({
+      addCircle(x, y) {
+        const sample = {x, y};
+        if (touches(sample, stroke.radius * .45)) {
+          changed = true;
+          flush();
+        } else {
+          points.push(sample);
+        }
+      },
+    }, stroke.points, stroke.radius);
+    if (!changed) return [stroke];
+    brushChanged = true;
     flush();
     return runs;
   });
-  return {
-    brushStrokes,
-    healSpots: input.healSpots.filter(spot => distance(spot, point) > safeRadius + spot.radius * .45),
-    warpStrokes: input.warpStrokes.filter(stroke => distance(stroke, point) > safeRadius + stroke.radius * .35),
-  };
+  const healSpots = input.healSpots.filter(spot => !touches(spot, spot.radius * .45));
+  const warpStrokes = input.warpStrokes.filter(stroke => !touches(stroke, stroke.radius * .35));
+  if (!brushChanged && healSpots.length === input.healSpots.length && warpStrokes.length === input.warpStrokes.length) return input;
+  return {brushStrokes, healSpots, warpStrokes};
 }
 
 export function makeWarpStroke(tool: ManualWarpStroke['tool'], start: RetouchPoint, end: RetouchPoint, radius: number, strength: number): ManualWarpStroke {
@@ -127,4 +159,22 @@ export function manualWarpUniforms(strokes: ManualWarpStroke[]) {
     manualWarpPoints: pad(active.map(stroke => [stroke.x, stroke.y, stroke.radius, toolCode(stroke.tool)])),
     manualWarpVectors: pad(active.map(stroke => [stroke.dx, stroke.dy, stroke.strength, 0])),
   };
+}
+
+export function darkCircleLayers(region: FaceRegion) {
+  // Each pass needs enough opacity to survive 8-bit compositing at low strength.
+  return [
+    {radius: 1, opacity: .10},
+    {radius: .83, opacity: .17},
+    {radius: .66, opacity: .22},
+    {radius: .49, opacity: .25},
+  ].map(({radius, opacity}) => ({
+    opacity,
+    region: {
+      x: region.x + region.width * (1 - radius) / 2,
+      y: region.y + region.height * (1 - radius) / 2,
+      width: region.width * radius,
+      height: region.height * radius,
+    },
+  }));
 }

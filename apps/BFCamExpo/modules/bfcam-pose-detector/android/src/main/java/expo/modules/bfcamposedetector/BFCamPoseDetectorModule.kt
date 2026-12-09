@@ -205,6 +205,7 @@ class BFCamPoseDetectorModule : Module() {
                       "width" to box.width().toDouble(),
                       "height" to box.height().toDouble()
                     ),
+                    "yawAngle" to face.headEulerAngleY.toDouble(),
                     "landmarks" to landmarks.mapNotNull { (name, type) ->
                       face.getLandmark(type)?.position?.let { name to mapOf("x" to it.x.toDouble(), "y" to it.y.toDouble()) }
                     }.toMap(),

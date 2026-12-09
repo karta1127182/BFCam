@@ -1,3 +1,5 @@
+import type {VerticalStretch} from './verticalStretchModel';
+
 export const identity = [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0];
 const tone = (red: number, green: number, blue: number, redOffset = 0, greenOffset = 0, blueOffset = 0) => [red,0,0,0,redOffset, 0,green,0,0,greenOffset, 0,0,blue,0,blueOffset, 0,0,0,1,0];
 export const filters = [
@@ -95,10 +97,10 @@ export function filterMatrix(index: number, strength: number) {
 
 export type PhotoAdjustments = {exposure: number; contrast: number; saturation: number; temperature: number; highlights: number; shadows: number; fade: number};
 export type CropAspect = 'original' | '1:1' | '4:3' | '3:2' | '9:16';
-export type PhotoGeometry = {rotation: 0 | 90 | 180 | 270; straighten: number; perspectiveVertical: number; perspectiveHorizontal: number; cropAspect: CropAspect; mirrored: boolean; cropZoom: number; cropOffsetX: number; cropOffsetY: number};
+export type PhotoGeometry = {verticalStretch?: VerticalStretch; rotation: 0 | 90 | 180 | 270; straighten: number; perspectiveVertical: number; perspectiveHorizontal: number; cropAspect: CropAspect; mirrored: boolean; cropZoom: number; cropOffsetX: number; cropOffsetY: number};
 export type FaceRegion = {x: number; y: number; width: number; height: number};
 export type RetouchPoint = {x: number; y: number};
-export type SkinMask = {outer: RetouchPoint[]; exclusions: RetouchPoint[][]};
+export type SkinMask = {outer: RetouchPoint[]; exclusions: RetouchPoint[][]; eyeExclusions?: RetouchPoint[][]; eyeContours?: RetouchPoint[][]; mouthInterior?: RetouchPoint[]};
 export type HealSpot = {x: number; y: number; sourceX: number; sourceY: number; radius: number; strength: number};
 export type ManualBrushTool = 'smoothing' | 'whitening' | 'rosy' | 'brightEyes' | 'teethWhitening' | 'darkCircle';
 export type ManualWarpTool = 'slimFace' | 'chin' | 'largeEyes' | 'smallNose';
@@ -167,9 +169,9 @@ export function positionedCropRect(width: number, height: number, cropAspect: Cr
 
 export function repositionCropFromDisplayDrag(geometry: PhotoGeometry, imageWidth: number, imageHeight: number, displayDx: number, displayDy: number, previewScale: number) {
   const angle = -geometry.rotation * Math.PI / 180;
-  let sourceDx = (displayDx * Math.cos(angle) - displayDy * Math.sin(angle)) / Math.max(.0001, previewScale);
-  const sourceDy = (displayDx * Math.sin(angle) + displayDy * Math.cos(angle)) / Math.max(.0001, previewScale);
-  if (geometry.mirrored) sourceDx = -sourceDx;
+  const dx = geometry.mirrored ? -displayDx : displayDx;
+  const sourceDx = (dx * Math.cos(angle) - displayDy * Math.sin(angle)) / Math.max(.0001, previewScale);
+  const sourceDy = (dx * Math.sin(angle) + displayDy * Math.cos(angle)) / Math.max(.0001, previewScale);
   const rect = positionedCropRect(imageWidth, imageHeight, geometry.cropAspect, geometry.rotation, geometry.cropZoom, geometry.cropOffsetX, geometry.cropOffsetY);
   const horizontalTravel = Math.max(0, imageWidth - (rect.endX - rect.startX));
   const verticalTravel = Math.max(0, imageHeight - (rect.endY - rect.startY));
@@ -225,4 +227,10 @@ export function editMatrix(filterIndex: number, strength: number, adjustments: P
     0,0,0,1,0,
   ];
   return multiplyMatrices(toneMatrix, multiplyMatrices(saturationMatrix, filterMatrix(filterIndex, strength)));
+}
+
+export function darkCircleMatrix(base: number[], amount: number) {
+  const value = Math.max(0, Math.min(1, Number.isFinite(amount) ? amount : 0));
+  const r=value*.16, g=value*.125, b=value*.105;
+  return multiplyMatrices([1-r,0,0,0,r, 0,1-g,0,0,g, 0,0,1-b,0,b, 0,0,0,1,0], base);
 }
