@@ -21,7 +21,7 @@
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 |
 | CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts) | 同步背景構圖策略；原生回傳全部物件框而非僅美食。 |
 | CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | 同步人物／寵物策略；原生 cat／dog 物件標籤是否可用須實機確認，不足時退回基本推薦。 |
-| CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx) | 盤杯各 0～4、五種排列、三種角度及 iOS CoreMotion 自動角度；可拖曳縮放與旋轉的 SVG 輪廓。 |
+| CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx) | 盤杯各 0～4、五種排列、三種角度及 iOS CoreMotion 自動角度；可拖曳縮放與旋轉的 SVG 輪廓。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。 |
 | CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 取景以人臉位置、大小與邊距評分。iOS 進入智慧構圖即保留右上角分數卡，等候人臉時顯示「–/100」。選構圖與姿勢時用可用的預覽幀更新分數，姿勢追蹤可改用照片分析。iPhone 單張人臉分數達 80 且連續兩次有效後，開始 3 秒自動快門倒數；多人姿勢使用手動快門。開啟自動快門時若正在調整輪廓，會先完成調整。 |
 | CMP-008 | 智慧構圖狀態與清除 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 讀取場景後由使用者選構圖，選完直接進入姿勢清單；可返回上一步或直接重試場景。 |
 | CMP-009 | 構圖分類瀏覽 | [src/templates/categories.ts](src/templates/categories.ts) | 新增靠牆、樓梯構圖分類；篩選保留原陣列索引，並補上 Expo 額外模板的分類。構圖縮圖沿用目前選取的姿勢，依各模板顯示站位、角度與參考線。 |
@@ -208,3 +208,9 @@ POS-004、CMP-007，相關 CAM-008。人物輪廓顯示時，iOS 以取景右側
 ## 2026-12-02 iOS 取景按鈕與提示外觀
 
 CAM-006、CAM-008，相關 CAM-003、CAM-004、CMP-006、CMP-007。相簿、快門與翻轉鏡頭在同一列，智慧構圖與拍攝工具共用一列。展開後的五項工具平均排列，取景倍率集中為一組。美食提示框和快門就緒狀態採暖色系，與構圖提示卡的中性色外框搭配。
+
+## 2026-12-09 餐盤構圖
+
+CMP-006，相關 CAM-006。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。
+
+程式檢查：兩版 TypeScript、7 項美食構圖測試通過。實機驗收：尚未進行。APK／AAB：未產出。
