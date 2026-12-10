@@ -15,6 +15,7 @@ export type OutlinePlacement = {
   centerY: number;
   scale: number;
   rotation: number;
+  mirrored?: boolean;
 };
 
 export type OutlinePlacementReader = () => OutlinePlacement;
@@ -52,13 +53,13 @@ function pairVisibleJoints(reference: readonly ReferenceJoint[], pose: Normalize
     torsoCount >= requiredTorso ? pairs : [];
 }
 
-export function matchReferencePoseDetails(reference: readonly ReferenceJoint[], pose: NormalizedPose | null, aspect = 1, rotation = 0): {
+export function matchReferencePoseDetails(reference: readonly ReferenceJoint[], pose: NormalizedPose | null, aspect = 1, rotation = 0, expectedMirrored?: boolean): {
   status: 'waiting' | 'adjust' | 'ready'; mirrored: boolean;
 } {
   if (!Number.isFinite(aspect) || aspect <= 0) return {status: 'waiting', mirrored: false};
   const radians = -rotation * Math.PI / 180;
   let hasRequired = false;
-  for (const mirrored of [false, true]) {
+  for (const mirrored of expectedMirrored === undefined ? [false, true] : [expectedMirrored]) {
     const pairs = pairVisibleJoints(reference, pose, mirrored);
     if (!pairs.length) continue;
     const target = normalize(pairs.map(({joint: [, x, y]}) => ({x, y})));
@@ -93,7 +94,7 @@ function outlineProjection(artwork: PoseArtwork, outline: OutlinePlacement) {
   };
 }
 
-export function outlineFaceTarget(artwork: PoseArtwork, outline: OutlinePlacement, mirrored = false) {
+export function outlineFaceTarget(artwork: PoseArtwork, outline: OutlinePlacement, mirrored = outline.mirrored ?? false) {
   const project = outlineProjection(artwork, outline);
   const nose = artwork.joints.find(([name]) => name === 'nose');
   if (!project || !nose) return undefined;
@@ -119,7 +120,7 @@ export function assessOutlinePlacement(
   pose: NormalizedPose | null,
   frame: Size,
   outline: OutlinePlacement | null | undefined,
-  mirrored = false,
+  mirrored = outline?.mirrored ?? false,
 ): 'waiting' | 'ready' | 'left' | 'right' | 'up' | 'down' | 'closer' | 'farther' {
   if (!outline || !Number.isFinite(frame.width) || !Number.isFinite(frame.height) ||
       frame.width <= 0 || frame.height <= 0) return 'waiting';
@@ -162,7 +163,7 @@ export function matchOutlineGroup(
   return [[poses[0], poses[1]], [poses[1], poses[0]]].some(order =>
     artwork.people.every((joints, index) => {
       const pose = order[index];
-      const result = matchReferencePoseDetails(joints, pose, frame.width / frame.height, outline.rotation);
+      const result = matchReferencePoseDetails(joints, pose, frame.width / frame.height, outline.rotation, outline.mirrored || undefined);
       // Per-person mirroring would move one subject to the other side of the
       // group image. Keep the guide as drawn for group placement.
       return result.status === 'ready' &&

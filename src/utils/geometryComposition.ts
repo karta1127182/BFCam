@@ -2,7 +2,7 @@ import type {NormalizedPose, PoseLandmarkName} from './poseDetection';
 import {compositionTemplates} from '../templates';
 import {classifyHumanPosture} from './humanOutline';
 
-export type GeometryDecision = {templateIndex: number; title: string; reason: string};
+export type GeometryDecision = {templateIndex: number; title: string; reason: string; mirrorComposition?: boolean};
 export type GrayImage = {width: number; height: number; pixels: number[]};
 type Point = {x: number; y: number};
 export type ImageLine = {a: Point; b: Point; strength: number};
@@ -65,7 +65,8 @@ function recommendCurveComposition({width, height, pixels}: GrayImage): Geometry
   });
   const [first, second, third] = bands.slice(1).map((x, i) => x - bands[i]);
   if ([first, second, third].every(offset => Math.abs(offset) >= .085) && first * second < 0 && second * third < 0) {
-    return decision('s-curve', 'S 型', '畫面有連續往復彎曲的邊線，可沿曲線安排視覺動線。');
+    return {...decision('s-curve', 'S 型', '畫面有連續往復彎曲的邊線，可沿曲線安排視覺動線。'),
+      mirrorComposition: first > 0};
   }
   return null;
 }
@@ -91,8 +92,8 @@ export function recommendSkeletonComposition(pose: NormalizedPose | null, width:
   if (Boolean(extension(lw)) !== Boolean(extension(rw))) {
     const hand = extension(lw) ? lw! : rw!;
     return hand.x > shoulder.x
-      ? decision('negative-space', '骨架・向右留白', '手臂向右延伸，建議人物靠左，右側保留動作空間。')
-      : decision('rule-of-thirds', '骨架・向左留白', '手臂向左延伸，建議人物靠右三分線，左側保留動作空間。');
+      ? {...decision('negative-space', '骨架・向右留白', '手臂向右延伸，建議人物靠左，右側保留動作空間。'), mirrorComposition: false}
+      : {...decision('negative-space', '骨架・向左留白', '手臂向左延伸，建議人物靠右，左側保留動作空間。'), mirrorComposition: true};
   }
   const la = get('leftAnkle'); const ra = get('rightAnkle');
   const le = get('leftElbow'); const re = get('rightElbow');
@@ -157,11 +158,10 @@ export function extractDominantLines(image: GrayImage): ImageLine[] {
   return lines.sort((a, b) => b.strength - a.strength);
 }
 
-export function recommendLineComposition(image: GrayImage): GeometryDecision | null {
+export function recommendLineComposition(image: GrayImage, lines = extractDominantLines(image)): GeometryDecision | null {
   if (!validGrayImage(image)) return null;
   const curve = recommendCurveComposition(image);
   if (curve) return curve;
-  const lines = extractDominantLines(image);
   if (!lines.length) return null;
   const angle = (l: ImageLine) => Math.atan2(Math.abs((l.b.y - l.a.y) * image.height), Math.abs((l.b.x - l.a.x) * image.width));
   const horizontals = lines.filter(l => angle(l) < .15 && Math.abs(l.b.x - l.a.x) > .5);
@@ -188,7 +188,7 @@ export function recommendLineComposition(image: GrayImage): GeometryDecision | n
     const a = diagonal[i]; const b = diagonal[j];
     const ax = a.b.x - a.a.x; const ay = a.b.y - a.a.y; const bx = b.b.x - b.a.x; const by = b.b.y - b.a.y;
     const cross = ax * by - ay * bx;
-    if (Math.abs(cross) < .08) continue;
+    if (Math.abs(cross) < .08 || Math.abs(cross) / (Math.hypot(ax, ay) * Math.hypot(bx, by)) < .35) continue;
     const t = ((b.a.x - a.a.x) * by - (b.a.y - a.a.y) * bx) / cross;
     const x = a.a.x + t * ax; const y = a.a.y + t * ay;
     if (x > .15 && x < .85 && y > .1 && y < .85
@@ -197,8 +197,67 @@ export function recommendLineComposition(image: GrayImage): GeometryDecision | n
   }
   if (horizontals.length && horizontals[0].strength >= lines[0].strength * .65)
     return decision('rule-of-thirds', '線條・水平三分構圖', '偵測到主要水平線，建議將它安排在上方或下方三分線；不一定是地平線。');
-  if (diagonal.length && diagonal[0].strength >= lines[0].strength * .65)
-    return decision('diagonal', '線條・對角線構圖', '主要線條呈斜向，建議依斜線方向安排畫面。');
+  const dominantDiagonal = diagonal[0];
+  if (dominantDiagonal && dominantDiagonal.strength >= lines[0].strength * .65) {
+    const {a, b} = dominantDiagonal;
+    return {...decision('diagonal', '線條・對角線構圖', '主要線條呈斜向，建議依斜線方向安排畫面。'),
+      mirrorComposition: (b.x - a.x) * (b.y - a.y) > 0};
+  }
   if (verticals.length) return decision('centered', '線條・垂直置中', '主要直線呈垂直方向，建議保持相機水平並平衡左右空間。');
   return null;
+}
+
+export function hasDominantHorizon(lines: ImageLine[], image: GrayImage): boolean {
+  return lines.some(({a, b, strength}) =>
+    Math.abs(a.x - b.x) >= .6 && Math.abs(a.y - b.y) * image.height <= Math.abs(a.x - b.x) * image.width * .12
+    && (a.y + b.y) / 2 >= .25 && (a.y + b.y) / 2 <= .75 && strength >= lines[0].strength * .65);
+}
+
+export function recommendCameraAngle(
+  gravityZ: number | null | undefined, mirrored: boolean, tabletop: boolean, lines: ImageLine[], image?: GrayImage | null,
+): GeometryDecision | null {
+  if (gravityZ == null || !Number.isFinite(gravityZ) || Math.abs(gravityZ) > 1) return null;
+  const downward = mirrored ? -gravityZ : gravityZ;
+  if (Math.abs(downward) < Math.sin(Math.PI / 10)) return null;
+
+  // Compare the width between two long upright edges over their shared height.
+  const uprights = image ? lines.flatMap(({a, b}) => {
+    const [top, bottom] = a.y < b.y ? [a, b] : [b, a];
+    return bottom.y - top.y >= .4 && Math.abs(bottom.x - top.x) * image.width <= (bottom.y - top.y) * image.height * .45
+      ? [{top, bottom}] : [];
+  }) : [];
+  const converges = uprights.some((left, index) => uprights.slice(index + 1).some(right => {
+    const start = Math.max(left.top.y, right.top.y);
+    const end = Math.min(left.bottom.y, right.bottom.y);
+    if (end - start < .35) return false;
+    const xAt = ({top, bottom}: typeof left, y: number) => top.x + (bottom.x - top.x) * (y - top.y) / (bottom.y - top.y);
+    const topWidth = xAt(right, start) - xAt(left, start);
+    const bottomWidth = xAt(right, end) - xAt(left, end);
+    return topWidth * bottomWidth > 0 && Math.max(Math.abs(topWidth), Math.abs(bottomWidth)) >= .25
+      && (Math.abs(topWidth) - Math.abs(bottomWidth)) * Math.sign(downward) >= .07;
+  }));
+  if (downward > 0 && (tabletop || converges)) {
+    return decision('high-angle', '高角度', '手機向下傾斜，可從較高的位置取景並保留場景空間。');
+  }
+  if (downward < 0 && converges) {
+    return decision('low-angle', '低角度', '手機向上傾斜，可從較低的位置取景並利用向上匯聚的線條。');
+  }
+  return null;
+}
+
+export function hasQuietSideBackground(image: GrayImage, left: boolean): boolean {
+  if (!validGrayImage(image)) return false;
+  const {width, height, pixels} = image;
+  let edges = 0;
+  let samples = 0;
+  const start = left ? 1 : Math.ceil(width * .4);
+  const end = left ? Math.floor(width * .6) : width - 1;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = start; x < end; x++) {
+      const i = y * width + x;
+      if (Math.abs(pixels[i + 1] - pixels[i - 1]) + Math.abs(pixels[i + width] - pixels[i - width]) >= 50) edges++;
+      samples++;
+    }
+  }
+  return samples > 0 && edges / samples <= .06;
 }

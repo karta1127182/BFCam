@@ -76,3 +76,23 @@ test('gives the main plate more room while keeping clear space around the cup', 
   expect(plate.radius).toBeGreaterThan(diagonalPlate.radius);
   expect(plate.x + plate.radius).toBeLessThan(cup.x - cup.radius);
 });
+
+test('recommends a centered main plate for three plates and two cups', () => {
+  const config = {plates: 3, cups: 2, arrangement: 'auto' as const};
+  const [main, left, right, leftCup, rightCup] = foodPlacements(config);
+  expect(main.x).toBe(.5);
+  expect(main.radius).toBeGreaterThan(Math.max(left.radius, right.radius));
+  expect(left.y).toBeGreaterThan(main.y);
+  expect(right.y).toBeGreaterThan(main.y);
+  expect(Math.max(leftCup.y, rightCup.y)).toBeLessThan(main.y);
+});
+
+test('offers staggered placement for three plates and two cups', () => {
+  const config = {plates: 3, cups: 2, arrangement: 'staggered' as const};
+  expect(normalizeFoodComposition(config)).toEqual(config);
+  const [main, second, third] = foodPlacements(config);
+  expect(main.x).toBeLessThan(second.x);
+  expect(main.y).toBeGreaterThan(second.y);
+  expect(second.y).toBeGreaterThan(third.y);
+  expect(normalizeFoodComposition({...config, cups: 1}).arrangement).toBe('auto');
+});

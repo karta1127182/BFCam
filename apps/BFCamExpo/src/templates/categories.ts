@@ -28,6 +28,7 @@ export const templateCategories: Record<string, readonly Category[]> = {
   'layered-landscape': ['travel'], horizon: ['travel'],
   'overhead-flatlay': ['food', 'detail'], 'food-triangle': ['food', 'detail'],
   'golden-ratio': ['portrait', 'travel', 'street', 'architecture', 'food', 'detail'],
+  'high-low-subjects': ['portrait'],
 };
 export function templatesForCategory(category: CompositionCategoryId) {
   // Keep the original index for the existing callback and saved selections.

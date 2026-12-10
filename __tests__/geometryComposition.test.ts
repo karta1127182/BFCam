@@ -2,6 +2,9 @@ import {extractDominantLines, recommendLineComposition, recommendSkeletonComposi
 import {buildSubjectRecommendations} from '../src/utils/subjectComposition';
 import type {NormalizedPose, PoseLandmarkName} from '../src/utils/poseDetection';
 import {compositionTemplates} from '../src/templates';
+import {orientComposition} from '../src/utils/compositionMirror';
+import {buildSubjectRecommendations as buildExpoRecommendations} from '../apps/BFCamExpo/src/utils/subjectComposition';
+import {compositionTemplates as expoTemplates} from '../apps/BFCamExpo/src/templates';
 
 function skeleton(changes: Partial<Record<PoseLandmarkName, [number, number]>> = {}): NormalizedPose {
   const points: Partial<Record<PoseLandmarkName, [number, number]>> = {
@@ -33,7 +36,9 @@ test('bone geometry selects upright, leaning, triangular and seated compositions
 test('one-sided extension reserves space in display coordinates, including front camera', () => {
   const pose = skeleton({rightWrist: [.95, .3]});
   expect(id(recommendSkeletonComposition(pose, 1000, 1000))).toBe('negative-space');
-  expect(id(recommendSkeletonComposition(pose, 1000, 1000, true))).toBe('rule-of-thirds');
+  const flipped = recommendSkeletonComposition(pose, 1000, 1000, true);
+  expect(id(flipped)).toBe('negative-space');
+  expect(flipped?.mirrorComposition).toBe(true);
 });
 
 test('rejects unreliable bones and keeps angles independent of aspect ratio', () => {
@@ -60,16 +65,16 @@ test('blank, tiny, invalid and short disconnected edges do not claim a strong co
   expect(recommendLineComposition(image([[.1, .4, .15, .4], [.8, .4, .85, .4]]))).toBeNull();
 });
 
-test('people take priority over background, while empty scenes use lines without a person outline', () => {
+test('a strong diagonal is recommended with or without a detected person', () => {
   const input = {faces: [], width: 1000, height: 1000, pose: skeleton(), labels: [{text: 'Mountain', confidence: .95}], objects: [], mirrored: false,
     geometryImage: image([[.1, .85, .9, .15]])};
-  expect(id(buildSubjectRecommendations(input)[0])).toBe('centered');
+  expect(id(buildSubjectRecommendations(input)[0])).toBe('diagonal');
   expect(id(buildSubjectRecommendations({...input, pose: null})[0])).toBe('diagonal');
   expect(buildSubjectRecommendations({...input, pose: null})[0].showSilhouette).toBe(false);
-  expect(id(buildSubjectRecommendations({...input, pose: null, labels: [{text: 'Person', confidence: .95}]})[0])).toBe('centered');
+  expect(id(buildSubjectRecommendations({...input, pose: null, labels: [{text: 'Person', confidence: .95}]})[0])).toBe('diagonal');
 });
 
-test('every manual template is reachable as the first smart recommendation', () => {
+test('every template is reachable in smart recommendations', () => {
   const sample: Parameters<typeof buildSubjectRecommendations>[0] = {
     faces: [], width: 1000, height: 1000, pose: null, labels: [], objects: [], mirrored: false,
   };
@@ -90,23 +95,138 @@ test('every manual template is reachable as the first smart recommendation', () 
     'negative-space': {pose: skeleton({rightWrist: [.95, .3]})},
     diagonal: {geometryImage: image([[.1, .85, .9, .15]])},
     frame: {geometryImage: image([[.2, .15, .2, .85], [.8, .15, .8, .85], [.2, .15, .8, .15], [.2, .85, .8, .85]])},
-    'low-angle': {faces: [face], faceAngles: {pitch: -24, yaw: 0}},
-    'high-angle': {faces: [face], faceAngles: {pitch: 24, yaw: 0}},
+    'low-angle': {faces: [face], cameraGravityZ: -.5, geometryImage: image([[.36, .1, .18, .9], [.64, .1, .82, .9]])},
+    'high-angle': {cameraGravityZ: .5, labels: [{text: 'Food', confidence: .95}]},
     triangle: {pose: skeleton({leftAnkle: [.2, .9], rightAnkle: [.8, .9]})},
     's-curve': {geometryImage: curved},
     'leading-lines': {geometryImage: image([[.1, .95, .5, .3], [.9, .95, .5, .3]])},
     symmetry: {geometryImage: image([[.2, .1, .2, .9], [.8, .1, .8, .9]])},
     foreground: {labels: landscape, objects: [{x: .01, y: .64, width: .25, height: .32, labels: [{text: 'Plant', confidence: .9}]}]},
     'wide-scene-person': {labels: landscape, faces: [{...face, width: 80, height: 100}]},
-    'gaze-space': {faces: [face], faceAngles: {pitch: 0, yaw: 32}},
+    'gaze-space': {faces: [face], faceAngles: {yaw: 32}},
     reflection: {labels: [{text: 'Lake', confidence: .9}], geometryImage: reflection},
     'fill-frame': {labels: bottle, objects: [{x: .14, y: .22, width: .72, height: .52, labels: bottle}]},
     'golden-ratio': {labels: bottle, objects: [{x: .518, y: .282, width: .20, height: .20, labels: bottle}]},
+    'golden-spiral': {labels: [{text: 'Coffee', confidence: .95}]},
+    'minimal-space': {geometryImage: image([]), objects: [{x: .1, y: .6, width: .16, height: .2, labels: [{text: 'Plant', confidence: .9}]}]},
+    'layered-landscape': {labels: landscape},
+    horizon: {labels: [{text: 'Lake', confidence: .95}]},
+    'overhead-flatlay': {labels: [{text: 'Food', confidence: .95}]},
+    'food-triangle': {labels: [{text: 'Dinner', confidence: .95}]},
     'high-low-subjects': {faces: [face], objects: [{x: .62, y: .55, width: .22, height: .24, labels: [{text: 'Dog', confidence: .92}]}]},
   };
-  expect(Object.keys(cases)).toEqual(compositionTemplates.map(template => template.id));
+  expect(Object.keys(cases).sort()).toEqual(compositionTemplates.map(template => template.id).sort());
   for (const [expected, override] of Object.entries(cases)) {
-    expect([expected, id(buildSubjectRecommendations({...sample, ...override})[0] ?? null)]).toEqual([expected, expected]);
+    const input = {...sample, ...override};
+    const results = buildSubjectRecommendations(input).map(id);
+    expect([expected, results]).toEqual([expected, expect.arrayContaining([expected])]);
+    expect(buildExpoRecommendations(input).map(item => expoTemplates[item.templateIndex].id)).toEqual(results);
   }
   expect(id(buildSubjectRecommendations({...sample, labels: [{text: 'Lake', confidence: .9}], geometryImage: image([])})[0])).not.toBe('reflection');
+});
+
+test('offers a distinct scene and a line-based alternative without duplicating a template', () => {
+  const temple = image([[.1, .85, .9, .15]]);
+  const recommendations = buildSubjectRecommendations({
+    faces: [], width: 1000, height: 1000, pose: null, labels: [{text: 'Coffee', confidence: .9}],
+    objects: [], mirrored: false, geometryImage: temple,
+  }).map(id);
+  expect(recommendations[0]).toBe('golden-spiral');
+  expect(recommendations).toContain('diagonal');
+  expect(new Set(recommendations).size).toBe(recommendations.length);
+});
+
+test('uses device direction, body scale, and a secondary reflection without requiring a face', () => {
+  const smallPose = skeleton();
+  smallPose.landmarks = smallPose.landmarks.map(point => ({...point, x: point.x * .4 + .1, y: point.y * .4 + .2}));
+  const sample = {faces: [], width: 1000, height: 1000, objects: [], mirrored: false, pose: null, labels: []};
+  const wide = buildSubjectRecommendations({...sample, pose: smallPose, labels: [{text: 'Mountain', confidence: .9}]});
+  expect(id(wide[0])).toBe('wide-scene-person');
+  const lines = image([[.38, .1, .19, .9], [.62, .1, .81, .9]]);
+  const upward = {...sample, geometryImage: lines, labels: [{text: 'Building', confidence: .9}]};
+  expect(buildSubjectRecommendations({...upward, cameraGravityZ: -.5}).map(id)).toContain('low-angle');
+  expect(buildSubjectRecommendations({...upward, cameraGravityZ: .5, mirrored: true}).map(id)).toContain('low-angle');
+  expect(buildSubjectRecommendations({...upward, cameraGravityZ: 0}).map(id)).not.toContain('low-angle');
+  const horizon = buildSubjectRecommendations({...sample, geometryImage: image([[.05, .4, .95, .4]])});
+  expect(id(horizon[0])).toBe('rule-of-thirds');
+  expect(horizon.map(id)).toContain('reflection');
+});
+
+test('recommends mirrored gaze and minimal space from the right with platform parity', () => {
+  for (const right of [false, true]) {
+    const input = {faces: [{x: right ? 750 : 100, y: 560, width: 150, height: 180}],
+      width: 1000, height: 1000, pose: null, objects: [], labels: [], mirrored: false, geometryImage: image([])};
+    const items = buildSubjectRecommendations(input);
+    const expoItems = buildExpoRecommendations(input);
+    for (const templateId of ['gaze-space', 'minimal-space']) {
+      const item = items.find(value => id(value) === templateId)!;
+      expect(item.mirrorComposition).toBe(right);
+      expect(expoItems.find(value => expoTemplates[value.templateIndex].id === templateId)?.mirrorComposition).toBe(right);
+      const template = compositionTemplates[item.templateIndex];
+      expect(orientComposition(template, item.mirrorComposition).silhouette.x).toBeCloseTo(right ? 1 - template.silhouette.x : template.silhouette.x);
+    }
+  }
+});
+
+test('flips the guide and anchor independently of the pose image', () => {
+  const original = compositionTemplates.find(template => template.id === 'negative-space')!;
+  const flipped = orientComposition(original, true);
+  expect(flipped.guides[0]).toMatchObject({startX: .64, endX: .64});
+  const box = flipped.guides[1];
+  expect(box.type === 'rect' && box.x).toBeCloseTo(.64);
+  expect(flipped.silhouette.x).toBeCloseTo(.78);
+  expect(flipped.silhouette.variant).toBe(original.silhouette.variant);
+  expect(orientComposition(original)).toBe(original);
+});
+
+test('both platforms recommend the subject side and offer one optional gaze composition', () => {
+  const face = {x: 100, y: 560, width: 150, height: 180};
+  for (const mirrored of [false, true]) {
+    const input = {faces: [face], width: 1000, height: 1000,
+      pose: null, labels: [], objects: [], mirrored};
+    const results = buildExpoRecommendations(input);
+    expect(buildSubjectRecommendations(input).map(item => [id(item), item.mirrorComposition]))
+      .toEqual(results.map(item => [expoTemplates[item.templateIndex].id, item.mirrorComposition]));
+    const first = results[0];
+    expect(expoTemplates[first.templateIndex].id).toBe('rule-of-thirds');
+    expect(first.mirrorComposition).toBe(!mirrored);
+    expect(first.silhouette?.x).toBeCloseTo(mirrored ? 2 / 3 : 1 / 3);
+    const gazeOptions = results.filter(item => expoTemplates[item.templateIndex].id === 'gaze-space');
+    expect(gazeOptions.map(item => item.mirrorComposition)).toEqual([mirrored]);
+    expect(gazeOptions[0].silhouette!.x > .5).toBe(mirrored);
+  }
+});
+
+test('preserves diagonal slope and reverses the high-low pair when the person is on the right', () => {
+  const sample = {faces: [], width: 1000, height: 1000, objects: [], mirrored: false, pose: null, labels: []};
+  expect(recommendLineComposition(image([]), [{a: {x: .1, y: .15}, b: {x: .9, y: .85}, strength: 80}]))
+    .toMatchObject({templateIndex: 3, mirrorComposition: true});
+  for (const mirrored of [false, true]) {
+    const input = {...sample, mirrored, geometryImage: image([[.1, .85, .9, .15]])};
+    expect(buildSubjectRecommendations(input)[0]).toMatchObject({templateIndex: 3, mirrorComposition: mirrored});
+    expect(buildExpoRecommendations(input)[0]).toMatchObject({templateIndex: 3, mirrorComposition: mirrored});
+    const opposite = {...input, geometryImage: image([[.1, .15, .9, .85]])};
+    expect(buildSubjectRecommendations(opposite)[0]).toMatchObject({templateIndex: 3, mirrorComposition: !mirrored});
+    expect(buildExpoRecommendations(opposite)[0]).toMatchObject({templateIndex: 3, mirrorComposition: !mirrored});
+  }
+  const pair = {...sample, faces: [{x: 660, y: 240, width: 120, height: 140}],
+    objects: [{x: .13, y: .55, width: .21, height: .22, labels: [{text: 'Dog', confidence: .9}]}]};
+  for (const build of [buildSubjectRecommendations, buildExpoRecommendations]) {
+    expect(build(pair)[0].pose).toBe('person-with-dog');
+    expect(build(pair)[0].mirrorComposition).toBe(true);
+    expect(build({...pair, mirrored: true})[0].mirrorComposition).toBe(false);
+  }
+});
+
+test('orients the golden-ratio anchor at the detected intersection on either side', () => {
+  const labels = [{text: 'Bottle', confidence: .95}];
+  for (const x of [.282, .518]) {
+    const input = {faces: [], width: 1000, height: 1000, pose: null, labels, mirrored: false,
+      objects: [{x, y: .282, width: .2, height: .2, labels}]};
+    for (const [build, templates] of [[buildSubjectRecommendations, compositionTemplates], [buildExpoRecommendations, expoTemplates]] as const) {
+      const first = build(input)[0];
+      expect(templates[first.templateIndex].id).toBe('golden-ratio');
+      expect(first.mirrorComposition).toBe(x < .5);
+    }
+  }
 });

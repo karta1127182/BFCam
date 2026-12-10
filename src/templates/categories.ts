@@ -25,6 +25,12 @@ export const templateCategories: Record<string, readonly Category[]> = {
   'fill-frame': ['portrait', 'food', 'detail'],
   'golden-ratio': ['portrait', 'travel', 'street', 'architecture', 'food', 'detail'],
   'high-low-subjects': ['portrait'],
+  'golden-spiral': ['portrait', 'food', 'detail'],
+  'minimal-space': ['portrait', 'travel', 'detail'],
+  'layered-landscape': ['travel'],
+  'horizon': ['travel'],
+  'overhead-flatlay': ['food', 'detail'],
+  'food-triangle': ['food', 'detail'],
 };
 export function templatesForCategory(category: CompositionCategoryId) {
   // Keep the original index for the existing callback and saved selections.

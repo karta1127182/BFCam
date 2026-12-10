@@ -17,23 +17,23 @@
 | CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 清單沒有可存取的照片時提供系統設定及重試入口，方便更新個別照片授權後重新讀取。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | 取景與構圖卡使用固定細線寬及柔和暖白。保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 |
-| CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 |
-| CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts) | 同步背景構圖策略；原生回傳全部物件框而非僅美食。 |
-| CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | 同步人物／寵物策略；原生 cat／dog 物件標籤是否可用須實機確認，不足時退回基本推薦。 |
-| CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx) | 盤杯各 0～4、五種排列、三種角度及 iOS CoreMotion 自動角度；可拖曳縮放與旋轉的 SVG 輪廓。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。 |
+| CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | 取景與構圖卡使用固定細線寬及柔和暖白。保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 兩版均提供 24 個模板，既有模板索引保留。 構圖面板可左右反轉參考線與站位。 |
+| CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 專用場景、線條與人物建議一起排序，移除重複模板。高低角度使用手機重力與場景線索。 視線留白、極簡留白及單手伸展依取景左右對稱推薦。 |
+| CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts) | 同步背景構圖策略；原生回傳全部物件框而非僅美食。 保留美食、風景與物件的專用候選，符合物件位置及背景低邊緣密度時可推薦極簡留白。 |
+| CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | 同步人物／寵物策略；原生 cat／dog 物件標籤是否可用須實機確認，不足時退回基本推薦。 兩版均支援高低雙主體。 |
+| CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx) | 盤杯各 0～4、五種排列、三種角度及 iOS CoreMotion 自動角度；可拖曳縮放與旋轉的 SVG 輪廓。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。選擇 3 盤 2 杯時，「推薦」改用主餐居中，並可手動選擇「斜向錯落」。更改成其他盤杯數量時，斜向錯落會回到推薦。 |
 | CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 取景以人臉位置、大小與邊距評分。iOS 進入智慧構圖即保留右上角分數卡，等候人臉時顯示「–/100」。選構圖與姿勢時用可用的預覽幀更新分數，姿勢追蹤可改用照片分析。iPhone 單張人臉分數達 80 且連續兩次有效後，開始 3 秒自動快門倒數；多人姿勢使用手動快門。開啟自動快門時若正在調整輪廓，會先完成調整。 |
 | CMP-008 | 智慧構圖狀態與清除 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 讀取場景後由使用者選構圖，選完直接進入姿勢清單；可返回上一步或直接重試場景。 |
 | CMP-009 | 構圖分類瀏覽 | [src/templates/categories.ts](src/templates/categories.ts) | 新增靠牆、樓梯構圖分類；篩選保留原陣列索引，並補上 Expo 額外模板的分類。構圖縮圖沿用目前選取的姿勢，依各模板顯示站位、角度與參考線。 |
-| CMP-010 | 人物骨架選構圖 | [geometryComposition.ts](src/utils/geometryComposition.ts) | 依肩、髖與肢體關節決定推薦模板。 |
-| CMP-011 | 背景主線條 | [compositionFrame.ts](src/utils/compositionFrame.ts) | 以低解析灰階畫面辨識風景、建築或未分類畫面的主要線條。 |
+| CMP-010 | 人物骨架選構圖 | [geometryComposition.ts](src/utils/geometryComposition.ts) | 依肩、髖與肢體關節決定推薦模板。 兩版初次分析都讀取姿勢，可依手肘外展或雙腳站寬提供三角構圖，風景小人物可用骨架尺寸。 |
+| CMP-011 | 背景主線條 | [compositionFrame.ts](src/utils/compositionFrame.ts) | 以低解析灰階畫面辨識風景、建築或未分類畫面的主要線條。 兩版同步 S 型及倒影判定。有長水平線時，倒影只作條件式備選。 |
 | CMP-012 | 實際主體輪廓與骨架 | [smartSubjectGeometry.ts](src/utils/smartSubjectGeometry.ts) | 顯示偵測骨架或可信的物件像素邊界。 |
 | CMP-013 | 主體追蹤與穩定提示 | [liveComposition.ts](src/utils/liveComposition.ts) | 錄影以預覽快照維持主要人臉與提示，拍照沿用 Expo 的歷史穩定流程。 |
 | CMP-014 | 構圖推薦姿勢 | [poseSuggestions.ts](src/templates/poseSuggestions.ts) | 提供模板推薦與其他可選單人／多人姿勢；姿勢卡標示自動快門支援；選定姿勢後關閉提示面板，取景顯示構圖分數、提示與參考輪廓。 |
 | CMP-015 | 場景快速搭配 | [guidedCapture.ts](src/scenarios/guidedCapture.ts) | 靠牆、樓梯、咖啡廳可一次套用模板與姿勢，重開 App 後保留搭配與位置。 |
 | OVL-001 | 輪廓調整入口與鎖定 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
-| OVL-003 | 輪廓旋轉與重設 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 |
+| OVL-003 | 輪廓旋轉與重設 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
 | OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 |
 | OVL-005 | 輪廓透明度、顯示及跟隨倍率 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | OVL-006 | 新輪廓初始位置 | [src/utils/posePlacement.ts](src/utils/posePlacement.ts) | 同步安全區位置，選取新姿勢時重設手勢與旋轉。 |
@@ -61,7 +61,7 @@
 | PRO-003 | 體驗提醒與通知 | [src/services/trialNotifications.ts](src/services/trialNotifications.ts) | 以 Expo 自訂原生模組提供 iOS UserNotifications、Android AlarmManager；系統權限與送達未驗收。 |
 | PRO-004 | 測試存取與版本資格 | [src/store/testingAccess.ts](src/store/testingAccess.ts) | 以原生編譯旗標決定不限張數；預設與 production 為 false；closedTesting profile 明確啟用。 |
 | SYS-001 | 多語系與文字元件 | [src/i18n/index.ts](src/i18n/index.ts) | 同步繁中／英／日／韓字典與顯示邊界；不翻譯儲存 ID。 |
-| SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts) | 保留 Expo 共用主題，新功能沿用其配色。 |
+| SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts)<br>[app.json](app.json) | 保留 Expo 共用主題，新功能沿用其配色。iOS 主畫面使用既有 BFCam 金色 B 相機圖示。 |
 | REL-001 | Android APK 建置 | [android/app/build.gradle](android/app/build.gradle) | 本次 Android Kotlin 編譯受全域 Gradle lock 寫入權限阻擋；未產新 APK。 |
 | REL-002 | Google Play AAB 與版本 | [android/app/build.gradle](android/app/build.gradle) | 保留 EAS production，新增 closedTesting；本次未產 AAB、未上傳／送審。 |
 | REL-003 | 簽章與安裝相容性 | [android/app/build.gradle](android/app/build.gradle) | 保留 com.bfcam.expo 測試識別與既有簽章；未更換金鑰或卸載 App。 |
@@ -214,3 +214,79 @@ CAM-006、CAM-008，相關 CAM-003、CAM-004、CMP-006、CMP-007。相簿、快�
 CMP-006，相關 CAM-006。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。
 
 程式檢查：兩版 TypeScript、7 項美食構圖測試通過。實機驗收：尚未進行。APK／AAB：未產出。
+
+## 2026-12-09 多盤多杯構圖
+
+CMP-006，相關 CAM-006、CAM-007。選擇 3 盤 2 杯時，「推薦」改用主餐居中，並可手動選擇「斜向錯落」。更改成其他盤杯數量時，斜向錯落會回到推薦。
+
+程式檢查：兩版 TypeScript、26 項美食構圖與多語系測試通過。iPhone 17：Release 建置、簽署、安裝與啟動成功。透過鏡像確認兩種構圖的縮圖與取景輪廓。iPhone 鏡像限制取用相機，實景拍攝待驗收。APK／AAB：未產出。
+
+## 2026-12-09 iOS 主畫面圖示
+
+SYS-002，相關 REL-003。Expo 版 iOS 使用既有金色 B 相機素材，將透明底合成為黑底 1024 × 1024 PNG，由 Expo 設定產生 iOS AppIcon。
+
+程式與產物檢查：圖示尺寸與不透明度、Release 建置與簽章通過。實機：覆蓋安裝到 iPhone 17，經鏡像確認 Spotlight 顯示新版圖示。APK／AAB：未產出。
+
+## 2026-12-10 智慧構圖推薦同步
+
+主要 CMP-003／004／005／010／011，相關 CMP-002／006／009／014。初次分析讀取骨架、灰階畫面與手機重力。專用場景、背景線條和人物證據可同時提供候選。新增高低雙主體；選景物建議直接顯示構圖參考線。
+
+程式檢查：雙版 TypeScript、244 項 Jest（含兩版推薦條件對照）通過。實機：尚未進行。APK／AAB：未產出。
+
+## 2026-12-10 構圖與姿勢左右反轉
+
+CMP-002／003、OVL-003，相關 CAM-006、CMP-010、OVL-001／002。兩版依主體左右位置反轉適用構圖。構圖面板加入左右反轉構圖，輪廓調整加入獨立的左右反轉姿勢。
+
+程式檢查：雙版 TypeScript 與 246 項 Jest 通過。實機：iPhone 17 鏡像驗證構圖與姿勢反轉、輪廓重設。即時取景與 Android 實機尚待驗收。APK／AAB：未產出。
+
+## 2026-12-10 主體左右站位推薦
+
+CMP-003，相關 CMP-002、CMP-010。單人明顯靠左或靠右時，在場景和骨架沒有明確構圖依據時優先推薦同側三分法。適用的非置中模板依主體側別選方向，明確斜線依背景方向選擇。使用者套用後沿用該方向。視線留白只提供人物靠左、靠右兩個備選。
+
+程式檢查：iOS TypeScript 與 247 項 Jest 通過。iOS Release 已安裝於 iPhone 17，使用者實拍確認左右推薦正常，套用後移動人物也不會換邊。
+
+## 2026-12-10 左右構圖同步與單一視線留白
+
+CMP-003，相關 CMP-002、CMP-010。兩版依主體側別選擇非置中模板的方向，對角線與 S 型依明確背景線條，前景依主要景物側別，高低雙主體依人物和寵物相對位置。視線留白依人物側別提供一個備選，由使用者套用。套用後保留方向。
+
+程式檢查：雙版 TypeScript 與 249 項 Jest 通過。Android 實機待驗收，APK／AAB 未產出。
+
+## 2026-12-10 iOS 橫向取景
+
+主要 CAM-001、CMP-002／003，相關 CAM-006、OUT-001。iOS 開放左右橫向介面。分析影像與相機介面使用相同方向，並隨取景框長寬比裁切；旋轉時清除舊分析影格。構圖推薦面板縮短橫向頂部間距，套用後維持同一構圖方向。拍照沿用相機介面方向輸出。
+
+## 2026-12-10 iOS 橫向拍照介面收合
+
+主要 CAM-006，相關 CAM-001、CAM-008、CMP-002／003、OVL-001。橫拍預設收起相機工具和提示，保留取景、已套用的構圖參考與原位快門。點取景區開關中央浮動工具，構圖推薦也使用同一固定中央區域。長內容在面板內捲動。快門固定在 iPhone 充電孔側的中央，兩種橫握會切換左右。面板邊界為快門留出空間。橫拍點按用於開關工具，保留長按對焦與捏合縮放。
+
+## 2026-12-10 iOS 橫拍中央面板
+
+主要 CAM-006，相關 CMP-003、EDT-002、OVL-001。中央面板縮至最多 400 點寬、196 點高，常用工具和關閉按鈕固定在上方，子面板獨立捲動。顯示頁收納拍照／錄影、閃光與方案入口。智慧構圖使用緊湊推薦卡，快門仍位於充電孔側。
+
+## 2026-12-10 橫拍智慧構圖常駐與輪廓顯示
+
+主要 CAM-006、CMP-003，相關 CMP-002、OVL-001。橫拍智慧構圖快捷按鈕常駐快門對側。按下後在中央顯示分析和推薦，中央工具收起時仍可操作。已開啟的姿勢輪廓依輪廓顯示與透明度設定保留；面板收合時暫停輪廓拖曳，取景區仍可點按。
+
+## 2026-12-10 橫拍姿勢入口與輪廓調整
+
+主要 OVL-001／002／004，相關 CAM-006、CMP-003。橫拍常駐「姿勢」入口，開啟既有姿勢選單。輪廓依實際鎖定設定決定能否拖曳與縮放，收起中央工具時維持原狀態。使用者明確選姿勢時結束僅顯示構圖線的模式，保留已套用構圖與左右方向。
+
+## 2026-12-10 橫拍取景輪廓沿用直拍
+
+主要 OVL-001／002／004，相關 CAM-006。橫拍取景沿用直拍的輪廓顯示、透明度與鎖定設定。中央面板保留原「輪廓」入口，移除取景側邊額外的姿勢按鈕。
+
+## 2026-12-10 恢復至 10:57 使用中的 iOS 版本
+
+主要 CAM-001／006，相關 CMP-002／003、OVL-001。依 iPhone 10:57 當時使用的版本重建，回到直向相機介面與原工具列。保留當時已有的左右構圖推薦、套用後方向固定、單一視線留白，以及手動構圖與姿勢反轉。
+
+## 2026-12-10 人像備選直接進入姿勢清單
+
+主要 CMP-008，相關 CMP-003、OVL-004。辨識到人物後，以背景線條等線索產生的人像備選也保留姿勢輪廓。選定人像備選會直接進入選擇姿勢；同一框架在無人畫面仍可作為純參考線。
+
+## 2026-12-10 恢復 Android 測試 APK 完成時的 iOS 功能
+
+主要 CMP-008，相關 CMP-003、CAM-001。依 10:32 Android 測試 APK 完成時所使用的 iOS 程式重建，撤回之後加入的人像備選導向姿勢清單的規則。保留當時的直向取景、左右推薦、選定後方向固定與單一視線留白備選。
+
+## 2026-12-10 無人入鏡預放姿勢
+
+主要 CMP-008、OVL-004，相關 CMP-003、CAM-003。iOS 智慧構圖選到有姿勢建議的模板時，即使未辨識到人物也可開啟姿勢清單。使用者可先選姿勢顯示參考輪廓，或以「只用構圖線」結束。手動選姿勢會退出僅構圖線模式，保持既有構圖和左右方向。

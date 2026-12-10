@@ -7,6 +7,7 @@ export type SmartSilhouetteBounds = {x: number; y: number; width: number; height
 export type CompositionRecommendation = {
   showSilhouette?: boolean;
   templateIndex: number;
+  mirrorComposition?: boolean;
   pose: SilhouetteDefinition['variant'];
   title: string;
   reason: string;

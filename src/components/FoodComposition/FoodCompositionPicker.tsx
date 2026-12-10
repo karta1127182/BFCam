@@ -2,7 +2,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import React from 'react';
 import {ScrollView, StyleSheet} from 'react-native';
 import {colors} from '../../theme';
-import {defaultFoodComposition, foodAngles, foodArrangements, normalizeFoodComposition, type FoodAngle, type FoodComposition} from '../../utils/foodComposition';
+import {defaultFoodComposition, foodAngles, availableFoodArrangements, normalizeFoodComposition, type FoodAngle, type FoodComposition} from '../../utils/foodComposition';
 import {FoodCompositionDrawing} from './FoodCompositionDrawing';
 
 type Props = {value: FoodComposition | null; detectedAngle?: FoodAngle; onChange: (config: FoodComposition) => void};
@@ -34,7 +34,7 @@ export function FoodCompositionPicker({value, detectedAngle, onChange}: Props) {
       })}
     </View>)}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.layouts}>
-      {foodArrangements.map(item => <Pressable key={item.id} accessibilityRole="button"
+      {availableFoodArrangements(config).map(item => <Pressable key={item.id} accessibilityRole="button"
         accessibilityLabel={`套用${item.name}美食構圖`} accessibilityState={{selected: !!value && config.arrangement === item.id}}
         onPress={() => onChange({...config, arrangement: item.id})}
         style={[styles.card, !!value && config.arrangement === item.id && styles.selected]}>

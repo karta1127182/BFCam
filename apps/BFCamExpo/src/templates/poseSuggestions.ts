@@ -18,6 +18,7 @@ const suggestions: Record<string, readonly string[]> = {
   reflection: ['ref-final-18', 'ref-final-25', 'ref-final-42'],
   'fill-frame': ['ref-final-04', 'ref-final-25', 'ref-final-28'],
   'golden-ratio': ['ref-final-17', 'ref-final-11', 'ref-final-45'],
+  'high-low-subjects': ['ref-pet-dog-sit-together', 'ref-pet-dog-treat', 'ref-pet-cat-face-to-face'],
 };
 
 const coupleSuggestions = ['ref-final-06', 'ref-final-21', 'ref-final-09'];

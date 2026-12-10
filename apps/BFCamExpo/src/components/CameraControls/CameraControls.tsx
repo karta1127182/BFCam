@@ -138,6 +138,10 @@ type Props = {
 
   onResetSilhouette: () => void;
 
+  compositionMirrored?: boolean;
+  poseMirrored?: boolean;
+  onMirrorComposition?: () => void;
+  onMirrorPose?: () => void;
   onRotateSilhouette: (
     degrees: number,
   ) => void;
@@ -631,6 +635,7 @@ export function CameraControls(
         {panel ===
           'composition' && (
           <View>
+            {props.onMirrorComposition && button('左右反轉構圖', props.onMirrorComposition, props.compositionMirrored)}
           <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
             {compositionCategories.map(category => <View key={category.id}>{button(category.label, () => setCompositionCategory(category.id), compositionCategory === category.id)}</View>)}
           </ScrollView>
@@ -687,9 +692,7 @@ export function CameraControls(
 
                         {
                           left: `${
-                            template
-                              .silhouette
-                              .x *
+                            (template.id === props.template.id ? props.template : template).silhouette.x *
                               100 -
                             14
                           }%`,
@@ -698,12 +701,11 @@ export function CameraControls(
                             [
                               {
                                 rotate: `${
-                                  template
-                                    .silhouette
-                                    .rotation ??
+                                  (template.id === props.template.id ? props.template : template).silhouette.rotation ??
                                   0
                                 }deg`,
                               },
+                              {scaleX: props.poseMirrored ? -1 : 1},
                             ],
                         },
                       ]}>
@@ -711,9 +713,7 @@ export function CameraControls(
                     </View>
 
                     <GuideRenderer
-                      guides={
-                        template.guides
-                      }
+                      guides={template.id === props.template.id ? props.template.guides : template.guides}
                     />
                   </View>
 
@@ -1058,6 +1058,7 @@ export function CameraControls(
           {!props.silhouetteLocked && <>
             {button('左轉 15°', () => props.onRotateSilhouette(-15), false, props.isCapturing)}
             {button('右轉 15°', () => props.onRotateSilhouette(15), false, props.isCapturing)}
+            {props.onMirrorPose && button('左右反轉', props.onMirrorPose, props.poseMirrored, props.isCapturing)}
             {button('重設輪廓', props.onResetSilhouette, false, props.isCapturing)}
           </>}
         </View>}

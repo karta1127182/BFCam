@@ -258,10 +258,11 @@ export function Silhouette({drawing, definition, containerWidth, containerHeight
       centerY: centerY + translateY.value,
       scale: scale.value * (followZoom ? overlayScaleForZoom(cameraZoom.value) : 1),
       rotation,
+      mirrored: definition.mirrored,
     }));
     return () => onPlacementReader(null);
   }, [onPlacementReader, containerWidth, containerHeight, width, height, centerX, centerY,
-    translateX, translateY, scale, followZoom, cameraZoom, rotation]);
+    translateX, translateY, scale, followZoom, cameraZoom, rotation, definition.mirrored]);
 
   const pan = Gesture.Pan()
     .enabled(!locked)
@@ -292,6 +293,7 @@ export function Silhouette({drawing, definition, containerWidth, containerHeight
       {translateY: translateY.value},
       {scale: scale.value * (followZoom ? overlayScaleForZoom(cameraZoom.value) : 1)},
       {rotate: `${rotation}deg`},
+      {scaleX: definition.mirrored ? -1 : 1},
     ],
   }));
   return (

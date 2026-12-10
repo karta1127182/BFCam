@@ -37,7 +37,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     template: getCompositionTemplate('centered'), smartCompositionActive: false,
     onCapture: jest.fn(), onVideoMode: jest.fn(), onOpenLibrary: jest.fn(), onDetectComposition: noop, onClearComposition: jest.fn(), onSelectTemplate: jest.fn(),
     onSelectPose: jest.fn(), onApplyScenario: noop, onApplyGuidedScene: jest.fn(), onCycleOpacity: noop, onFlip: noop, onNextTemplate: noop,
-    onResetSilhouette: noop, onRotateSilhouette: noop, onToggleFlash: noop, onToggleGuide: noop,
+    onMirrorComposition: jest.fn(), onMirrorPose: jest.fn(), onResetSilhouette: noop, onRotateSilhouette: noop, onToggleFlash: noop, onToggleGuide: noop,
     onToggleSilhouette: noop, onToggleSilhouetteLock: jest.fn(), onToggleFollowZoom: noop,
   };
   let renderer: ReactTestRenderer | undefined;
@@ -56,17 +56,23 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     for (const label of ['情境', '構圖', '姿勢', '更多']) {
       expect(StyleSheet.flatten(button(label).props.style({pressed: false})).width).toBe(Math.max(48, (width - 24) / 4));
     }
+    await act(async () => {button('構圖').props.onPress();});
+    await act(async () => {button('左右反轉構圖').props.onPress();});
+    expect(props.onMirrorComposition).toHaveBeenCalledTimes(1);
     // The outline affordance is available in the tool row.
     expect(button('調整輪廓')).toBeDefined();
     await act(async () => {button('調整輪廓').props.onPress();});
     expect(props.onToggleSilhouetteLock).toHaveBeenCalledTimes(1);
     await act(async () => {renderer!.update(<CameraControls {...props} silhouetteLocked={false} />);});
     expect(button('完成調整')).toBeDefined();
-    for (const label of ['完成調整', '左轉 15°', '右轉 15°', '重設輪廓']) {
-      expect(StyleSheet.flatten(button(label).props.style)).toMatchObject({width: Math.max(72, (width - 52) / 4), minHeight: 44});
+    for (const label of ['完成調整', '左轉 15°', '右轉 15°', '左右反轉', '重設輪廓']) {
+      expect(StyleSheet.flatten(button(label).props.style)).toMatchObject({width: Math.max(72, (width - 52) / 5), minHeight: 44});
     }
     await act(async () => {button('左轉 15°').props.onPress();});
     expect(props.onRotateSilhouette).toHaveBeenCalledWith(-15);
+    await act(async () => {button('左右反轉').props.onPress();});
+    expect(props.onMirrorPose).toHaveBeenCalledTimes(1);
+    expect(props.onMirrorComposition).toHaveBeenCalledTimes(1);
     await act(async () => {renderer!.update(<CameraControls {...props} />);});
     expect(button('左轉 15°')).toBeUndefined();
     await act(async () => {button('濾鏡').props.onPress();});

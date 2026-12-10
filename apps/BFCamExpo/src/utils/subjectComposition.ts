@@ -1,9 +1,10 @@
 import {calculateSmartSilhouette, normalizeFaceBounds, recommendFaceCompositions, type CompositionRecommendation, type FaceBounds, type SmartSilhouetteBounds} from './compositionRecommender';
 import {chooseSceneComposition, chooseSceneSilhouette, classifyScene, type SceneKind} from './sceneComposition';
 import type {ImageLabel, NormalizedPose, SceneObject} from './poseDetection';
+import {orientComposition} from './compositionMirror';
 import {compositionTemplates} from '../templates';
 import {classifyHumanPosture} from './humanOutline';
-import {recommendSkeletonComposition, recommendLineComposition, type GrayImage, type GeometryDecision} from './geometryComposition';
+import {decision, extractDominantLines, hasDominantHorizon, hasQuietSideBackground, recommendCameraAngle, recommendSkeletonComposition, recommendLineComposition, recommendReflectionComposition, type GrayImage, type GeometryDecision} from './geometryComposition';
 
 type Box = {x: number; y: number; width: number; height: number};
 export type CompositionTarget = {
@@ -49,7 +50,7 @@ export function buildCompositionTarget(labels: ImageLabel[], geometry?: Geometry
   const scene = chooseSceneComposition(labels, 0);
   const decision = geometry ?? scene;
   const templateIndex = geometry ? geometry.templateIndex : scene.scene === 'unknown' ? 1 : scene.templateIndex;
-  const anchor = compositionTemplates[templateIndex].silhouette;
+  const anchor = orientComposition(compositionTemplates[templateIndex], geometry?.mirrorComposition).silhouette;
   return {scene: scene.scene, templateIndex, x: anchor.x, y: anchor.y, title: decision.title, reason: decision.reason};
 }
 
@@ -73,10 +74,62 @@ export function placeOutlineAtTarget(subject: SubjectAnalysis, target: Compositi
   };
 }
 
+function recommendSceneDetail(scene: SceneKind, labels: ImageLabel[]): GeometryDecision | null {
+  const confidence = (pattern: RegExp) => Math.max(0, ...labels.filter(label => pattern.test(label.text)).map(label => label.confidence));
+  if (scene === 'food') {
+    if (confidence(/^(coffee|dessert|drink|beverage)$/i) >= .55) {
+      return decision('golden-spiral', '黃金螺旋', '咖啡、飲品或甜點可放在螺旋收束點。');
+    }
+    if (confidence(/^(tableware|meal|dinner|lunch)$/i) >= .55) {
+      return decision('food-triangle', '三角餐盤', '讓主餐、飲料與配菜形成三角形。');
+    }
+    return decision('overhead-flatlay', '平鋪俯拍', '可從上方拍攝，讓餐盤留在安全框內。');
+  }
+  if (scene === 'landscape') {
+    const land = confidence(/^(mountain|nature|forest|plant|field)$/i);
+    const water = confidence(/^(water|sea|lake|beach|horizon)$/i);
+    if (land >= .55 && land >= water) return decision('layered-landscape', '層次風景', '保留前景、中景和遠景。');
+    if (water >= .55) return decision('horizon', '地平線', '可將水面基準線對齊水平三分線。');
+  }
+  return null;
+}
+
+function recommendObjectDetail(objects: SceneObject[], scene: SceneKind, faces: Box[]): GeometryDecision | null {
+  const isDetailScene = scene === 'product' || scene === 'food';
+  const isEnvironment = scene === 'landscape' || scene === 'architecture';
+  if (!isDetailScene && !isEnvironment) return null;
+  const candidates = objects.filter(object =>
+    !faces.some(face => overlapArea(object, face) > 0) &&
+    object.labels.some(label => label.confidence >= .75 && !/\b(person|people|man|woman|boy|girl|cat|dog)\b/i.test(label.text)));
+  const foreground = isEnvironment ? candidates.filter(({x, y, width, height}) =>
+    y + height >= .85 && (x <= .08 || x + width >= .92)
+    && width * height >= .04 && width * height <= .23)
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0] : undefined;
+  if (foreground) {
+    return {...decision('foreground', '前景', '下緣一側有清楚的景物，可用它增加層次，並確認主體未被遮住。'),
+      mirrorComposition: foreground.x + foreground.width / 2 > .5};
+  }
+  if (!isDetailScene || faces.length) return null;
+  const main = candidates.filter(object => classifyScene(object.labels, 0) === scene)
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+  if (!main) return null;
+  if (main.width >= .62 && main.height >= .48) {
+    return decision('fill-frame', '填滿畫面', '主要物件已佔畫面較大區域，讓細節填滿畫面並保留必要邊界。');
+  }
+  const nearGolden = (coordinate: number) => Math.min(Math.abs(coordinate - .382), Math.abs(coordinate - .618)) <= .03;
+  if (main.width * main.height >= .025 && main.width * main.height <= .2
+    && nearGolden(main.x + main.width / 2) && nearGolden(main.y + main.height / 2)) {
+    return decision('golden-ratio', '黃金分割', '主要物件的中心接近黃金分割交點，可將視覺焦點維持在附近。');
+  }
+  return null;
+}
+
 export function buildSubjectRecommendations(input: {
   faces: FaceBounds[]; width: number; height: number; pose: NormalizedPose | null;
   labels: ImageLabel[]; objects: SceneObject[]; mirrored: boolean;
   geometryImage?: GrayImage | null;
+  faceAngles?: {yaw?: number};
+  cameraGravityZ?: number | null;
 }): CompositionRecommendation[] {
   const {faces, width, height, pose, labels, mirrored} = input;
   const objects = input.objects.map(object => ({...object, x: mirrored ? 1 - object.x - object.width : object.x}));
@@ -90,10 +143,77 @@ export function buildSubjectRecommendations(input: {
   const subject = analyzeSubject({faces, width, height, pose, mirrored});
   const skeletonDecision = faces.length <= 1 ? recommendSkeletonComposition(pose, width, height, mirrored) : null;
   const personHint = labels.some(label => /^(person|people|man|woman|boy|girl)$/i.test(label.text) && label.confidence >= .7);
-  const lineDecision = !subject && !personHint && input.geometryImage ? recommendLineComposition(input.geometryImage) : null;
-  const personDecision: GeometryDecision = skeletonDecision ?? {templateIndex: 1, title: '人物・基本置中',
-    reason: faces.length > 1 ? '多人畫面先以置中保留合照空間，單人骨架無法代表所有人的動作。' : '骨架資訊不足，先提供人物置中建議，請讓肩膀、髖部與肢體清楚入鏡。'};
-  const compositionTarget = buildCompositionTarget(sceneLabels, subject || personHint ? personDecision : lineDecision);
+  const scene = classifyScene(sceneLabels, 0);
+  const environment = scene === 'landscape' || scene === 'architecture';
+  const sceneGeometry = input.geometryImage;
+  const lines = sceneGeometry ? extractDominantLines(sceneGeometry) : [];
+  const horizon = sceneGeometry && hasDominantHorizon(lines, sceneGeometry);
+  const measuredLine = sceneGeometry ? recommendLineComposition(sceneGeometry, lines) : null;
+  const lineDecision = mirrored && measuredLine?.mirrorComposition !== undefined
+    ? {...measuredLine, mirrorComposition: !measuredLine.mirrorComposition} : measuredLine;
+  const reflection = sceneGeometry && !subject && !personHint &&
+    sceneLabels.some(label => label.confidence >= .75 && /\b(water|lake|river|sea|pond|reflection|mirror)\b/i.test(label.text))
+    ? recommendReflectionComposition(sceneGeometry) : null;
+  const objectDecision = recommendObjectDetail(objects, scene, normalizedFaces);
+  const sceneDetail = recommendSceneDetail(scene, sceneLabels);
+  const cameraAngle = recommendCameraAngle(input.cameraGravityZ, mirrored, scene === 'food', lines, sceneGeometry);
+  const face = normalizedFaces.length === 1 ? normalizedFaces[0] : undefined;
+  const body = subject?.personCount === 1 ? asRect(subject.bounds) : null;
+  const joints = pose?.landmarks.filter(point => point.confidence >= .7
+    && point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1) ?? [];
+  const measuredPerson = joints.length >= 5 ? {
+    x: Math.min(...joints.map(point => mirrored ? 1 - point.x : point.x)),
+    y: Math.min(...joints.map(point => point.y)),
+    width: Math.max(...joints.map(point => point.x)) - Math.min(...joints.map(point => point.x)),
+    height: Math.max(...joints.map(point => point.y)) - Math.min(...joints.map(point => point.y)),
+  } : null;
+  const smallPerson = subject?.personCount === 1 && (measuredPerson
+    ? measuredPerson.width <= .24 && measuredPerson.height <= .38
+    : face && face.width <= .10 && face.height <= .12);
+  const wide = environment && smallPerson
+    ? decision('wide-scene-person', '大景小人', '人物在風景或建築中較小，可多保留環境。') : null;
+  const closePortrait = face && (face.width >= .46 || face.height >= .48)
+    ? decision('fill-frame', '填滿畫面', '臉部佔據較大區域，可用近距離構圖。') : null;
+  const yaw = input.faceAngles?.yaw;
+  const personArea = subject?.personCount === 1 ? measuredPerson ?? face ?? body : null;
+  const gazeSubject = face ?? personArea;
+  const personX = gazeSubject ? gazeSubject.x + gazeSubject.width / 2 : .5;
+  const gaze = gazeSubject && !pet && ((yaw != null && Math.abs(yaw) >= 24 && Math.abs(yaw) <= 60) ||
+    personX <= .34 || personX >= .66)
+    ? {...decision('gaze-space', '視線留白', '可將人物安排在一側，並確認視線方向有留白。'),
+      mirrorComposition: personX > .5} : null;
+  const detailObjects = objects.filter(object => object.labels.some(label => label.confidence >= .75));
+  const mainObject = detailObjects.reduce<SceneObject | undefined>((largest, object) =>
+    !largest || object.width * object.height > largest.width * largest.height ? object : largest, undefined);
+  const smallSubject = subject ? personArea : mainObject;
+  const subjectOnRight = !!smallSubject && smallSubject.x >= .6;
+  const reservedSideOccupied = (left: number, right: number) => subjectOnRight ? left < .6 : right > .4;
+  const minimal = sceneGeometry && smallSubject && !reservedSideOccupied(smallSubject.x, smallSubject.x + smallSubject.width)
+    && smallSubject.y >= .52 && smallSubject.width * smallSubject.height <= .12
+    && !detailObjects.some(object => object !== smallSubject && reservedSideOccupied(object.x, object.x + object.width)
+      && object.width * object.height >= .025)
+    && !lines.some(line => reservedSideOccupied(Math.min(line.a.x, line.b.x), Math.max(line.a.x, line.b.x)))
+    && hasQuietSideBackground(sceneGeometry, subjectOnRight)
+    ? {...decision('minimal-space', '極簡留白', '主體在畫面一角，另一側可保留較大空間。'),
+      mirrorComposition: subjectOnRight} : null;
+
+  const mainSubject = subject?.personCount === 1 && !pet ? personArea
+    : !subject && !personHint ? pet?.object ?? mainObject : null;
+  const subjectX = mainSubject ? mainSubject.x + mainSubject.width / 2 : .5;
+  const subjectSide = subjectX <= .46 ? 'left' : subjectX >= .54 ? 'right' : null;
+  const sidePortrait = (subjectX <= .34 || subjectX >= .66) && subject?.personCount === 1 && !pet
+    ? decision('rule-of-thirds', '人物・三分法', '依人物目前站位，推薦同一側的三分線。') : null;
+  const personDecision = closePortrait ?? wide ?? skeletonDecision ?? sidePortrait ?? {
+    templateIndex: 1, title: '人物・基本置中', reason: '先以置中保留人物周圍空間。',
+  };
+  const sceneCandidate = scene === 'food' && normalizedFaces.length <= 1 && !closePortrait ? sceneDetail : null;
+  const sceneFallback = scene !== 'unknown' && scene !== 'pet' ? chooseSceneComposition(sceneLabels, 0) : null;
+  const secondaryReflection = horizon && !reflection
+    ? decision('reflection', '倒影構圖', '畫面有水平基準線；如果實景中有反射，可試用倒影構圖。') : null;
+  const background = reflection ?? objectDecision ?? lineDecision ?? sceneDetail ?? minimal ?? sceneFallback;
+  const personDiagonal = lineDecision?.templateIndex === 3 ? lineDecision : null;
+  const primary: GeometryDecision | null = sceneCandidate ?? (subject || personHint ? personDiagonal ?? wide ?? cameraAngle ?? personDecision : background);
+  const compositionTarget = buildCompositionTarget(sceneLabels, primary);
   if (subject) {
     if (subject.personCount === 1 && classifyHumanPosture(pose, width, height) === 'sitting') subject.pose = 'sitting';
   }
@@ -108,44 +228,44 @@ export function buildSubjectRecommendations(input: {
       silhouette: {x: Math.min(2 / 3, 1 - box.width * scale / 2 - .03), y: Math.max(box.height * scale / 2 + .03, Math.min(1 - box.height * scale / 2 - .03, box.y + box.height / 2)), width: box.width * scale, height: box.height * scale}}];
   }
   if (!recommendations.length) {
-    if (lineDecision) {
-      recommendations = [{...lineDecision, pose: chooseSceneSilhouette(compositionTarget.scene, labels), showSilhouette: false}];
-    } else if (personHint) {
-      recommendations = [{...personDecision, pose: 'full-body', showSilhouette: false}];
-    } else {
-      const scene = chooseSceneComposition(sceneLabels, 0);
-      if (scene.scene === 'unknown' && !input.geometryImage) return [];
-      if (scene.scene === 'pet' && !sceneLabels.some(label => /\b(cat|dog)\b/i.test(label.text) && label.confidence >= .65)) return [];
-      recommendations = [{templateIndex: scene.templateIndex, pose: chooseSceneSilhouette(scene.scene, sceneLabels), title: scene.title, showSilhouette: false,
-        reason: '未取得明確主線條，暫依場景提供基本建議。' + scene.reason}];
-    }
+    if (!primary && !cameraAngle && scene === 'unknown' && !sceneGeometry) return [];
+    if (!primary && scene === 'pet' && !sceneLabels.some(label => /\b(cat|dog)\b/i.test(label.text) && label.confidence >= .65)) return [];
+    recommendations = [{...(primary ?? chooseSceneComposition(sceneLabels, 0)), pose: chooseSceneSilhouette(scene, sceneLabels), showSilhouette: false}];
   }
-  if (!subject && lineDecision) recommendations = [{...recommendations[0], ...lineDecision, showSilhouette: false}];
   const personBounds = subject?.bounds;
   recommendations = recommendations.map((item, index) => {
     if (!subject) return item;
+    if (index === 0 && sceneCandidate) {
+      return {...sceneCandidate, pose: chooseSceneSilhouette(scene, sceneLabels), showSilhouette: false};
+    }
     const target = index === 0 ? compositionTarget : (() => {
       const anchor = compositionTemplates[item.templateIndex].silhouette;
       return {...compositionTarget, templateIndex: item.templateIndex, x: anchor.x, y: anchor.y};
     })();
     return {...item,
       templateIndex: target.templateIndex,
+      mirrorComposition: index === 0 ? primary?.mirrorComposition : item.mirrorComposition,
       pose: subject.pose,
       silhouette: placeOutlineAtTarget(subject, target),
       title: index === 0 ? target.title : item.title,
       reason: index === 0 ? target.reason : item.reason};
   });
-  if (personCount === 1 && pet && personBounds) {
+  if (personCount === 1 && pet && personBounds && !sceneCandidate) {
     const person = asRect(personBounds); const animal = pet.object;
     const left = Math.min(person.x, animal.x); const right = Math.max(person.x + person.width, animal.x + animal.width);
     const top = Math.min(person.y, animal.y); const bottom = Math.max(person.y + person.height, animal.y + animal.height);
     const scale = Math.min(1, .88 / (right - left), .75 / (bottom - top));
     const cat = /\bcat\b/i.test(pet.label.text);
     const compositeWidth = (right - left) * scale; const compositeHeight = (bottom - top) * scale;
+    const highLowIndex = compositionTemplates.findIndex(template => template.id === 'high-low-subjects');
     recommendations = recommendations.map((item, index) => {
-      const anchor = compositionTemplates[index === 0 ? compositionTarget.templateIndex : item.templateIndex].silhouette;
+      const templateIndex = index === 0 ? highLowIndex : item.templateIndex;
+      const anchor = compositionTemplates[templateIndex].silhouette;
       return {
         ...item,
+        templateIndex,
+        mirrorComposition: index === 0
+          ? personBounds.x > animal.x + animal.width / 2 : item.mirrorComposition,
         pose: cat ? 'person-with-cat' : 'person-with-dog',
         silhouette: {
           x: Math.max(compositeWidth / 2, Math.min(1 - compositeWidth / 2, anchor.x)),
@@ -158,14 +278,36 @@ export function buildSubjectRecommendations(input: {
       };
     });
   }
+  const alternatives = [sceneDetail, lineDecision, objectDecision, cameraAngle, gaze, secondaryReflection, minimal];
+  const [first, ...defaults] = recommendations;
+  if (subject && !first.pose.startsWith('person-with-')) alternatives.push(personDecision);
+  const ranked = [first, ...alternatives.flatMap(item => {
+    if (!item) return [];
+    const template = compositionTemplates[item.templateIndex];
+    const silhouette = subject && (item === gaze || item === personDecision || item === cameraAngle)
+      ? placeOutlineAtTarget(subject, buildCompositionTarget(sceneLabels, item)) : undefined;
+    return [{...item, pose: silhouette ? subject!.pose : template.silhouette.variant,
+      silhouette, showSilhouette: Boolean(silhouette)}];
+  }), ...defaults];
+  const seen = new Set<number>();
+  recommendations = ranked.filter(item => {
+    if (seen.has(item.templateIndex)) return false;
+    seen.add(item.templateIndex);
+    return true;
+  });
   const subjectRegions: Box[] = [...(personBounds ? [asRect(personBounds)] : []), ...(pet ? [pet.object] : [])];
   const obstacles = objects.filter(object => object.width * object.height < .75
     && !subjectRegions.some(region => overlapArea(object, region) / Math.max(.001, Math.min(object.width * object.height, region.width * region.height)) > .45)
     && !normalizedFaces.some(face => overlapArea(object, face) / Math.max(.001, face.width * face.height) > .5));
   return recommendations.map(item => {
+    const templateX = compositionTemplates[item.templateIndex].silhouette.x;
+    if (item.mirrorComposition === undefined && subjectSide && templateX !== .5 && !item.pose.startsWith('person-with-')) {
+      const mirrorComposition = (templateX < .5) !== (subjectSide === 'left');
+      const silhouette = item.silhouette && mirrorComposition ? {...item.silhouette, x: 1 - item.silhouette.x} : item.silhouette;
+      item = {...item, mirrorComposition, silhouette};
+    }
     if (!item.silhouette) return item;
-    // Only non-person subjects use object avoidance. A person's target is owned by the
-    // background composition and must not follow the currently detected person.
+    // Person outlines keep the chosen guide anchor. Other subjects can avoid obstacles.
     const placed = personCount ? item.silhouette : avoidBackground(item.silhouette, obstacles);
     return {...item, silhouette: placed,
       reason: item.reason + (!personCount && obstacles.length ? ' 已比較偵測到的景物區域，選擇重疊較少的站位；請確認實際畫面。' : '')};

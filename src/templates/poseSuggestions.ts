@@ -19,6 +19,12 @@ const suggestions: Record<string, readonly string[]> = {
   'fill-frame': ['ref-final-04', 'ref-final-25', 'ref-final-28'],
   'golden-ratio': ['ref-final-17', 'ref-final-11', 'ref-final-45'],
   'high-low-subjects': ['ref-pet-dog-sit-together', 'ref-pet-dog-treat', 'ref-pet-cat-face-to-face'],
+  'golden-spiral': ['ref-final-17', 'ref-final-11', 'ref-final-45'],
+  'minimal-space': ['male-wall-shoulder', 'female-wall-shoulder', 'ref-mixed-11'],
+  'layered-landscape': ['ref-male-a-02', 'ref-female-c-04', 'ref-final-41'],
+  'horizon': ['ref-male-a-02', 'ref-female-c-04', 'ref-final-41'],
+  'overhead-flatlay': ['ref-male-a-01', 'ref-female-c-01', 'ref-final-25'],
+  'food-triangle': ['ref-male-a-05', 'ref-female-c-03', 'ref-male-a-07'],
 };
 
 const coupleSuggestions = ['ref-final-06', 'ref-final-21', 'ref-final-09'];

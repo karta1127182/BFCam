@@ -51,6 +51,7 @@ export type SilhouetteDefinition = {
   width: number;
   height: number;
   rotation?: number;
+  mirrored?: boolean;
   anchor: 'center' | 'bottom';
 };
 

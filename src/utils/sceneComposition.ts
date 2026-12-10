@@ -11,9 +11,9 @@ export function mirrorFaceBounds(faces: NormalizedFaceBounds[]): NormalizedFaceB
 }
 
 const keywords: Record<Exclude<SceneKind, 'person' | 'unknown'>, string[]> = {
-  food: ['food', 'dish', 'meal', 'cuisine', 'dessert', 'fruit', 'vegetable', 'drink', 'beverage', 'coffee', 'tableware', 'plate'],
+  food: ['food', 'dish', 'meal', 'breakfast', 'lunch', 'dinner', 'cuisine', 'dessert', 'fruit', 'vegetable', 'drink', 'beverage', 'coffee', 'tableware', 'plate'],
   architecture: ['building', 'architecture', 'house', 'skyscraper', 'bridge', 'palace', 'tower'],
-  landscape: ['landscape', 'mountain', 'sky', 'sea', 'beach', 'forest', 'nature', 'sunset'],
+  landscape: ['landscape', 'mountain', 'sky', 'sea', 'lake', 'water', 'beach', 'horizon', 'forest', 'field', 'cloud', 'nature', 'sunset'],
   pet: ['dog', 'cat', 'pet', 'animal'],
   product: ['product', 'bottle', 'furniture', 'vehicle', 'gadget', 'shoe', 'bag'],
 };

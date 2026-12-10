@@ -30,6 +30,7 @@ type Props = {
   left: number;
   right: number;
   onSelectPose: (pose: SilhouetteDefinition['variant']) => void;
+  onUseGuidesOnly?: () => void;
   onBack: () => void;
   onToggleAutoCapture: () => void;
   onRetry: () => void;
@@ -62,6 +63,10 @@ export function RecommendationPanel(props: Props) {
           <X size={19} color={colors.textSecondary} />
         </Pressable>
       </View>
+      {step === 'pose' && props.onUseGuidesOnly && <Pressable accessibilityRole="button"
+        onPress={props.onUseGuidesOnly} style={styles.toggle}>
+        <Text style={styles.optionTitle}>只用構圖線</Text>
+      </Pressable>}
       {step === 'pose' && <View style={styles.switchRow}>
         <Text style={styles.optionTitle}>自動快門</Text>
         <Switch accessibilityLabel="自動快門" value={props.autoCapture} onValueChange={props.onToggleAutoCapture}

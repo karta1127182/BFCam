@@ -79,6 +79,12 @@ test('includes first and second-version compositions from the product plan', () 
     'fill-frame',
     'golden-ratio',
     'high-low-subjects',
+    'golden-spiral',
+    'minimal-space',
+    'layered-landscape',
+    'horizon',
+    'overhead-flatlay',
+    'food-triangle',
   ]);
 });
 

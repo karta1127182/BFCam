@@ -1,4 +1,4 @@
-export type FoodArrangement = 'auto' | 'diagonal' | 'triangle' | 'grid' | 'circle';
+export type FoodArrangement = 'auto' | 'staggered' | 'diagonal' | 'triangle' | 'grid' | 'circle';
 export type FoodAngle = 'overhead' | 'angled' | 'level';
 export type FoodComposition = {plates: number; cups: number; arrangement: FoodArrangement; angle?: FoodAngle | 'auto'};
 export function foodAngleFromGravity(z: number, facing: 'front' | 'back', previous?: FoodAngle): FoodAngle | undefined {
@@ -19,10 +19,18 @@ export const foodAngles: {id: FoodAngle; name: string; hint: string}[] = [
 export type FoodPlacement = {kind: 'plate' | 'cup'; x: number; y: number; radius: number};
 
 export const defaultFoodComposition: FoodComposition = {plates: 1, cups: 1, arrangement: 'auto', angle: 'auto'};
-export const foodArrangements: {id: FoodArrangement; name: string}[] = [
-  {id: 'auto', name: '推薦'}, {id: 'diagonal', name: '對角線'},
+type FoodArrangementOption = {id: FoodArrangement; name: string; counts?: {plates: number; cups: number}};
+
+export const foodArrangements: FoodArrangementOption[] = [
+  {id: 'auto', name: '推薦'},
+  {id: 'staggered', name: '斜向錯落', counts: {plates: 3, cups: 2}},
+  {id: 'diagonal', name: '對角線'},
   {id: 'triangle', name: '三角'}, {id: 'grid', name: '整齊排列'}, {id: 'circle', name: '環繞'},
 ];
+
+export function availableFoodArrangements({plates, cups}: Pick<FoodComposition, 'plates' | 'cups'>) {
+  return foodArrangements.filter(({counts}) => !counts || (counts.plates === plates && counts.cups === cups));
+}
 
 export function normalizeFoodComposition(config: FoodComposition): FoodComposition {
   const count = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(4, Math.round(value))) : 0;
@@ -30,7 +38,7 @@ export function normalizeFoodComposition(config: FoodComposition): FoodCompositi
   const cups = count(config.cups);
   return {plates: !plates && !cups ? 1 : plates, cups,
     ...(config.angle ? {angle: config.angle === 'auto' || foodAngles.some(item => item.id === config.angle) ? config.angle : 'overhead' as const} : {}),
-    arrangement: foodArrangements.some(item => item.id === config.arrangement) ? config.arrangement : 'auto'};
+    arrangement: availableFoodArrangements({plates, cups}).some(item => item.id === config.arrangement) ? config.arrangement : 'auto'};
 }
 
 // Drawing coordinates match the displayed preview: origin top left, Y increases down.
@@ -58,6 +66,26 @@ export function foodPlacements(input: FoodComposition): FoodPlacement[] {
       {kind: 'plate', x: .37, y: .60, radius: .29},
       {kind: 'cup', x: .78, y: .33, radius: .10},
     ];
+  }
+  if (config.plates === 3 && config.cups === 2) {
+    if (config.arrangement === 'auto') {
+      return [
+        {kind: 'plate', x: .50, y: .47, radius: .21},
+        {kind: 'plate', x: .23, y: .76, radius: .14},
+        {kind: 'plate', x: .77, y: .76, radius: .14},
+        {kind: 'cup', x: .24, y: .25, radius: .08},
+        {kind: 'cup', x: .72, y: .21, radius: .08},
+      ];
+    }
+    if (config.arrangement === 'staggered') {
+      return [
+        {kind: 'plate', x: .30, y: .68, radius: .22},
+        {kind: 'plate', x: .70, y: .58, radius: .15},
+        {kind: 'plate', x: .64, y: .24, radius: .14},
+        {kind: 'cup', x: .26, y: .28, radius: .08},
+        {kind: 'cup', x: .81, y: .80, radius: .07},
+      ];
+    }
   }
   const arrangement = config.arrangement === 'auto'
     ? total === 3 ? 'triangle' : total <= 2 ? 'diagonal' : 'grid'

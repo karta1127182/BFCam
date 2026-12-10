@@ -425,6 +425,18 @@ export const compositionTemplates: CompositionTemplate[] = [
   "zoomBehavior": "fixed",
   "description": "把主體或視覺焦點安排在黃金分割線及交點附近。"
 },
+  {
+    id: 'high-low-subjects',
+    name: '高低雙主體',
+    category: 'portrait',
+    guides: [
+      {type: 'rect', x: .16, y: .23, width: .31, height: .27, dashed: true},
+      {type: 'rect', x: .53, y: .55, width: .30, height: .23, dashed: true},
+    ],
+    silhouette: {...defaultSilhouette, id: 'person-and-pet', variant: 'ref-pet-dog-sit-together', y: .52, width: .76, height: .70},
+    zoomBehavior: 'fixed',
+    description: '把人物的臉放在較高的框內，讓寵物的臉落在較低的框內，並保留兩者的輪廓。',
+  },
 ];
 
 export const getCompositionTemplate = (id: string) =>

@@ -1,3 +1,4 @@
+import {orientComposition} from '../../utils/compositionMirror';
 import {translate} from '../../i18n';
 import {Alert, Text, View} from '../../i18n/components';
 import React, {
@@ -173,6 +174,8 @@ export function CameraScreen() {
   const [poseCoachingRevision, setPoseCoachingRevision] = useState(0);
   const [overlayOpacity, setOverlayOpacity] = useState(0.4);
   const [templateIndex, setTemplateIndex] = useState(0);
+  const [compositionMirrored, setCompositionMirrored] = useState(false);
+  const [poseMirrored, setPoseMirrored] = useState(false);
   const [silhouetteAnchor, setSilhouetteAnchor] = useState(() => ({
     x: compositionTemplates[0].silhouette.x,
     y: compositionTemplates[0].silhouette.y,
@@ -522,8 +525,8 @@ export function CameraScreen() {
 
   const zoomOptions = useMemo(() => cameraZoomOptions(minimumZoom, maximumZoom, zoomDisplayFactor), [maximumZoom, minimumZoom, zoomDisplayFactor]);
 
-  const baseTemplate =
-    compositionTemplates[templateIndex];
+  const baseTemplate = useMemo(() => orientComposition(compositionTemplates[templateIndex], compositionMirrored),
+    [templateIndex, compositionMirrored]);
 
   const selectedPose =
     poseCatalog.find(item => item.id === pose) ??
@@ -537,6 +540,7 @@ export function CameraScreen() {
 
       id: pose,
       variant: pose,
+      mirrored: poseMirrored,
       x: silhouetteAnchor.x,
       y: silhouetteAnchor.y,
 
@@ -894,6 +898,7 @@ export function CameraScreen() {
             labelsResult,
             objectsResult,
             geometryResult,
+            gravityResult,
           ] = await Promise.allSettled([
             imageFaceDetector.detectFaces(
               `file://${path}`,
@@ -907,6 +912,7 @@ export function CameraScreen() {
             ),
             detectSceneObjects(`file://${path}`),
             sampleGeometry(`file://${path}`),
+            readFoodGravity(),
           ]);
 
           if (requestId !== smartAnalysisRequestRef.current) return;
@@ -950,7 +956,8 @@ export function CameraScreen() {
             faces: bounds, width: oriented.width, height: oriented.height,
             pose: nextPose, labels, objects: objectDetection.objects, mirrored: position === 'front',
             geometryImage,
-            faceAngles: faces.length === 1 ? {pitch: faces[0].pitchAngle, yaw: faces[0].yawAngle} : undefined,
+            cameraGravityZ: gravityResult.status === 'fulfilled' ? gravityResult.value : null,
+            faceAngles: faces.length === 1 ? {yaw: faces[0].yawAngle} : undefined,
           });
           if (!nextRecommendations.length && geometry) {
             nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖', reason: '請依構圖參考線調整取景'});
@@ -960,6 +967,7 @@ export function CameraScreen() {
 
           const allowLateFace = Platform.OS === 'android';
           smartCompositionRuntimeRef.current.faceTracking = (allowLateFace || normalizedFaces.length === 1)
+            && nextRecommendations[0]?.showSilhouette !== false
             && !nextRecommendations[0]?.pose.startsWith('person-with-');
           const project = makeCoverProjection(oriented, viewfinderSize);
           const previewFaces = normalizedFaces.flatMap(face => {
@@ -990,7 +998,12 @@ export function CameraScreen() {
           const best = nextRecommendations[0];
           if (best) {
             setTemplateIndex(best.templateIndex);
-            const bestTemplate = compositionTemplates[best.templateIndex];
+            const pair = best.pose.startsWith('person-with-');
+            setSmartGeometryVisible(best.showSilhouette !== false);
+            setSmartReferencePose(pair);
+            if (pair) setPose(best.pose);
+            setCompositionMirrored(Boolean(best.mirrorComposition));
+            const bestTemplate = orientComposition(compositionTemplates[best.templateIndex], best.mirrorComposition);
             setSilhouetteAnchor({x: bestTemplate.silhouette.x, y: bestTemplate.silhouette.y});
             smartCompositionRuntimeRef.current.liveSilhouette = best.silhouette ?? null;
             setSilhouetteRotationOffset(0);
@@ -1114,6 +1127,7 @@ export function CameraScreen() {
       setTemplateIndex(
         resolved.templateIndex,
       );
+      setCompositionMirrored(false);
       const scenarioTemplate = compositionTemplates[resolved.templateIndex];
       setSilhouetteAnchor({x: scenarioTemplate.silhouette.x, y: scenarioTemplate.silhouette.y});
       resetSmartComposition();
@@ -1164,6 +1178,7 @@ export function CameraScreen() {
 
       setFoodComposition(null);
       setTemplateIndex(nextIndex);
+      setCompositionMirrored(false);
       const nextTemplate = compositionTemplates[nextIndex];
       setSilhouetteAnchor({
         x: nextTemplate.silhouette.x,
@@ -1228,6 +1243,7 @@ export function CameraScreen() {
     if (index < 0) return;
     selectPose(value, compositionTemplates[index]);
     setTemplateIndex(index);
+    setCompositionMirrored(false);
     setGuideVisible(true);
     setSilhouetteLocked(true);
     setActiveScenarioId(scene.id);
@@ -1393,11 +1409,18 @@ export function CameraScreen() {
           setTemplateIndex(
             recommendation.templateIndex,
           );
+          const pair = recommendation.pose.startsWith('person-with-');
+          const guidesOnly = recommendation.showSilhouette === false;
+          setSmartGeometryVisible(!guidesOnly);
+          setSmartReferencePose(pair);
+          if (pair) setPose(recommendation.pose);
+          smartCompositionRuntimeRef.current.faceTracking = !pair && !guidesOnly;
           smartCompositionRuntimeRef.current.liveSilhouette = recommendation.silhouette ?? null;
           smartCompositionRuntimeRef.current.tracking = createLiveComposition();
           setSilhouetteLocked(true);
           setSmartHint('請依構圖參考線調整取景');
-          const recommendedTemplate = compositionTemplates[recommendation.templateIndex];
+          setCompositionMirrored(Boolean(recommendation.mirrorComposition));
+          const recommendedTemplate = orientComposition(compositionTemplates[recommendation.templateIndex], recommendation.mirrorComposition);
           setSilhouetteAnchor({x: recommendedTemplate.silhouette.x, y: recommendedTemplate.silhouette.y});
 
           setSilhouetteRotationOffset(0);
@@ -1578,7 +1601,23 @@ export function CameraScreen() {
               compositionTemplates.length,
           )
         }
+        compositionMirrored={compositionMirrored}
+        poseMirrored={poseMirrored}
+        onMirrorComposition={() => {
+          setCompositionMirrored(value => !value);
+          setSilhouetteAnchor(anchor => ({...anchor, x: 1 - anchor.x}));
+          setGuideVisible(true);
+          const runtime = smartCompositionRuntimeRef.current;
+          if (runtime.liveSilhouette) runtime.liveSilhouette = {...runtime.liveSilhouette, x: 1 - runtime.liveSilhouette.x};
+          runtime.tracking = createLiveComposition();
+          clearAutoCountdown();
+        }}
+        onMirrorPose={foodComposition ? undefined : () => {
+          setPoseMirrored(value => !value);
+          clearAutoCountdown();
+        }}
         onResetSilhouette={() => {
+          setPoseMirrored(false);
           setSilhouetteRotationOffset(
             0,
           );

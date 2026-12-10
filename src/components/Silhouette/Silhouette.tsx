@@ -272,6 +272,7 @@ export function Silhouette({definition, containerWidth, containerHeight, opacity
       {translateY: translateY.value},
       {scale: scale.value * (followZoom ? overlayScaleForZoom(cameraZoom.value) : 1)},
       {rotate: `${definition.rotation ?? 0}deg`},
+      {scaleX: definition.mirrored ? -1 : 1},
     ],
   }));
   return (

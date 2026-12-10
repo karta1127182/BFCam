@@ -1,6 +1,23 @@
 # Android 上傳包與簽署
 
-目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.1`，versionCode `22`（Release 與 ClosedTesting 共用）。
+目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.1`，versionCode `26`（Release 與 ClosedTesting 共用）。
+
+## 2026-12-10 左右構圖實機測試包
+
+- 主要 CMP-003，相關 CMP-002、CMP-010。
+- 程式檢查：構圖推薦、推薦面板與即時構圖共 23 項測試通過。
+- APK：[BFCam-2.0.1-26-composition-device-test-arm64.apk](artifacts/BFCam-2.0.1-26-composition-device-test-arm64.apk)。Release 建置與 APK v2 簽章驗證通過，套件 `com.bfcam`、版本 2.0.1（26）、ABI `arm64-v8a`。SHA-256 `0e5d8380dc8269a396ed575c9e7d8ad5f63b1e080323e4c266a344410628eb13`。
+- 實機：ADB 偵測到 Android I2501。因現有 `com.bfcam` 與本機 APK 簽章不同，改用並存套件 `com.bfcam.compositionqa`。並存 APK 通過簽章驗證，已安裝、冷啟動並確認原套件仍在。左右推薦、選定後方向固定與單一視線留白待取景確認。
+- 並存 APK：[BFCam-2.0.1-26-composition-qa-arm64.apk](artifacts/BFCam-2.0.1-26-composition-qa-arm64.apk)。SHA-256 `ac25988e73c80ea64bba0a1ed622866e25a38e6d4ea50a6e046a1d3a758c54a7`。
+- 未產出 AAB，未上傳 Google Play。
+
+## 2026-12-09：Android 2.0.1（26）餐盤構圖
+
+- CMP-006、REL-002、REL-003，相關 CAM-006、CAM-007。單盤放大置中，一盤一杯凸顯主餐。三盤兩杯的推薦改為主餐居中，另提供斜向錯落。
+- 程式及產物檢查：兩版 TypeScript、42 組／242 項 Jest、`:app:bundleRelease`、Release Lint、bundletool 驗證與既有上傳憑證比對通過。確認套件識別、版本碼 26、結帳權限與內嵌餐盤構圖程式。
+- AAB：`artifacts/BFCam-2.0.1-26-upload.aab`，210,485,369 bytes，SHA-256 `273cf22b6f871c01e273750497620d4309c66577e4be665129717baeddd025ae`。APK 未產出。
+- Google Play：已上傳至正式版軌道，發布總覽顯示 2.0.1（26）全面推出的變更正在審查。
+- 實機驗收：Android 正式建置尚未另行安裝測試。
 
 ## 2026-12-07：Android 2.0.1（22）正式上傳 AAB
 

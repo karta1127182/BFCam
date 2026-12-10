@@ -14,12 +14,12 @@ test('moves a proposed subject away from a detected background region and stays 
   expect(planned.x + planned.width / 2).toBeLessThanOrEqual(1);
 });
 
-test('a face alone falls back to centered and does not imply standing or seated posture', () => {
+test('a face off-center uses the matching thirds guide without implying a posture', () => {
   const recommendations = buildSubjectRecommendations({...input, labels: [{text: 'Mountain', confidence: .9}],
     objects: [{x: .55, y: .1, width: .35, height: .8, labels: [{text: 'Tree', confidence: .9}]}]});
   expect(recommendations.every(item => !getReferencePose(item.pose))).toBe(true);
-  expect(recommendations[0].templateIndex).toBe(1);
-  expect(recommendations[0].silhouette!.x).toBeCloseTo(compositionTemplates[1].silhouette.x);
+  expect(recommendations[0].templateIndex).toBe(0);
+  expect(recommendations[0].silhouette!.x).toBeCloseTo(1 / 3);
 });
 
 test('double portraits retain a centered group target without choosing a reference pose', () => {
@@ -75,7 +75,7 @@ test('does not call an unidentified animal a dog', () => {
 
 test('alternative guides retain measured silhouette size and explicit targets for direction hints', () => {
   const recommendations = buildSubjectRecommendations(input);
-  expect(recommendations).toHaveLength(3);
+  expect(new Set(recommendations.map(item => item.templateIndex)).size).toBe(recommendations.length);
   recommendations.forEach(item => {
     expect(item.silhouette).toBeDefined();
     expect(item.silhouette!.height).toBeCloseTo(recommendations[0].silhouette!.height);
