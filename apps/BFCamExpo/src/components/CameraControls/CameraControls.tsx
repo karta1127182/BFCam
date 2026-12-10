@@ -1,8 +1,10 @@
+import {CameraFormOption} from './CameraFormOption';
+import {CameraControlLabel} from './CameraControlLabel';
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, BookOpen, Layers, Timer, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
@@ -296,7 +298,7 @@ export function CameraControls(
       <View style={smart ? [styles.smartIconContainer, selected && styles.smartIconActive] : styles.tabIcon}>
       <Icon size={smart ? 20 : 21} color={selected ? colors.primary : colors.textSecondary} strokeWidth={1.8} />
       </View>
-      <Text numberOfLines={1} style={[styles.tabLabel, selected && styles.tabLabelActive]}>{label}</Text>
+      <CameraControlLabel text={label} visible={selected} stacked />
       {selected && !isIOS && <View style={styles.activeIndicator} />}
     </Pressable>
   );
@@ -313,6 +315,7 @@ export function CameraControls(
     </Pressable>
   );
 
+  const smartLabel = props.isDetecting ? '偵測中…' : props.smartCompositionActive ? '清除構圖' : '智慧構圖';
   const coachingPose = poseCatalog.find(item => item.id === props.template.silhouette.variant && item.category === '人物');
   const adjustingOutline = !props.silhouetteLocked && props.silhouetteVisible;
   useEffect(() => {
@@ -416,22 +419,20 @@ export function CameraControls(
 
   const adjustmentTools = <>
         {!landscapePhoto && <View style={[styles.captureTools, isIOS && styles.iosCaptureTools]}>
-          {isIOS && <Pressable accessibilityRole="button"
+          {isIOS && <Pressable accessibilityRole="button" accessibilityLabel={smartLabel}
             accessibilityState={{selected: props.smartCompositionActive, busy: props.isDetecting}}
             disabled={smartDisabled}
             onPress={toggleSmartComposition} style={({pressed}) => [styles.toolShortcut, props.smartCompositionActive && styles.iosControlSelected,
               pressed && styles.pressedControl, smartDisabled && styles.disabled]}>
             <Aperture size={17} color={colors.primarySoft} />
-            <Text style={styles.shortcutLabel}>
-              {props.isDetecting ? '偵測中…' : props.smartCompositionActive ? '清除構圖' : '智慧構圖'}
-            </Text>
+            <CameraControlLabel text={smartLabel} visible={props.smartCompositionActive || props.isDetecting} />
           </Pressable>}
-          {isIOS && <Pressable accessibilityRole="button" accessibilityState={{expanded: panel === 'filters'}}
+          {isIOS && <Pressable accessibilityRole="button" accessibilityLabel="濾鏡" accessibilityState={{expanded: panel === 'filters'}}
             onPress={() => setPanel(current => current === 'filters' ? null : 'filters')}
-            style={({pressed}) => [styles.toolShortcut, styles.filterShortcut,
+            style={({pressed}) => [styles.toolShortcut,
               panel === 'filters' && styles.iosControlSelected, pressed && styles.pressedControl]}>
             <SlidersHorizontal size={17} color={colors.primarySoft} />
-            <Text style={styles.shortcutLabel}>濾鏡</Text>
+            <CameraControlLabel text="濾鏡" visible={panel === 'filters'} width={30} />
           </Pressable>}
           <Pressable accessibilityRole="button" accessibilityState={{expanded: toolsExpanded}}
             accessibilityLabel={toolsExpanded ? '收合工具面板' : '展開工具面板'}
@@ -440,6 +441,7 @@ export function CameraControls(
             onPress={() => {setToolsExpanded(value => !value); setPanel(null);}}>
             {toolsExpanded ? <ChevronDown size={17} color={colors.textSecondary} />
               : <ChevronUp size={17} color={colors.textSecondary} />}
+            {isIOS && <CameraControlLabel text="工具" visible={toolsExpanded} width={30} />}
           </Pressable>
         </View>}
         {panel && (landscapePhoto || toolsExpanded || (isIOS && panel === 'filters')) && <AdjustmentPanel {...(!landscapePhoto && {nestedScrollEnabled: true, style: {maxHeight: windowHeight * .42}})}>
@@ -616,7 +618,11 @@ export function CameraControls(
         {panel ===
           'composition' && (
           <View>
-            {props.onMirrorComposition && button('左右反轉構圖', props.onMirrorComposition, props.compositionMirrored)}
+            {props.onMirrorComposition && <View style={styles.compositionOption}>
+              <CameraFormOption label="左右反轉構圖" icon={FlipHorizontal2}
+                value={props.compositionMirrored ? '已反轉' : '原方向'} checked={Boolean(props.compositionMirrored)}
+                disabled={props.isCapturing || props.isDetecting} onPress={props.onMirrorComposition} />
+            </View>}
           <ScrollView horizontal contentContainerStyle={styles.categoryTabs}>
             {compositionCategories.map(category => <View key={category.id}>{button(category.label, () => setCompositionCategory(category.id), compositionCategory === category.id)}</View>)}
           </ScrollView>
@@ -878,48 +884,18 @@ export function CameraControls(
           'settings' && (
           <>
           {landscapePhoto && props.landscapeHeader}
-          <View style={styles.settings}>
-            {landscapePhoto && button('相簿', props.onOpenLibrary, false, props.isCapturing || props.isDetecting)}
-            {button(
-              `倒數 ${props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'}`,
-              props.onCycleCaptureDelay,
-              props.captureDelaySeconds > 0,
-              props.isCapturing,
-            )}
-
-            {button(
-              `線條 ${
-                props.guideVisible
-                  ? '開'
-                  : '關'
-              }`,
-              props.onToggleGuide,
-              props.guideVisible,
-            )}
-
-            {button(
-              `輪廓 ${
-                props.silhouetteVisible
-                  ? '開'
-                  : '關'
-              }`,
-              props.onToggleSilhouette,
-              props.silhouetteVisible,
-            )}
-
-            {button(
-              `透明度 ${Math.round(
-                props.overlayOpacity *
-                  100,
-              )}%`,
-              props.onCycleOpacity,
-            )}
-
-
-            {button(
-              '快速上手',
-              props.onShowOnboarding,
-            )}
+          <View style={[styles.settings, landscapePhoto && styles.landscapeSettings]}>
+            {landscapePhoto && <CameraFormOption compact={landscapePhoto} label="相簿" icon={Images} onPress={props.onOpenLibrary}
+              disabled={props.isCapturing || props.isDetecting} />}
+            <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
+              value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />
+            <CameraFormOption compact={landscapePhoto} label="構圖線" icon={Grid3X3} onPress={props.onToggleGuide}
+              checked={props.guideVisible} value={props.guideVisible ? '開' : '關'} />
+            <CameraFormOption compact={landscapePhoto} label="姿勢輪廓" icon={PersonStanding} onPress={props.onToggleSilhouette}
+              checked={props.silhouetteVisible} value={props.silhouetteVisible ? '開' : '關'} />
+            <CameraFormOption compact={landscapePhoto} label="透明度" icon={Layers} onPress={props.onCycleOpacity}
+              value={`${Math.round(props.overlayOpacity * 100)}%`} />
+            {props.onShowOnboarding && <CameraFormOption compact={landscapePhoto} label="快速上手" icon={BookOpen} onPress={props.onShowOnboarding} />}
             {!isIOS && button('Pro 體驗與方案', props.onOpenPlans)}
           </View>
           </>
@@ -1122,20 +1098,18 @@ export function CameraControls(
             {adjustingOutline ? <View key="outline" collapsable={false} style={styles.landscapeRailButtons}>
               {props.outlineActions}
             </View> : <View key="camera" collapsable={false} style={styles.landscapeRailButtons}>
-            <Pressable accessibilityRole="button"
+            <Pressable accessibilityRole="button" accessibilityLabel={smartLabel}
               accessibilityState={{selected: props.smartCompositionActive, busy: props.isDetecting, disabled: smartDisabled}}
               disabled={smartDisabled} onPress={toggleSmartComposition}
               style={({pressed}) => [styles.landscapeShortcut,
                 props.smartCompositionActive && styles.iosControlSelected,
                 pressed && styles.pressedControl, smartDisabled && styles.disabled]}>
               <Aperture size={16} color={colors.primarySoft} />
-              <Text numberOfLines={1} style={styles.landscapeShortcutLabel}>
-                {props.isDetecting ? '偵測中…' : props.smartCompositionActive ? '清除構圖' : '智慧構圖'}
-              </Text>
+              <CameraControlLabel text={smartLabel} visible={props.smartCompositionActive || props.isDetecting} width={46} />
             </Pressable>
             {landscapeTabs.map(([label, Icon, tab]) => {
-              const selected = landscapeToolsVisible && panel === tab;
-              return <Pressable key={tab} accessibilityRole="button"
+              const selected = Boolean(landscapeToolsVisible && panel === tab);
+              return <Pressable key={tab} accessibilityRole="button" accessibilityLabel={label}
                 accessibilityState={{selected, disabled: landscapeToolDisabled}} disabled={landscapeToolDisabled}
                 onPress={() => {
                   if (selected) {
@@ -1148,7 +1122,7 @@ export function CameraControls(
                 style={({pressed}) => [styles.landscapeShortcut, selected && styles.iosControlSelected,
                   pressed && styles.pressedControl, landscapeToolDisabled && styles.disabled]}>
                 <Icon size={16} color={colors.primarySoft} />
-                <Text numberOfLines={1} style={styles.landscapeShortcutLabel}>{label}</Text>
+                <CameraControlLabel text={label} visible={selected} width={46} />
               </Pressable>;
             })}
             </View>}
@@ -1262,7 +1236,6 @@ const styles =
     landscapeShortcut: {minHeight: 44, paddingHorizontal: 4, flexDirection: 'row',
       justifyContent: 'center', alignItems: 'center', gap: 3, borderRadius: 12,
       backgroundColor: 'rgba(17,19,22,0.9)', borderWidth: 1, borderColor: colors.borderStrong},
-    landscapeShortcutLabel: {color: colors.text, fontSize: 11, fontWeight: '600', flexShrink: 1},
     landscapeToolsPosition: {position: 'absolute', gap: 4},
     landscapeToolsSurface: {padding: 8, borderRadius: 18, borderWidth: 1,
       borderColor: colors.borderStrong, backgroundColor: 'rgba(17,19,22,0.94)'},
@@ -1278,10 +1251,8 @@ const styles =
     pressedControl: {opacity: .7},
     toolToggle: {alignSelf: 'center', minWidth: 52, minHeight: 32, alignItems: 'center', justifyContent: 'center'},
     captureTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8},
-    toolShortcut: {minHeight: 44, minWidth: 104, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 22},
-    filterShortcut: {minWidth: 76},
+    toolShortcut: {minHeight: 44, minWidth: 44, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 22},
     iosToolToggle: {minWidth: 44},
-    shortcutLabel: {color: colors.text, fontSize: 13, fontWeight: '600'},
     quickTools: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, paddingHorizontal: 8, paddingBottom: 4},
 
     tabs: {
@@ -1303,7 +1274,6 @@ const styles =
     iosTabs: {flexGrow: 1, justifyContent: 'center', gap: 4, paddingTop: 6, paddingBottom: 4, paddingHorizontal: 10},
     iosTab: {flexGrow: 1, flexBasis: 0, minWidth: 51, maxWidth: 90, borderRadius: 12},
     tabIcon: {height: 24, alignItems: 'center', justifyContent: 'center'},
-    tabLabel: {color: '#AAB2B9', fontSize: 10, fontWeight: '500'},
     tabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
     activeIndicator: {position: 'absolute', bottom: 0, width: 18, height: 2, borderRadius: 2, backgroundColor: '#D7B978', shadowColor: '#D7B978', shadowOpacity: .65, shadowRadius: 4},
     poseFavorite: {position: 'absolute', zIndex: 4, top: 5, right: 7, color: colors.primarySoft, fontSize: 13},
@@ -1402,13 +1372,9 @@ const styles =
       color: '#fff0cf',
     },
 
-    settings: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-
-      gap: 8,
-      padding: 8,
-    },
+    compositionOption: {paddingHorizontal: 12, paddingVertical: 4},
+    settings: {gap: 6, paddingHorizontal: 12, paddingVertical: 8},
+    landscapeSettings: {flexDirection: 'row', flexWrap: 'wrap'},
 
     card: {
       width: 94,

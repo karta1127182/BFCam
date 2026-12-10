@@ -5,7 +5,7 @@ import {requestPermissionsAsync} from 'expo-media-library';
 import {saveToLibraryAsync} from 'expo-media-library/legacy';
 import {File} from 'expo-file-system';
 
-type State = 'idle' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
+type State = 'idle' | 'recording' | 'stopping' | 'saving';
 const videoLibrary = requireOptionalNativeModule<{
   prepareVideoForPhotos?: (uri: string) => Promise<string | null>;
   saveVideoToAlbum?: (uri: string) => Promise<boolean>;
@@ -29,10 +29,9 @@ async function saveVideo(uri: string) {
 
 const recordingError = '錄影失敗，請再試一次。';
 
-export function useVideoRecording(camera: RefObject<CameraView | null>, lock: RefObject<boolean>, active: boolean) {
+export function useVideoRecording(camera: RefObject<CameraView | null>, lock: RefObject<boolean>, active: boolean, onFinished: (notice: string) => void) {
   const [state, setState] = useState<State>('idle');
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
   const recording = useRef<CameraView | null>(null);
   const stopTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pending = useRef<string | null>(null);
@@ -57,13 +56,15 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
     try {
       converted = await videoLibrary?.prepareVideoForPhotos?.(uri).catch(() => null);
       const destination = await saveVideo(converted ?? uri);
-      setNotice(destination === 'album' ? '影片已儲存至 BFCam 相簿。' : '影片已儲存至照片圖庫。');
+      const savedMessage = destination === 'album' ? '影片已儲存至 BFCam 相簿。' : '影片已儲存至照片圖庫。';
       pending.current = null;
       setState('idle');
       removeVideoFile(uri);
+      onFinished(savedMessage);
     } catch {
-      setState('saveFailed');
-      setError('影片儲存失敗，請確認相簿權限後重試。');
+      pending.current = null;
+      setState('idle');
+      onFinished('影片未儲存');
     } finally {
       if (converted && converted !== uri) removeVideoFile(converted);
       saving.current = false;
@@ -78,7 +79,6 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
     recording.current = view;
     setState('recording');
     setError('');
-    setNotice('');
     try {
       const result = await view.recordAsync({codec: 'avc1'});
       if (!result?.uri) throw new Error(recordingError);
@@ -104,5 +104,5 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
     stopTimer.current = setInterval(() => recording.current?.stopRecording(), 250);
   }
 
-  return {state, error, notice, start, stop, save};
+  return {state, error, start, stop};
 }

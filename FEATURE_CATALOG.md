@@ -39,7 +39,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | Android 主畫面有智慧構圖、濾鏡與收合箭頭，工具列預設收合；展開後四項工具平均分配寬度。輪廓調整從相機操作；檢查窄螢幕、安全區與返回鍵。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraPreferences.test.ts](__tests__/cameraPreferences.test.ts) | 更改資料格式時保留既有資料讀取與預設值。 |
 | CAM-008 | 工具面板收合開關 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 主畫面可收合／展開工具列與倍率選擇，收合時關閉已開啟選單；保留快門、閃光、翻轉、構圖輔助與目前設定。Android 以向上／向下箭頭展開或收合，智慧構圖、濾鏡與倍率收合時可用。依收合後面板高度更新取景區，不持久保存收合狀態；不停止智慧構圖。 |
-| CAM-009 | 錄影與即時構圖引導 | [src/components/Camera/VideoControls.tsx](src/components/Camera/VideoControls.tsx)<br>[src/hooks/useVideoRecording.ts](src/hooks/useVideoRecording.ts) | [__tests__/videoRecording.test.tsx](__tests__/videoRecording.test.tsx) | 相機可切至 16:9 錄影，目標為 720p MP4，授權麥克風後可錄音。三分線與人物方向提示可關閉，僅顯示於預覽。停止後存入 BFCam 相簿；儲存失敗可重試同一個檔案。 |
+| CAM-009 | 錄影與即時構圖引導 | [src/components/Camera/VideoControls.tsx](src/components/Camera/VideoControls.tsx)<br>[src/hooks/useVideoRecording.ts](src/hooks/useVideoRecording.ts) | [__tests__/videoRecording.test.tsx](__tests__/videoRecording.test.tsx) | 相機可切至 16:9 錄影，目標為 720p MP4，授權麥克風後可錄音。三分線與人物方向提示可關閉，僅顯示於預覽。停止錄影後回到拍照，並短暫顯示儲存結果。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [PhotoPickerModule.kt](android/app/src/main/java/com/bfcam/PhotoPickerModule.kt)<br>[CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 相機控制畫面與 Android 實機相片選擇器 | Android 從快門左側開啟系統相片選擇器，匯入保留原始像素尺寸的工作副本，原始相簿照片保留。另存副本使用現有輸出流程（EDT-001、OUT-001）。 |
 
 ## CMP — 構圖與場景推薦
@@ -124,7 +124,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 |---|---|---|---|---|
 | SYS-001 | 多語系與文字元件 | [src/i18n/index.ts](src/i18n/index.ts)<br>[src/i18n/components.tsx](src/i18n/components.tsx)<br>[src/i18n/translations.json](src/i18n/translations.json) | [__tests__/i18n.test.ts](__tests__/i18n.test.ts)<br>[__tests__/i18nComponents.test.tsx](__tests__/i18nComponents.test.tsx) | 新增可見文字與無障礙標籤時檢查翻譯及長文字排版。 |
 | SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts)<br>[App.tsx](App.tsx)<br>[Android 主題](android/app/src/main/res/values/styles.xml)<br>[Android API 29+ 主題](android/app/src/main/res/values-v29/styles.xml) | [__tests__/App.test.tsx](__tests__/App.test.tsx) | 深色背景延伸至系統列；驗證狀態列與手勢／三鍵導覽圖示的可讀性。 |
-| SYS-003 | 首次啟動導覽 | [FirstLaunchGuide.tsx](src/components/Camera/FirstLaunchGuide.tsx)<br>[CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 首次授權進入相機時確認，完成或跳過後重啟驗證 | 原生版於相機主畫面疊加三步半透明導覽，介紹快門、智慧構圖、姿勢與輪廓調整。完成、跳過或按 Android 返回鍵後保存本機紀錄。相關功能 SYS-001、CAM-001、CAM-003、CAM-006、CMP-003、OVL-001、OVL-002、OVL-004。 |
+| SYS-003 | 首次啟動導覽 | [FirstLaunchGuide.tsx](src/components/Camera/FirstLaunchGuide.tsx)<br>[CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 首次授權進入相機時確認，完成或跳過後重啟驗證 | 原生版導覽介紹快門、智慧構圖、輪廓調整及構圖反轉，並可從「顯示」重開。完成、跳過或按 Android 返回鍵後保存本機紀錄。相關功能 SYS-001、CAM-001、CAM-003、CAM-006、CMP-003、OVL-001、OVL-002、OVL-004。 |
 
 ## REL — 建置與安裝
 
@@ -168,6 +168,9 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-10 | CAM-009，相關 CAM-003／006 | 停止錄影後不論儲存結果皆返回拍照並短暫提示，錄影期間隱藏模式切換。 | 程式和實機驗收見各平台紀錄。 |
+| 2026-12-10 | SYS-003、CMP-002、CAM-006，相關 CAM-003／008、OVL-003 | 更新相機導覽與顯示選項。構圖反轉用圖示、切換狀態與原方向／已反轉標示。 | 程式與裝置驗收見各平台紀錄。 |
+| 2026-12-10 | CAM-006／008，相關 CAM-003、CMP-008、OVL-001／003 | 雙平台相機主要工具預設顯示圖示。選取時高亮並展開中文，關閉後收起。輪廓單次操作短暫顯示名稱，自動快門與調整輪廓保留文字。 | 程式、建置與實機驗收見各平台紀錄。 |
 | 2026-12-10 | CAM-003／006／009、OVL-001／003，相關 CAM-008、CMP-007／008、OVL-002 | Android 同步直拍長按錄影、頂部自動快門及雙方向輪廓工具。跟隨縮放移入調整工具，精簡「顯示」並更新按鈕。 | 雙版 TypeScript、253 項 Jest 及 Android 測試 APK 簽章通過。 |
 | 2026-12-10 | EDT-002，相關 CAM-001／006 | Android 濾鏡面板使用相機預覽影格產生取景縮圖。 | Android TypeScript 與 250 項 Jest 通過。 |
 | 2026-12-10 | CAM-006、EDT-002，相關 CAM-001／003 | 直拍取景依工具區實際高度避開底部控制。Android 濾鏡直接套用至 CameraX 的取景紋理。 | 程式檢查及裝置驗收見雙平台紀錄。 |

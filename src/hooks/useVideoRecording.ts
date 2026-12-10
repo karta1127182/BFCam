@@ -5,7 +5,7 @@ import type {CameraVideoOutput, Recorder} from 'react-native-vision-camera';
 type State = 'idle' | 'starting' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
 type Session = {recorder?: Recorder; started: boolean; stopRequested: boolean; stopping: boolean};
 
-export function useVideoRecording(output: CameraVideoOutput, lock: RefObject<boolean>, active: boolean, ready: RefObject<boolean>, onSaved: () => void) {
+export function useVideoRecording(output: CameraVideoOutput, lock: RefObject<boolean>, active: boolean, ready: RefObject<boolean>, onSaved: () => void, onSaveFailed?: () => void) {
   const [state, setState] = useState<State>('idle');
   const [error, setError] = useState<'record' | 'save' | null>(null);
   const session = useRef<Session | null>(null);
@@ -25,13 +25,19 @@ export function useVideoRecording(output: CameraVideoOutput, lock: RefObject<boo
       setState('idle');
       onSaved();
     } catch {
-      setError('save');
-      setState('saveFailed');
+      if (onSaveFailed) {
+        pendingPath.current = null;
+        setState('idle');
+        onSaveFailed();
+      } else {
+        setError('save');
+        setState('saveFailed');
+      }
     } finally {
       saving.current = false;
       lock.current = false;
     }
-  }, [lock, onSaved]);
+  }, [lock, onSaved, onSaveFailed]);
 
   const fail = useCallback((current: Session) => {
     if (session.current !== current) return;

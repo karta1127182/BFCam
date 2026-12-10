@@ -22,13 +22,12 @@ type Props = {
 export function VideoControls(props: Props) {
   const {state} = props;
   const recording = state === 'recording';
-  const retrySave = state === 'saveFailed';
   const busy = state === 'starting' || state === 'stopping' || state === 'saving';
-  const captureDisabled = busy || (!recording && !retrySave && !props.ready);
-  const action = retrySave ? '重試儲存' : recording ? '停止錄影' : '開始錄影';
+  const captureDisabled = busy || (!recording && !props.ready);
+  const action = recording ? '停止錄影' : '開始錄影';
   return <View style={[styles.dock, {paddingBottom: props.bottom + 8}]} onLayout={event => props.onLayout(event.nativeEvent.layout.height)}>
     <View style={styles.row}>
-      <Pressable style={styles.action} accessibilityRole="button" disabled={busy || recording} onPress={props.onPhoto}><Text style={styles.text}>拍照模式</Text></Pressable>
+      {!busy && !recording && <Pressable style={styles.action} accessibilityRole="button" onPress={props.onPhoto}><Text style={styles.text}>拍照模式</Text></Pressable>}
       <Pressable style={styles.action} accessibilityRole="switch" accessibilityState={{checked: props.guides}} onPress={props.onToggleGuides}>
         <Text style={styles.text}>{props.guides ? '錄影引導開' : '錄影引導關'}</Text>
       </Pressable>

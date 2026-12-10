@@ -3,6 +3,7 @@ import React, {useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Linking, Modal, ScrollView, StyleSheet} from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
+import {Aperture, Camera, FlipHorizontal2, Focus, Images} from 'lucide-react-native';
 import * as Library from 'expo-media-library/legacy';
 import {colors, radii} from '../../theme';
 
@@ -129,22 +130,26 @@ export function LibraryPicker({visible, onClose, onPick}: {
 }
 
 const steps = [
- ['相簿', '左上角「相簿」可以匯入舊照片，編輯後另存副本，保留原圖。'],
- ['智慧構圖', '下方開啟智慧構圖，依畫面提示調整站位；穩定後可選擇自動拍攝。'],
- ['取景與拍攝', '雙指調整倍率，點按對焦，長按鎖定 AE/AF，上下滑動調整曝光。鏡頭能力依手機提供。'],
- ['編輯照片', '拍照後使用濾鏡、修容與裁切。修改會保存草稿；設定裡可重開這份導覽。'],
-];
+  {Icon: Camera, title: '取景與拍攝', description: '直拍時，短按快門拍照，長按開始錄影。錄影中再按快門即可停止。'},
+  {Icon: Aperture, title: '智慧構圖', description: '直拍點下方的光圈圖示，橫拍從側邊開啟。工具亮起時會顯示名稱。選好人物構圖後就能挑姿勢，自動快門可從上方開關。'},
+  {Icon: Focus, title: '調整姿勢輪廓', description: '點上方的調整輪廓圖示。直拍工具在按鈕下方展開，橫拍會切換側邊工具。一指移動、雙指縮放，最後按完成調整。'},
+  {Icon: FlipHorizontal2, title: '左右反轉構圖', description: '在構圖面板切換「左右反轉構圖」，可查看目前是原方向或已反轉。要反轉姿勢，請使用輪廓調整工具。可從「顯示」再次開啟教學。'},
+  {Icon: Images, title: '相簿與照片編輯', description: '直拍從快門旁開啟相簿，橫拍從「顯示」開啟。照片可套用濾鏡、修容與裁切，再另存一份。'},
+] as const;
 export function QuickStart({visible, onClose}: {visible: boolean; onClose: () => void}) {
   const [step, setStep] = useState(0);
   const isLast = step === steps.length - 1;
+  const {Icon, title, description} = steps[step];
   return <Modal visible={visible} transparent onShow={() => setStep(0)} onRequestClose={onClose} animationType="fade">
     <SafeAreaProvider>
       <SafeAreaView style={styles.backdrop}>
         <ScrollView contentContainerStyle={styles.onboardingLayout}>
           <View accessibilityViewIsModal style={styles.card}>
             <Text style={styles.body}>{step + 1} / {steps.length}</Text>
-            <Text accessibilityRole="header" style={styles.title}>{steps[step][0]}</Text>
-            <Text style={styles.body}>{steps[step][1]}</Text>
+            <View style={styles.guideTitle}><Icon size={24} color={colors.primarySoft} />
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+            </View>
+            <Text style={styles.body}>{description}</Text>
             <View style={styles.actions}>
               {step > 0 && <Pressable accessibilityRole="button" style={styles.button}
                 onPress={() => setStep(value => Math.max(0, value - 1))}>
@@ -179,6 +184,7 @@ const styles = StyleSheet.create({
   thumbnail: {width: '33.33%', aspectRatio: 1, padding: 3},
   image: {width: '100%', height: '100%', borderRadius: radii.small, backgroundColor: colors.card},
   backdrop: {flex: 1, backgroundColor: colors.overlay},
+  guideTitle: {flexDirection: 'row', alignItems: 'center', gap: 10},
   onboardingLayout: {flexGrow: 1, justifyContent: 'center', padding: 20},
   card: {width: '100%', maxWidth: 460, alignSelf: 'center', gap: 12, padding: 20, borderRadius: radii.large, backgroundColor: colors.surface},
   actions: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8},

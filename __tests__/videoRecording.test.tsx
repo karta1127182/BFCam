@@ -32,6 +32,7 @@ test('locks capture, stops on background, and retries saving the same video with
   expect(createRecorder).toHaveBeenCalledTimes(1);
   await act(async () => { renderer.update(<Probe active={false} />); });
   expect(recording.state).toBe('saveFailed');
+  expect(onSaved).not.toHaveBeenCalled();
   expect(lock.current).toBe(false);
   expect(recorder.stopRecording).toHaveBeenCalledTimes(1);
   await act(async () => { await recording.save(); });
@@ -40,4 +41,38 @@ test('locks capture, stops on background, and retries saving the same video with
   expect(CameraRoll.saveAsset).toHaveBeenNthCalledWith(2, 'file:///tmp/video.mp4', {type: 'video', album: 'BFCam'});
   expect(onSaved).toHaveBeenCalledTimes(1);
   await act(async () => { renderer.unmount(); });
+});
+
+test('leaves recording after a failed save without preventing the next recording', async () => {
+  let finish: ((path: string) => void) | undefined;
+  const recorder = {
+    startRecording: jest.fn(async callback => { finish = callback; }),
+    stopRecording: jest.fn(async () => { finish?.('/tmp/unsaved.mp4'); }),
+  } as unknown as Recorder;
+  const createRecorder = jest.fn(async () => recorder);
+  const output = {createRecorder} as unknown as CameraVideoOutput;
+  const lock = {current: false};
+  const ready = {current: true};
+  const onSaved = jest.fn();
+  const onSaveFailed = jest.fn();
+  jest.mocked(CameraRoll.saveAsset).mockRejectedValueOnce(new Error('album unavailable'));
+  let recording!: ReturnType<typeof useVideoRecording>;
+  function Probe() {
+    recording = useVideoRecording(output, lock, true, ready, onSaved, onSaveFailed);
+    return null;
+  }
+  let renderer!: ReactTestRenderer;
+  await act(async () => { renderer = create(<Probe />); });
+  try {
+    await act(async () => { await recording.start(); });
+    await act(async () => { await recording.stop(); });
+    expect(recording.state).toBe('idle');
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onSaveFailed).toHaveBeenCalledTimes(1);
+    expect(lock.current).toBe(false);
+    await act(async () => { await recording.start(); });
+    expect(createRecorder).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => { renderer.unmount(); });
+  }
 });

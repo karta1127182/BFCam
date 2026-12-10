@@ -2,12 +2,13 @@ import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {AccessibilityInfo, Animated, BackHandler, Dimensions, FlatList, Platform, StyleSheet} from 'react-native';
 import {ChevronDown, ChevronUp} from 'lucide-react-native';
-import {Pressable, View} from '../src/i18n/components';
+import {Pressable, Text, View} from '../src/i18n/components';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
+import {CameraControlLabel} from '../src/components/CameraControls/CameraControlLabel';
 import {compositionTemplates, getCompositionTemplate} from '../src/templates';
 
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 24, bottom: 16, left: 0, right: 0})}));
-jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
+jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'BookOpen', 'Layers', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Eye', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
 jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
@@ -47,20 +48,23 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {renderer = create(<CameraControls {...props} />);});
     expect(button('展開工具面板').props.accessibilityState.expanded).toBe(false);
     expect(button('智慧構圖')).toBeDefined();
-    expect(button('濾鏡')).toBeDefined();
+    expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(false);
     expect(button('1 倍')).toBeDefined();
     await act(async () => {button('相簿').props.onPress();});
     expect(props.onOpenLibrary).toHaveBeenCalledTimes(1);
     await act(async () => {button('展開工具面板').props.onPress();});
     const width = Dimensions.get('window').width;
-    for (const label of ['情境', '構圖', '姿勢', '更多']) {
+    for (const label of ['情境', '構圖', '姿勢', '顯示']) {
       expect(StyleSheet.flatten(button(label).props.style({pressed: false})).width).toBe(Math.max(48, (width - 24) / 4));
     }
     await act(async () => {button('構圖').props.onPress();});
+    expect(button('左右反轉構圖').props.accessibilityValue.text).toBe('原方向');
     await act(async () => {button('左右反轉構圖').props.onPress();});
+    await act(async () => {renderer!.update(<CameraControls {...props} compositionMirrored />);});
+    expect(button('左右反轉構圖').props.accessibilityValue.text).toBe('已反轉');
     expect(props.onMirrorComposition).toHaveBeenCalledTimes(1);
     // The outline affordance is always available in the camera header.
-    expect(button('調整輪廓')).toBeDefined();
+    expect(button('調整輪廓').findByType(Text).props.children).toBe('調整輪廓');
     await act(async () => {button('調整輪廓').props.onPress();});
     expect(props.onToggleSilhouetteLock).toHaveBeenCalledTimes(1);
     await act(async () => {renderer!.update(<CameraControls {...props} silhouetteLocked={false} />);});
@@ -77,6 +81,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('左轉 15°')).toBeUndefined();
     await act(async () => {button('濾鏡').props.onPress();});
     expect(button('濾鏡').props.accessibilityState.selected).toBe(true);
+    expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(true);
     expect(slider()).toBeUndefined();
     expect(button('重新取樣')).toBeUndefined();
     expect(button('原圖').props.accessibilityState.selected).toBe(true);
@@ -146,10 +151,10 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('全部場景')).toBeUndefined();
     expect(button('清除姿勢篩選')).toBeUndefined();
     expect(props.onSelectPose).not.toHaveBeenCalled();
-    await act(async () => {button('更多').props.onPress();});
-    expect(button('透明度 40%')).toBeDefined();
+    await act(async () => {button('顯示').props.onPress();});
+    expect(button('透明度').props.accessibilityValue.text).toBe('40%');
     await act(async () => {expect(back!()).toBe(true);});
-    expect(button('更多').props.accessibilityState.selected).toBe(false);
+    expect(button('顯示').props.accessibilityState.selected).toBe(false);
     expect(remove).toHaveBeenCalled();
     // Collapsing closes an open selector, keeps capture available and preserves the active settings.
     await act(async () => {button('濾鏡').props.onPress();});
@@ -158,6 +163,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('展開工具面板').findByType(ChevronUp)).toBeDefined();
     expect(StyleSheet.flatten(button('展開工具面板').props.style)).toMatchObject({width: 48, minHeight: 44});
     expect(button('濾鏡').props.accessibilityState.selected).toBe(false);
+    expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(false);
     expect(slider()).toBeUndefined();
     expect(button('關閉選單')).toBeUndefined();
     expect(button('調整輪廓')).toBeDefined();
@@ -196,6 +202,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {renderer!.update(<CameraControls {...smartProps} silhouetteLocked={false} />);});
     expect(button('自動快門').props.accessibilityRole).toBe('switch');
     expect(button('自動快門').props.accessibilityState.checked).toBe(false);
+    expect(button('自動快門').findByType(Text).props.children).toBe('自動快門');
     await act(async () => {button('完成調整').props.onPress();});
     expect(toggleAutoCapture).not.toHaveBeenCalled();
     await act(async () => {renderer!.update(<CameraControls {...smartProps} />);});

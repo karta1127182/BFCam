@@ -6,14 +6,13 @@ import {Pressable, Text, View} from '../../i18n/components';
 import {colors} from '../../theme';
 
 type Props = {
-  state: 'idle' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
+  state: 'idle' | 'recording' | 'stopping' | 'saving';
   ready: boolean;
   audio: boolean;
   changingMicrophone: boolean;
   guides: boolean;
   hint: string;
   error: string;
-  notice: string;
   cameraError: boolean;
   insets: EdgeInsets;
   onLayout: (height: number) => void;
@@ -42,12 +41,11 @@ function VideoControl({icon: Icon, label, selected, disabled, onPress}: {
 export function VideoControls(props: Props) {
   const {state} = props;
   const recording = state === 'recording';
-  const retrySave = state === 'saveFailed';
   const busy = state === 'stopping' || state === 'saving';
-  const captureDisabled = busy || props.changingMicrophone || (!recording && !retrySave && !props.ready);
-  const action = retrySave ? '重試儲存' : recording ? '停止錄影' : '開始錄影';
+  const captureDisabled = busy || props.changingMicrophone || (!recording && !props.ready);
+  const action = recording ? '停止錄影' : '開始錄影';
 
-  const status = props.error || props.notice || (recording ? '錄影中' : !props.audio ? '無聲錄影' : '');
+  const status = props.error || (recording ? '錄影中' : !props.audio ? '無聲錄影' : '');
   const {bottom, left, right} = props.insets;
 
   return <View style={[styles.dock, {
@@ -69,10 +67,9 @@ export function VideoControls(props: Props) {
         <VideoControl icon={props.audio ? Mic : MicOff} label="麥克風" selected={props.audio}
           disabled={busy || recording || props.changingMicrophone} onPress={props.onToggleAudio} />
       </View>
-      <Pressable style={[retrySave ? styles.retry : styles.shutter, captureDisabled && styles.disabled]}
+      <Pressable style={[styles.shutter, captureDisabled && styles.disabled]}
         accessibilityRole="button" accessibilityLabel={action} disabled={captureDisabled} onPress={props.onCapture}>
-        {busy ? <ActivityIndicator color={colors.text} /> : retrySave ? <Text style={styles.retryLabel}>{action}</Text>
-          : <View style={[styles.recordDot, recording && styles.stopSquare]} />}
+        {busy ? <ActivityIndicator color={colors.text} /> : <View style={[styles.recordDot, recording && styles.stopSquare]} />}
       </Pressable>
       <View style={[styles.side, styles.rightSide]}>
         <VideoControl icon={SwitchCamera} label="翻轉" disabled={busy || recording || props.changingMicrophone} onPress={props.onFlip} />

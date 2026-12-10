@@ -1,8 +1,10 @@
+import {CameraFormOption} from './CameraFormOption';
+import {CameraControlLabel} from './CameraControlLabel';
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, LayoutAnimation, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, Check, ChevronDown, ChevronUp, Ellipsis, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {guidedScenes, guidedSceneOptions, guidedSceneTemplateIndex, type GuidedScene} from '../../scenarios/guidedCapture';
 import {compositionTemplates} from '../../templates';
@@ -102,6 +104,7 @@ type Props = {
   onLongPressShutter?: () => void;
   outlineMenuBlocked?: boolean;
   onOpenLibrary?: () => void;
+  onShowOnboarding?: () => void;
 
   /**
    * 開始智慧構圖
@@ -178,6 +181,17 @@ export function CameraControls(
   const panelProgress = useRef(new Animated.Value(1)).current;
   const shutterScale = useRef(new Animated.Value(1)).current;
   const reduceMotion = useRef(false);
+  const [outlineFeedback, setOutlineFeedback] = useState('');
+  const outlineFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (outlineFeedbackTimer.current) clearTimeout(outlineFeedbackTimer.current);
+  }, []);
+  const showOutlineFeedback = (label: string) => {
+    if (outlineFeedbackTimer.current) clearTimeout(outlineFeedbackTimer.current);
+    setOutlineFeedback(label);
+    outlineFeedbackTimer.current = setTimeout(() => setOutlineFeedback(''), 800);
+  };
+
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(value => {reduceMotion.current = value;}).catch(() => {});
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {reduceMotion.current = value;});
@@ -230,7 +244,7 @@ export function CameraControls(
   const animateShutter = (pressed: boolean) => Animated.timing(shutterScale, {
     toValue: pressed && !reduceMotion.current ? .92 : 1, duration: 100, useNativeDriver: true,
   }).start();
-  const panelTitles = {scenario: '拍攝情境', composition: '構圖指南', pose: '姿勢圖鑑', settings: '更多工具', filters: '色彩與濾鏡'};
+  const panelTitles = {scenario: '拍攝情境', composition: '構圖指南', pose: '姿勢圖鑑', settings: '顯示', filters: '色彩與濾鏡'};
 
   const [
     silhouetteCategory,
@@ -308,11 +322,11 @@ export function CameraControls(
   );
 
   const tabButton = (label: string, Icon: LucideIcon, action: () => void, selected = false, disabled = false, smart = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={({pressed}) => [styles.tab, {width: tabWidth}, pressed && styles.pressed, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={({pressed}) => [styles.tab, {width: tabWidth}, selected && styles.cameraShortcutSelected, pressed && styles.pressed, disabled && styles.disabled]}>
       <View style={smart ? [styles.smartIconContainer, selected && styles.smartIconActive] : styles.tabIcon}>
       <Icon size={smart ? 20 : 21} color={selected ? colors.primary : colors.textSecondary} strokeWidth={1.8} />
       </View>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.tabLabel, selected && styles.tabLabelActive]}>{label}</Text>
+      <CameraControlLabel text={label} visible={selected} stacked />
       {selected && <View style={styles.activeIndicator} />}
     </Pressable>
   );
@@ -322,15 +336,15 @@ export function CameraControls(
       disabled={disabled} onPress={action}
       style={({pressed}) => [styles.cameraShortcut, landscapePhoto && styles.landscapeShortcut, selected && styles.cameraShortcutSelected,
         pressed && styles.pressed, disabled && styles.disabled]}>
-      <Icon size={17} color={colors.primarySoft} />
-      <Text style={[styles.label, landscapePhoto && styles.landscapeShortcutLabel]} numberOfLines={1}>{label}</Text>
+      <Icon size={17} color={selected ? colors.primarySoft : colors.textSecondary} />
+      <CameraControlLabel text={label} visible={selected || (props.isDetecting && label === smartLabel)} width={48} />
     </Pressable>
   );
 
   const cameraAction = (label: string, Icon: LucideIcon, action: () => void, selected = false, disabled = false, iconOnly = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={[styles.cameraAction, iconOnly && styles.cameraIconAction, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={[styles.cameraAction, iconOnly && styles.cameraIconAction, selected && styles.cameraShortcutSelected, disabled && styles.disabled]}>
       <Icon size={22} color={selected ? colors.primary : colors.text} strokeWidth={1.8} />
-      {!iconOnly && <Text style={[styles.cameraActionLabel, selected && styles.tabLabelActive]}>{label}</Text>}
+      <CameraControlLabel text={label} visible={selected} width={42} stacked />
     </Pressable>
   );
 
@@ -362,7 +376,7 @@ export function CameraControls(
               : <View>{!landscapePhoto && <Text style={styles.panelEyebrow}>BFCAM STUDIO</Text>}<Text style={styles.panelTitle}>{panelTitles[panel]}</Text></View>}
             <Pressable accessibilityRole="button" accessibilityLabel="收合面板" onPress={() => {setPanel(null); closeLandscapeTools?.();}} hitSlop={8} style={styles.closePanel}><ChevronDown size={21} color={colors.textSecondary} /></Pressable>
           </View>
-          <ScrollView style={{maxHeight: landscapePhoto ? undefined : Math.max(120, Math.min(360, windowHeight * .38))}} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+          <ScrollView style={landscapePhoto ? styles.landscapePanelBody : {maxHeight: Math.max(120, Math.min(360, windowHeight * .38))}} nestedScrollEnabled showsVerticalScrollIndicator={false}>
         {panel === 'scenario' && props.onApplyGuidedScene && <>
           <View style={styles.guidedSceneRow}>
             {guidedScenes.map(scene => <React.Fragment key={scene.id}>
@@ -517,7 +531,11 @@ export function CameraControls(
         {panel ===
           'composition' && (
           <View>
-            {props.onMirrorComposition && button('左右反轉構圖', props.onMirrorComposition, props.compositionMirrored)}
+            {props.onMirrorComposition && <View style={styles.compositionOption}>
+              <CameraFormOption label="左右反轉構圖" icon={FlipHorizontal2}
+                value={props.compositionMirrored ? '已反轉' : '原方向'} checked={Boolean(props.compositionMirrored)}
+                disabled={props.isCapturing || props.isDetecting} onPress={props.onMirrorComposition} />
+            </View>}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryTabs}>
               {compositionCategories.map(category => <Pressable key={category.id} accessibilityRole="tab" accessibilityLabel={category.label + '構圖分類'} accessibilityState={{selected: compositionCategory === category.id}} onPress={() => setCompositionCategory(category.id)} style={[styles.categoryTab, compositionCategory === category.id && styles.activeCategoryTab]}><Text style={[styles.categoryTabLabel, compositionCategory === category.id && styles.activeCategoryTabLabel]}>{category.label}</Text></Pressable>)}
             </ScrollView>
@@ -813,41 +831,17 @@ export function CameraControls(
           'settings' && (
           <View
             style={
-              styles.settings
+              [styles.settings, landscapePhoto && styles.landscapeSettings]
             }>
-            {landscapePhoto && props.onOpenLibrary && button('相簿', props.onOpenLibrary)}
-            {landscapePhoto && props.onVideoMode && button('錄影', props.onVideoMode, false, smartDisabled)}
-            {button(
-              `線條 ${
-                props.guideVisible
-                  ? '開'
-                  : '關'
-              }`,
-              props.onToggleGuide,
-              props.guideVisible,
-            )}
-
-            {button(
-              `輪廓 ${
-                props.silhouetteVisible
-                  ? '開'
-                  : '關'
-              }`,
-              props.onToggleSilhouette,
-              props.silhouetteVisible,
-            )}
-
-            {button(
-              `透明度 ${Math.round(
-                props.overlayOpacity *
-                  100,
-              )}%`,
-              props.onCycleOpacity,
-            )}
-
-
-
-
+            {landscapePhoto && props.onOpenLibrary && <CameraFormOption compact={landscapePhoto} label="相簿" icon={Images} onPress={props.onOpenLibrary} />}
+            {landscapePhoto && props.onVideoMode && <CameraFormOption compact={landscapePhoto} label="錄影" icon={Video} onPress={props.onVideoMode} disabled={smartDisabled} />}
+            <CameraFormOption compact={landscapePhoto} label="構圖線" icon={Grid3X3} onPress={props.onToggleGuide}
+              checked={props.guideVisible} value={props.guideVisible ? '開' : '關'} />
+            <CameraFormOption compact={landscapePhoto} label="姿勢輪廓" icon={PersonStanding} onPress={props.onToggleSilhouette}
+              checked={props.silhouetteVisible} value={props.silhouetteVisible ? '開' : '關'} />
+            <CameraFormOption compact={landscapePhoto} label="透明度" icon={Layers} onPress={props.onCycleOpacity}
+              value={`${Math.round(props.overlayOpacity * 100)}%`} />
+            {props.onShowOnboarding && <CameraFormOption compact={landscapePhoto} label="快速上手" icon={BookOpen} onPress={props.onShowOnboarding} />}
           </View>
         )}
 
@@ -874,15 +868,15 @@ export function CameraControls(
   ].map(({label, compactLabel, Icon, run, selected, state}) => run && (
     <Pressable key={label} accessibilityLabel={label} accessibilityRole={state ? 'switch' : 'button'}
       accessibilityState={state ? {checked: selected, disabled: outlineDisabled} : {selected, disabled: outlineDisabled}}
-      disabled={outlineDisabled} onPress={run}
+      disabled={outlineDisabled} onPress={() => {
+        run();
+        if (!state && selected === undefined) showOutlineFeedback(label);
+      }}
       style={({pressed}) => [styles.outlineAction, landscapePhoto && styles.landscapeOutlineAction,
-        selected && styles.outlineActionSelected, pressed && styles.pressed, outlineDisabled && styles.disabled]}>
+        (selected || outlineFeedback === label) && styles.outlineActionSelected, pressed && styles.pressed, outlineDisabled && styles.disabled]}>
       <Icon size={landscapePhoto ? 15 : 17} color={selected ? '#E8CC94' : '#E5E7EA'} strokeWidth={1.8} />
-      <Text style={[styles.outlineActionLabel, landscapePhoto && styles.landscapeOutlineLabel,
-        selected && styles.outlineActionLabelSelected]}>
-        {landscapePhoto && compactLabel ? compactLabel : label}
-      </Text>
-      {state && !landscapePhoto && <Text style={styles.outlineActionState}>{state}</Text>}
+      <CameraControlLabel text={landscapePhoto && compactLabel ? compactLabel : label}
+        visible={Boolean(selected || outlineFeedback === label)} width={landscapePhoto ? 66 : 58} stacked={landscapePhoto} />
     </Pressable>
   ));
   const outlineLabel = adjustingOutline ? '完成調整' : '調整輪廓';
@@ -892,10 +886,8 @@ export function CameraControls(
       disabled={outlineDisabled} onPress={toggleOutlineLock}
       style={({pressed}) => [styles.outlineToggle, adjustingOutline && styles.outlineDone,
         pressed && styles.pressed, outlineDisabled && styles.disabled]}>
-      {adjustingOutline && <Check size={14} color="#17130E" strokeWidth={2.5} />}
-      <Text numberOfLines={1} style={[styles.outlineActionLabel, adjustingOutline && styles.outlineDoneLabel]}>
-        {outlineLabel}
-      </Text>
+      {adjustingOutline ? <Check size={16} color="#17130E" strokeWidth={2.5} /> : <Focus size={18} color={colors.textSecondary} />}
+      <Text numberOfLines={1} style={[styles.outlineToggleLabel, adjustingOutline && styles.outlineDoneLabel]}>{outlineLabel}</Text>
     </Pressable>
     {!landscapePhoto && adjustingOutline && <View style={styles.portraitOutlineMenu}>{outlineActions}</View>}
   </View>;
@@ -986,8 +978,8 @@ export function CameraControls(
           accessibilityState={{checked: Boolean(props.autoCaptureEnabled), disabled: props.isCapturing}}
           disabled={props.isCapturing}
           onPress={props.onToggleAutoCapture}
-          style={({pressed}) => [styles.autoCaptureSwitch, pressed && styles.pressed]}>
-          <Text style={styles.label}>自動快門</Text>
+          style={({pressed}) => [styles.autoCaptureSwitch, props.autoCaptureEnabled && styles.cameraShortcutSelected, pressed && styles.pressed]}>
+          <Text numberOfLines={1} style={[styles.label, props.autoCaptureEnabled && styles.autoCaptureLabelActive]}>自動快門</Text>
           <View pointerEvents="none" style={[styles.autoCaptureTrack, props.autoCaptureEnabled && styles.autoCaptureTrackOn]}>
             <View style={styles.autoCaptureThumb} />
           </View>
@@ -997,7 +989,7 @@ export function CameraControls(
     ['構圖', Grid3X3, 'composition'],
     ['輪廓', PersonStanding, 'pose'],
     ['情境', Images, 'scenario'],
-    ['顯示', Ellipsis, 'settings'],
+    ['顯示', Eye, 'settings'],
   ] as const;
 
   return (
@@ -1135,10 +1127,11 @@ export function CameraControls(
           accessibilityLabel={toolsCollapsed ? '展開工具面板' : '收合工具面板'}
           accessibilityState={{expanded: !toolsCollapsed}}
           onPress={() => {setPanel(null); setToolsCollapsed(value => !value);}}
-          style={[styles.toolsToggle, isAndroid && styles.androidToolsToggle]}>
+          style={[styles.toolsToggle, isAndroid && styles.androidToolsToggle, !toolsCollapsed && styles.cameraShortcutSelected]}>
           {toolsCollapsed
             ? <ChevronUp size={24} color={colors.primarySoft} strokeWidth={2.6} />
             : <ChevronDown size={24} color={colors.primarySoft} strokeWidth={2.6} />}
+          <CameraControlLabel text="工具" visible={!toolsCollapsed} width={30} stacked />
         </Pressable>
 
         </View>
@@ -1196,7 +1189,7 @@ export function CameraControls(
             Aperture, props.smartCompositionActive ? props.onClearComposition : props.onDetectComposition,
             props.smartCompositionActive, smartDisabled, true)}
           {!isAndroid && tabButton('濾鏡', WandSparkles, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
-          {tabButton('更多', Ellipsis, () => setPanel(panel === 'settings' ? null : 'settings'), panel === 'settings')}
+          {tabButton('顯示', Eye, () => setPanel(panel === 'settings' ? null : 'settings'), panel === 'settings')}
         </ScrollView>}
 
         {(isAndroid || !toolsCollapsed) && zoomControls}
@@ -1246,7 +1239,6 @@ const styles =
     landscapeRailButtons: {gap: 4},
     landscapeRailContent: {flexGrow: 1, justifyContent: 'center', gap: 4},
     landscapeShortcut: {justifyContent: 'center', paddingHorizontal: 5, gap: 3, borderRadius: 12, backgroundColor: colors.card},
-    landscapeShortcutLabel: {fontSize: 11, flexShrink: 1},
     dock: {
       position: 'absolute',
       bottom: 0,
@@ -1283,21 +1275,18 @@ const styles =
     toolsToggle: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18},
     captureHeader: {position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 5},
     portraitCaptureActions: {flexDirection: 'row', alignItems: 'center', gap: 6},
-    portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 164,
+    portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 116,
       padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
       borderColor: 'rgba(255,255,255,.18)', elevation: 8},
-    outlineToggle: {minHeight: 44, paddingHorizontal: 8, borderRadius: 18, flexDirection: 'row',
+    outlineToggle: {minWidth: 44, minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 18, flexDirection: 'row',
       alignItems: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.94)'},
     outlineAction: {minHeight: 44, paddingHorizontal: 9, borderRadius: 10, flexDirection: 'row',
-      alignItems: 'center', gap: 8, backgroundColor: 'rgba(17,19,22,.9)'},
+      alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.9)'},
     landscapeOutlineAction: {paddingHorizontal: 4, gap: 2, flexDirection: 'column', justifyContent: 'center',
       borderWidth: 1, borderColor: 'rgba(255,255,255,.18)'},
     outlineActionSelected: {backgroundColor: '#47351F', borderColor: '#A5804A'},
-    outlineActionLabel: {color: '#F7F8F9', fontSize: 13, fontWeight: '600'},
-    outlineActionLabelSelected: {color: '#E8CC94'},
-    outlineActionState: {marginLeft: 'auto', fontSize: 11, color: '#D6DAE1'},
-    landscapeOutlineLabel: {fontSize: 11},
     outlineDone: {backgroundColor: '#E8CC94'},
+    outlineToggleLabel: {color: '#E5E7EA', fontSize: 13, fontWeight: '600'},
     outlineDoneLabel: {color: '#17130E'},
     cameraIconAction: {width: 48, minWidth: 48, height: 48, borderRadius: 24, backgroundColor: colors.overlay},
     cameraShortcuts: {alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4,
@@ -1305,7 +1294,8 @@ const styles =
     cameraShortcut: {minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 22},
     cameraShortcutSelected: {backgroundColor: colors.primaryMuted},
     androidToolsToggle: {width: 48, justifyContent: 'center', paddingHorizontal: 0},
-    autoCaptureSwitch: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12},
+    autoCaptureSwitch: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, borderRadius: 18, backgroundColor: 'rgba(17,19,22,.94)'},
+    autoCaptureLabelActive: {color: '#FFF0CF'},
     autoCaptureTrack: {width: 34, height: 20, borderRadius: 10, justifyContent: 'center', paddingHorizontal: 3, backgroundColor: colors.borderStrong},
     autoCaptureTrackOn: {alignItems: 'flex-end', backgroundColor: colors.primary},
     autoCaptureThumb: {width: 14, height: 14, borderRadius: 7, backgroundColor: colors.text},
@@ -1358,8 +1348,6 @@ const styles =
     },
 
     tabIcon: {height: 24, alignItems: 'center', justifyContent: 'center'},
-    tabLabel: {color: '#AAB2B9', fontSize: 12, fontWeight: '500'},
-    tabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
     activeIndicator: {position: 'absolute', bottom: 0, width: 18, height: 2, borderRadius: 2, backgroundColor: '#D7B978', shadowColor: '#D7B978', shadowOpacity: .65, shadowRadius: 4},
     smartIconContainer: {width: 32, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(215,185,120,0.10)', borderWidth: 1, borderColor: 'rgba(215,185,120,0.28)'},
     smartIconActive: {backgroundColor: 'rgba(215,185,120,0.16)', borderColor: 'rgba(215,185,120,0.55)'},
@@ -1376,7 +1364,6 @@ const styles =
     },
 
     cameraAction: {width: 70, flexShrink: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8},
-    cameraActionLabel: {color: '#AAB2B9', fontSize: 12, fontWeight: '500'},
 
     currentZoom: {alignSelf: 'center', color: colors.primarySoft, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'], backgroundColor: 'rgba(0,0,0,.48)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, marginBottom: 4},
 
@@ -1444,13 +1431,9 @@ const styles =
       color: '#fff0cf',
     },
 
-    settings: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-
-      gap: 8,
-      padding: 8,
-    },
+    compositionOption: {paddingHorizontal: 12, paddingVertical: 4},
+    settings: {gap: 6, paddingHorizontal: 12, paddingVertical: 8},
+    landscapeSettings: {flexDirection: 'row', flexWrap: 'wrap'},
 
     card: {
       width: 106,

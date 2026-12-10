@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Modal, ScrollView, StyleSheet, View} from 'react-native';
-import {Camera, PersonStanding, ScanLine} from 'lucide-react-native';
+import {Aperture, Camera, FlipHorizontal2, Focus} from 'lucide-react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Pressable, Text} from '../../i18n/components';
 import {colors, radii} from '../../theme';
@@ -10,22 +10,27 @@ const completionKey = '@bfcam/first-launch-guide/v1';
 const steps = [
   {
     Icon: Camera,
-    title: '歡迎使用 BFCam',
-    description: '用相機上的構圖線和姿勢輪廓安排畫面，再按下快門。',
+    title: '取景與拍攝',
+    description: '直拍時，短按快門拍照，長按開始錄影。錄影中再按快門即可停止。',
   },
   {
-    Icon: ScanLine,
+    Icon: Aperture,
     title: '智慧構圖',
-    description: '點按相機下方的「智慧」，讓 BFCam 分析畫面並提供構圖建議。',
+    description: '直拍點下方的光圈圖示，橫拍從側邊開啟。工具亮起時會顯示名稱。選好人物構圖後就能挑姿勢，自動快門可從上方開關。',
   },
   {
-    Icon: PersonStanding,
-    title: '挑選姿勢與調整輪廓',
-    description: '從下方的「姿勢」選一個範例，再點「調整輪廓」。用一指拖曳、雙指縮放，對好位置後點「完成調整」。',
+    Icon: Focus,
+    title: '調整姿勢輪廓',
+    description: '點上方的調整輪廓圖示。直拍工具在按鈕下方展開，橫拍會切換側邊工具。一指移動、雙指縮放，最後按完成調整。',
+  },
+  {
+    Icon: FlipHorizontal2,
+    title: '左右反轉構圖',
+    description: '在構圖面板切換「左右反轉構圖」，可查看目前是原方向或已反轉。要反轉姿勢，請使用輪廓調整工具。可從「顯示」再次開啟教學。',
   },
 ] as const;
 
-export function FirstLaunchGuide() {
+export function FirstLaunchGuide({requested = false, onDismiss}: {requested?: boolean; onDismiss?: () => void}) {
   const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
 
@@ -37,10 +42,18 @@ export function FirstLaunchGuide() {
     return () => { mounted = false; };
   }, []);
 
+  useEffect(() => {
+    if (requested) {
+      setStep(0);
+      setVisible(true);
+    }
+  }, [requested]);
+
   if (!visible) return null;
 
   const dismiss = () => {
     setVisible(false);
+    onDismiss?.();
     AsyncStorage.setItem(completionKey, '1').catch(() => undefined);
   };
   const {Icon, title, description} = steps[step];

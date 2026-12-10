@@ -1,3 +1,4 @@
+import {CameraControlLabel} from '../../components/CameraControls/CameraControlLabel';
 import {orientComposition} from '../../utils/compositionMirror';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {Alert, Pressable, Text, View} from '../../i18n/components';
@@ -11,7 +12,7 @@ import React, {
 import type {ExportOptions, PhotoGeometry, RetouchSettings} from '../../filters';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {AccessibilityInfo, ActivityIndicator, AppState, Animated, LayoutAnimation, Vibration, Linking, StyleSheet, useWindowDimensions} from 'react-native';
-import {Check, ChevronDown, FlipHorizontal2, Focus, Images, RotateCcw, RotateCw, Undo2, Zap, ZapOff} from 'lucide-react-native';
+import {Camera, Check, ChevronDown, FlipHorizontal2, Focus, Images, RotateCcw, RotateCw, Undo2, Zap, ZapOff} from 'lucide-react-native';
 import {CameraView, useCameraPermissions, useMicrophonePermissions} from 'expo-camera';
 import {Skia} from '@shopify/react-native-skia';
 import {File} from 'expo-file-system';
@@ -147,6 +148,17 @@ export function CameraScreen() {
   const cameraRef = useRef<CameraView>(null);
   const [recordingResolution, setRecordingResolution] = useState(defaultCameraPreferences.recordingResolution);
   const reduceOutlineMotion = useRef(true);
+  const [outlineFeedback, setOutlineFeedback] = useState('');
+  const outlineFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (outlineFeedbackTimer.current) clearTimeout(outlineFeedbackTimer.current);
+  }, []);
+  const showOutlineFeedback = (label: string) => {
+    if (outlineFeedbackTimer.current) clearTimeout(outlineFeedbackTimer.current);
+    setOutlineFeedback(label);
+    outlineFeedbackTimer.current = setTimeout(() => setOutlineFeedback(''), 800);
+  };
+
   useEffect(() => {
     let active = true;
     void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
@@ -192,15 +204,7 @@ export function CameraScreen() {
   const [changingMicrophone, setChangingMicrophone] = useState(false);
   const [videoAudio, setVideoAudio] = useState(false);
   const [microphone, requestMicrophone] = useMicrophonePermissions();
-  const video = useVideoRecording(cameraRef, captureLock, appActive && videoMode);
-  useEffect(() => {
-    if (!appActive) recordFromShutter.current = false;
-    if (!recordFromShutter.current || !videoMode || !cameraReady || video.state !== 'idle') return;
-    recordFromShutter.current = false;
-    void video.start();
-  }, [appActive, cameraReady, videoMode, video.state, video.start]);
-
-
+  const [videoSavedNotice, setVideoSavedNotice] = useState('');
   const markStopped = useCallback(() => {
     readyRef.current = false;
     setCameraReady(false);
@@ -211,6 +215,24 @@ export function CameraScreen() {
     setCameraReady(true);
     setCameraError('');
   }, []);
+  const finishVideoSave = useCallback((notice: string) => {
+    markStopped();
+    recordFromShutter.current = false;
+    setVideoMode(false);
+    setVideoSavedNotice(notice);
+  }, [markStopped]);
+  const video = useVideoRecording(cameraRef, captureLock, appActive && videoMode, finishVideoSave);
+  useEffect(() => {
+    if (!appActive) recordFromShutter.current = false;
+    if (!recordFromShutter.current || !videoMode || !cameraReady || video.state !== 'idle') return;
+    recordFromShutter.current = false;
+    void video.start();
+  }, [appActive, cameraReady, videoMode, video.state, video.start]);
+  useEffect(() => {
+    if (!videoSavedNotice) return;
+    const timeout = setTimeout(() => setVideoSavedNotice(''), 2600);
+    return () => clearTimeout(timeout);
+  }, [videoSavedNotice]);
 
   const handleCameraError = useCallback((error: Error) => {
     readyRef.current = false;
@@ -1443,16 +1465,16 @@ export function CameraScreen() {
   ].map(({label, compactLabel, Icon, run, selected, state}) => run && (
     <Pressable key={label} accessibilityRole={state ? 'switch' : 'button'} accessibilityLabel={label}
       accessibilityState={state ? {checked: selected, disabled: modeLocked} : {selected, disabled: modeLocked}}
-      disabled={modeLocked} onPress={run}
+      disabled={modeLocked} onPress={() => {
+        run();
+        if (!state && selected === undefined) showOutlineFeedback(label);
+      }}
       style={({pressed}) => [styles.outlineAction, landscapePhoto && styles.landscapeOutlineAction,
-        selected && styles.outlineActionSelected, pressed && styles.outlineActionPressed,
+        (selected || outlineFeedback === label) && styles.outlineActionSelected, pressed && styles.outlineActionPressed,
         modeLocked && styles.outlineControlDisabled]}>
       <Icon size={landscapePhoto ? 15 : 17} color={selected ? '#E8CC94' : '#E5E7EA'} strokeWidth={1.8} />
-      <Text style={[styles.outlineActionLabel, landscapePhoto && styles.landscapeOutlineLabel,
-        selected && styles.outlineActionLabelSelected]}>
-        {landscapePhoto && compactLabel ? compactLabel : label}
-      </Text>
-      {state && !landscapePhoto && <Text style={styles.outlineActionState}>{state}</Text>}
+      <CameraControlLabel text={landscapePhoto && compactLabel ? compactLabel : label}
+        visible={Boolean(selected || outlineFeedback === label)} width={landscapePhoto ? 66 : 58} stacked={landscapePhoto} />
     </Pressable>
   ));
   const openOutlineAdjustment = () => {
@@ -1480,8 +1502,10 @@ export function CameraScreen() {
     accessibilityLabel="閃光燈" accessibilityState={{checked: flashEnabled}}
     disabled={modeLocked || !cameraReady || (position !== 'front' && !zoomCapabilities.hasFlash)}
     onPress={() => {if (readyRef.current) setFlashEnabled(value => !value);}}
-    style={[styles.headerIcon, (!cameraReady || (position !== 'front' && !zoomCapabilities.hasFlash)) && {opacity: .45}]}>
-    {flashEnabled ? <Zap size={21} color="#E8CC94" /> : <ZapOff size={21} color="#F7F8F9" />}
+    style={({pressed}) => [styles.headerIcon, flashEnabled && styles.outlineActionSelected,
+      pressed && styles.outlineActionPressed, (!cameraReady || (position !== 'front' && !zoomCapabilities.hasFlash)) && {opacity: .45}]}>
+    {flashEnabled ? <Zap size={18} color="#E8CC94" /> : <ZapOff size={21} color="#F7F8F9" />}
+    <CameraControlLabel text="閃光燈" visible={flashEnabled} width={42} stacked />
   </Pressable>;
   const portraitPhoto = isIOS && !landscapePhoto && !videoMode;
   const photoCaptureActions = (
@@ -1492,8 +1516,9 @@ export function CameraScreen() {
         {showTopAutoCapture && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
           accessibilityState={{checked: autoCaptureEnabled, disabled: modeLocked}}
           disabled={modeLocked} onPress={toggleAutoCapture}
-          style={[styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction, modeLocked && {opacity: .5}]}>
-          <Text numberOfLines={1} style={styles.proLabel}>自動快門</Text>
+          style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction,
+            autoCaptureEnabled && styles.outlineActionSelected, pressed && styles.outlineActionPressed, modeLocked && {opacity: .5}]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.proLabel, !autoCaptureEnabled && styles.inactiveAutoCaptureLabel]}>自動快門</Text>
           <View pointerEvents="none" style={[styles.landscapeAutoCaptureTrack,
             autoCaptureEnabled && styles.landscapeAutoCaptureTrackOn]}>
             <View style={styles.landscapeAutoCaptureThumb} />
@@ -1507,8 +1532,10 @@ export function CameraScreen() {
             style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction,
               !silhouetteLocked && styles.outlineDone, pressed && styles.outlineActionPressed,
               outlineControlDisabled && styles.outlineControlDisabled]}>
-            {!silhouetteLocked && <Check size={14} color="#17130E" strokeWidth={2.5} />}
-            <Text numberOfLines={1} style={[styles.proLabel, !silhouetteLocked && styles.outlineDoneLabel]}>
+            {silhouetteLocked ? <Focus size={18} color="#E5E7EA" />
+              : <Check size={16} color="#17130E" strokeWidth={2.5} />}
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.1}
+              style={[styles.proLabel, silhouetteLocked ? styles.inactiveOutlineLabel : styles.outlineDoneLabel]}>
               {silhouetteLocked ? '調整輪廓' : '完成調整'}
             </Text>
           </Pressable>
@@ -1539,16 +1566,11 @@ export function CameraScreen() {
           </Pressable>}
         </View>
         {portraitPhoto && photoCaptureActions}
-        {isIOS && videoMode && <View accessibilityRole="tablist" style={styles.modePicker}>
-          <Pressable accessibilityRole="tab" accessibilityState={{selected: !videoMode, disabled: modeLocked}}
-            disabled={modeLocked || !videoMode} onPress={() => changeCaptureMode(false)} style={[styles.mode, !videoMode && styles.modeSelected]}>
-            <Text style={[styles.modeLabel, !videoMode && styles.modeLabelSelected]}>拍照</Text>
-          </Pressable>
-          <Pressable accessibilityRole="tab" accessibilityState={{selected: videoMode, disabled: modeLocked}}
-            disabled={modeLocked || videoMode} onPress={() => changeCaptureMode(true)} style={[styles.mode, videoMode && styles.modeSelected]}>
-            <Text style={[styles.modeLabel, videoMode && styles.modeLabelSelected]}>錄影</Text>
-          </Pressable>
-        </View>}
+        {isIOS && videoMode && video.state === 'idle' && !recordFromShutter.current && !modeLocked &&
+          <Pressable accessibilityRole="button" accessibilityLabel="返回拍照"
+            onPress={() => changeCaptureMode(false)} style={styles.headerIcon}>
+            <Camera size={21} color="#E8CC94" />
+          </Pressable>}
         <View style={[styles.headerSide, styles.headerEnd, portraitPhoto && {width: 44}]}>
           {!landscapePhoto && flashControl}
           {videoMode && <Pressable accessibilityRole="button" accessibilityLabel={`錄影解析度 ${recordingResolution}`}
@@ -1703,6 +1725,12 @@ export function CameraScreen() {
       <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
       {landscapePhoto && photoCaptureActions}
       {!landscapePhoto && captureHeader}
+      {!videoMode && videoSavedNotice.length > 0 && (
+        <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.videoSavedNotice, {top: photoHintTop + 8}]}>
+          {videoSavedNotice !== '影片未儲存' && <Check size={17} color="#E8CC94" />}
+          <Text style={styles.proLabel}>{videoSavedNotice}</Text>
+        </View>
+      )}
       {videoMode ? <VideoControls
         state={video.state}
         ready={cameraReady && appActive}
@@ -1711,14 +1739,12 @@ export function CameraScreen() {
         guides={videoGuides}
         hint={videoHint}
         error={video.error || cameraError}
-        notice={video.notice}
         cameraError={Boolean(cameraError)}
         insets={insets}
         onLayout={setVideoDockHeight}
         onCapture={() => {
           if (microphoneRequest.current) return;
-          if (video.state === 'saveFailed') void video.save();
-          else if (video.state === 'recording') video.stop();
+          if (video.state === 'recording') video.stop();
           else if (readyRef.current) void video.start();
         }}
         onToggleGuides={() => {
@@ -1993,6 +2019,9 @@ export function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
+  videoSavedNotice: {position: 'absolute', alignSelf: 'center', zIndex: 45, flexDirection: 'row',
+    alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16,
+    backgroundColor: 'rgba(17,19,22,.95)'},
   compositionAdvisory: {position: 'absolute', left: '20%', right: '20%', alignItems: 'center'},
   compositionAdvisoryText: {color: 'white', textAlign: 'center', fontSize: 13, paddingVertical: 6,
     paddingHorizontal: 12, borderRadius: 12, overflow: 'hidden', backgroundColor: 'rgba(17,19,22,.9)'},
@@ -2001,24 +2030,22 @@ const styles = StyleSheet.create({
   landscapeAutoCapturePosition: {position: 'absolute', flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', zIndex: 40},
   landscapeAutoCapture: {flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
     paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(17,19,22,0.94)'},
-  portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 164,
+  portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 116,
     padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
     borderColor: 'rgba(255,255,255,.18)'},
   outlineAction: {minHeight: 44, paddingHorizontal: 9, borderRadius: 10, flexDirection: 'row',
-    alignItems: 'center', gap: 8, backgroundColor: 'rgba(17,19,22,.9)'},
+    alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.9)'},
   outlineActionSelected: {backgroundColor: '#47351F', borderColor: '#A5804A'},
   outlineActionPressed: {opacity: .75},
   outlineControlDisabled: {opacity: .5},
-  outlineActionLabel: {color: '#F7F8F9', fontSize: 13, fontWeight: '600'},
-  outlineActionLabelSelected: {color: '#E8CC94'},
-  outlineActionState: {marginLeft: 'auto', fontSize: 11, color: '#D6DAE1'},
   landscapeOutlineAction: {paddingHorizontal: 4, gap: 2, flexDirection: 'column', justifyContent: 'center',
     borderWidth: 1, borderColor: 'rgba(255,255,255,.18)'},
-  landscapeOutlineLabel: {fontSize: 11},
   outlineDone: {backgroundColor: '#E8CC94'},
+  inactiveOutlineLabel: {color: '#E5E7EA'},
   outlineDoneLabel: {color: '#17130E'},
-  portraitCaptureActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6},
-  portraitCaptureAction: {paddingHorizontal: 8, gap: 6},
+  portraitCaptureActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 1, gap: 4},
+  portraitCaptureAction: {paddingHorizontal: 6, gap: 4},
+  inactiveAutoCaptureLabel: {color: '#E5E7EA'},
   landscapeAutoCaptureTrack: {width: 32, height: 20, borderRadius: 10, paddingHorizontal: 3,
     justifyContent: 'center', backgroundColor: '#555A61'},
   landscapeAutoCaptureTrackOn: {alignItems: 'flex-end', backgroundColor: '#97702E'},
@@ -2031,11 +2058,6 @@ const styles = StyleSheet.create({
   proRemaining: {color: '#F7F8F9', fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums']},
   proPressed: {opacity: .8},
   proDisabled: {opacity: .45},
-  modePicker: {flexDirection: 'row', borderRadius: 24, padding: 3, backgroundColor: 'rgba(14,17,20,.88)', borderWidth: 1, borderColor: 'rgba(255,255,255,.16)'},
-  mode: {minWidth: 60, minHeight: 44, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'center', borderRadius: 20},
-  modeSelected: {backgroundColor: '#E8CC94'},
-  modeLabel: {fontSize: 13, fontWeight: '600', color: '#E4E5E7'},
-  modeLabelSelected: {color: '#212019', fontWeight: '800'},
   resolutionButton: {minHeight: 44, paddingHorizontal: 10, gap: 3, flexDirection: 'row', alignItems: 'center', borderRadius: 15, backgroundColor: '#1B1E22', borderWidth: 1, borderColor: '#38322A'},
   resolutionLabel: {color: '#FFF0CF', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums']},
   videoViewfinder: {position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center'},

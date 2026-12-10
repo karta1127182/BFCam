@@ -80,12 +80,13 @@ import {autoCaptureCompositionMinimum, scoreFaceComposition} from '../../utils/c
 export function CameraScreen() {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
+  const [guideRequested, setGuideRequested] = useState(false);
   const [dockHeight, setDockHeight] = useState(212);
   const [bannerHeight, setBannerHeight] = useState(insets.top + 41);
-  const [saveNotice, setSaveNotice] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<'saved' | 'failed' | null>(null);
   useEffect(() => {
     if (!saveNotice) return;
-    const timer = setTimeout(() => setSaveNotice(false), 2600);
+    const timer = setTimeout(() => setSaveNotice(null), 2600);
     return () => clearTimeout(timer);
   }, [saveNotice]);
   const trial = usePremiumTrial();
@@ -344,8 +345,22 @@ export function CameraScreen() {
     qualityPrioritization: 'balanced',
   });
   const videoOutput = useVideoOutput({targetResolution: CommonResolutions.HD_16_9, enableAudio: videoMode?.audio ?? false, fileType: 'mp4'});
-  const showSaveNotice = useCallback(() => setSaveNotice(true), []);
-  const video = useVideoRecording(videoOutput, captureLock, appActive && videoMode !== null && cameraReady, readyRef, showSaveNotice);
+  const returnToPhotoMode = useCallback(() => {
+    markStopped();
+    setCameraError('');
+    recordFromShutter.current = false;
+    setVideoMode(null);
+  }, [markStopped]);
+  const finishVideoSave = useCallback(() => {
+    returnToPhotoMode();
+    setSaveNotice('saved');
+  }, [returnToPhotoMode]);
+  const finishVideoSaveFailure = useCallback(() => {
+    returnToPhotoMode();
+    setSaveNotice('failed');
+  }, [returnToPhotoMode]);
+  const video = useVideoRecording(videoOutput, captureLock, appActive && videoMode !== null && cameraReady,
+    readyRef, finishVideoSave, finishVideoSaveFailure);
   useEffect(() => {
     if (!appActive) recordFromShutter.current = false;
     if (!recordFromShutter.current || !videoMode || !cameraReady || video.state !== 'idle') return;
@@ -834,7 +849,7 @@ export function CameraScreen() {
 
         if (trialRecordFailed) {
           Alert.alert('拍攝完成', '照片已儲存到 BFCam 相簿，但體驗紀錄未能保存；請重新讀取紀錄後再輸出照片。');
-        } else setSaveNotice(true);
+        } else setSaveNotice('saved');
       } catch (error) {
         Alert.alert(
           '無法儲存',
@@ -1395,7 +1410,7 @@ export function CameraScreen() {
 
   return (
     <View style={styles.container}>
-      <FirstLaunchGuide />
+      <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
       <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>{trialPanel}</View>
       <View style={[styles.viewfinder, landscapePhoto ? styles.landscapeViewfinder :
         {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8}]}
@@ -1549,7 +1564,8 @@ export function CameraScreen() {
         </View>
       </View>
 
-      {saveNotice && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}><Check size={18} color={colors.success} /><Text style={styles.saveNoticeText}>已儲存至 BFCam 相簿</Text></View>}
+      {saveNotice && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}>{saveNotice === 'saved' && <Check size={18} color={colors.success} />}
+        <Text style={styles.saveNoticeText}>{saveNotice === 'failed' ? '影片未儲存' : '已儲存至 BFCam 相簿'}</Text></View>}
       {videoMode ? <VideoControls
         state={video.state}
         ready={cameraReady}
@@ -1561,15 +1577,11 @@ export function CameraScreen() {
         onLayout={setDockHeight}
         onCapture={() => {
           if (video.state === 'recording') video.stop();
-          else if (video.state === 'saveFailed') video.save();
           else video.start();
         }}
         onPhoto={() => {
           if (captureLock.current) return;
-          markStopped();
-          setCameraError('');
-          recordFromShutter.current = false;
-          setVideoMode(null);
+          returnToPhotoMode();
         }}
         onToggleGuides={() => {
           smartCompositionRuntimeRef.current.tracking = createLiveComposition();
@@ -1595,6 +1607,7 @@ export function CameraScreen() {
             ? () => setLandscapeToolsVisible(true) : undefined,
         } : undefined}
         onOpenLibrary={photoPicker ? openPhotoLibrary : undefined}
+        onShowOnboarding={() => {setLandscapeToolsVisible(false); setGuideRequested(true);}}
         onDockHeight={setDockHeight}
         noticeOffset={bannerHeight - insets.top + 8}
         foodComposition={foodComposition}
