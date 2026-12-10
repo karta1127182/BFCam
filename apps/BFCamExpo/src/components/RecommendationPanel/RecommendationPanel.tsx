@@ -25,6 +25,7 @@ type Props = {
   templateId: string;
   autoCapture: boolean;
   hint: string;
+  fixedFrame?: boolean;
   top: number;
   bottom: number;
   left: number;
@@ -51,7 +52,7 @@ export function RecommendationPanel(props: Props) {
   return <View pointerEvents="box-none" style={[styles.position, {
     top: props.top, bottom: props.bottom, left: props.left, right: props.right,
   }]}>
-    <View style={styles.panel}>
+    <View style={[styles.panel, props.fixedFrame && styles.fixedPanel]}>
       <View style={styles.header}>
         {showBack && <Pressable accessibilityRole="button" accessibilityLabel="上一步" onPress={props.onBack} style={styles.icon}>
           <ChevronLeft size={20} color={colors.text} />
@@ -121,6 +122,7 @@ export function RecommendationPanel(props: Props) {
 
 const styles = StyleSheet.create({
   position: {position: 'absolute', zIndex: 35, justifyContent: 'flex-start'},
+  fixedPanel: {flex: 1, padding: 8, gap: 4, backgroundColor: 'rgba(17,19,22,0.94)'},
   panel: {flexShrink: 1, padding: 12, gap: 8, borderRadius: radii.large, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface},
   header: {flexDirection: 'row', alignItems: 'center', gap: 8},
   title: {fontSize: 17, fontWeight: '700', color: colors.text},

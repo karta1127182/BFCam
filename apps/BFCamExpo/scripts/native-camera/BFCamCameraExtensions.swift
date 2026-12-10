@@ -66,31 +66,44 @@ extension CameraView {
   }
 
   // Called on sessionQueue. Filters and composition analysis share one video output.
-  private func bfcamPreviewFrames(aspect: CGFloat) -> BFCamPreviewFrames? {
+  private func bfcamPreviewFrames(aspect: CGFloat, orientation: AVCaptureVideoOrientation) -> BFCamPreviewFrames? {
     guard let session, session.isRunning else { return nil }
-    if let frames = bfcamFrames, session.outputs.contains(frames.output) { return frames }
+    if let frames = bfcamFrames, session.outputs.contains(frames.output) {
+      frames.updateGeometry(aspect: aspect, orientation: orientation)
+      return frames
+    }
 
-    let frames = BFCamPreviewFrames(aspect: aspect)
+    let frames = BFCamPreviewFrames()
     session.beginConfiguration()
     defer { session.commitConfiguration() }
     guard session.canAddOutput(frames.output) else { return nil }
     session.addOutput(frames.output)
     if let connection = frames.output.connection(with: .video) {
-      if connection.isVideoOrientationSupported { connection.videoOrientation = .portrait }
       if connection.isVideoMirroringSupported {
         connection.automaticallyAdjustsVideoMirroring = false
         connection.isVideoMirrored = presetCamera == .front
       }
     }
+    frames.updateGeometry(aspect: aspect, orientation: orientation)
     bfcamFrames = frames
     return frames
   }
 
+  func bfcamUpdatePreviewGeometry() {
+    guard bounds.width > 0, bounds.height > 0 else { return }
+    let aspect = bounds.width / bounds.height
+    let orientation = ExpoCameraUtils.videoOrientation(for: deviceOrientation)
+    sessionQueue.async { [weak self] in
+      self?.bfcamFrames?.updateGeometry(aspect: aspect, orientation: orientation)
+    }
+  }
+
   func bfcamPreview(_ promise: Promise) {
     let aspect = bounds.width / max(1, bounds.height)
+    let orientation = ExpoCameraUtils.videoOrientation(for: deviceOrientation)
     sessionQueue.async { [weak self] in
       guard let self, let session = self.session, session.isRunning else { promise.resolve(nil); return }
-      guard let frames = self.bfcamPreviewFrames(aspect: aspect) else {
+      guard let frames = self.bfcamPreviewFrames(aspect: aspect, orientation: orientation) else {
         promise.reject("BFCAM_PREVIEW_UNAVAILABLE", "此鏡頭無法同時提供分析預覽")
         return
       }
@@ -126,8 +139,9 @@ extension CameraView {
       renderer.frame = self.bounds
       renderer.isHidden = false
       let aspect = self.bounds.width / max(1, self.bounds.height)
+      let orientation = ExpoCameraUtils.videoOrientation(for: self.deviceOrientation)
       self.sessionQueue.async { [weak self] in
-        guard let self, let frames = self.bfcamPreviewFrames(aspect: aspect) else {
+        guard let self, let frames = self.bfcamPreviewFrames(aspect: aspect, orientation: orientation) else {
           promise.resolve(false)
           return
         }
@@ -160,7 +174,10 @@ extension CameraView {
 // Analysis retains a downsampled JPEG. The renderer keeps at most one pending frame.
 final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   let output=AVCaptureVideoDataOutput()
-  let aspect: CGFloat
+  private var aspect: CGFloat = 0
+  private var orientation: AVCaptureVideoOrientation?
+  private var geometryRevision = 0
+  private var geometryChangedAt: CFTimeInterval = 0
   private let context=CIContext(options:[.cacheIntermediates:false])
   private let lock=NSLock()
   private var encoded: Data?
@@ -188,19 +205,43 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   }
   private var timestamp: CFTimeInterval=0
   private var lastFrame: CFTimeInterval=0
-  init(aspect: CGFloat) {
-    self.aspect=aspect;super.init()
+  override init() {
+    super.init()
     output.alwaysDiscardsLateVideoFrames=true
     output.videoSettings=[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA]
     output.setSampleBufferDelegate(self,queue:DispatchQueue(label:"bfcam.preview.frames"))
   }
+  func updateGeometry(aspect: CGFloat, orientation: AVCaptureVideoOrientation) {
+    guard aspect.isFinite, aspect > 0 else { return }
+    lock.lock()
+    guard self.orientation != orientation || abs(self.aspect - aspect) > 0.005 else {
+      lock.unlock()
+      return
+    }
+    self.aspect = aspect
+    self.orientation = orientation
+    geometryRevision += 1
+    geometryChangedAt = CACurrentMediaTime()
+    encoded = nil
+    timestamp = 0
+    lock.unlock()
+    if let connection = output.connection(with: .video), connection.isVideoOrientationSupported,
+       connection.videoOrientation != orientation {
+      connection.videoOrientation = orientation
+    }
+  }
+
   func captureOutput(_ output: AVCaptureOutput,didOutput sampleBuffer: CMSampleBuffer,from connection: AVCaptureConnection) {
     let now=CACurrentMediaTime()
     guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
     lock.lock()
     let renderer = filterView
     let needsSnapshot = sampling
+    let aspect = self.aspect
+    let revision = geometryRevision
+    let settled = now - geometryChangedAt > 0.12
     lock.unlock()
+    guard settled, aspect > 0 else { return }
     renderer?.submit(buffer)
     guard needsSnapshot, now - lastFrame >= 0.25 else { return }
     lastFrame=now
@@ -211,7 +252,7 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     let resized=image.cropped(to:crop).transformed(by:CGAffineTransform(translationX:-crop.minX,y:-crop.minY)).transformed(by:CGAffineTransform(scaleX:scale,y:scale))
     let data=context.jpegRepresentation(of:resized,colorSpace:CGColorSpaceCreateDeviceRGB(),options:[:])
     lock.lock()
-    if sampling { encoded = data; timestamp = now }
+    if sampling && geometryRevision == revision { encoded = data; timestamp = now }
     lock.unlock()
   }
   func snapshot() throws -> String? {

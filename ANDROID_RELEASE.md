@@ -2,6 +2,13 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.1`，versionCode `26`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-10 iOS 橫拍介面同步至 Android
+
+- 主要 CAM-006／008，相關 CAM-001、CMP-008、EDT-002、OVL-004。Android 橫拍預設收起中央面板，手機頂部側放工具，充電孔側放快門與上方閃光燈，倍率位於畫面底部。直拍採原介面。
+- 程式檢查：Android TypeScript 與 249 項 Jest 通過，包含橫拍工具及濾鏡面板。
+- APK：[BFCam-2.0.1-26-landscape-qa-arm64.apk](artifacts/BFCam-2.0.1-26-landscape-qa-arm64.apk)。Release 建置與簽章通過，套件 `com.bfcam.compositionqa`。SHA-256 `48fa9ce938660629409163e3b1c38c989056491cafa9556c508b4316bbf0e5e3`。未產出 AAB。
+- Android I2501：安裝並啟動成功。以系統旋轉測試直拍和左右橫向，確認快門、閃光燈、工具與倍率的位置，左右橫向皆可開關濾鏡面板，快門位置固定。測試後恢復手機原旋轉設定。橫拍成片方向仍待實拍確認。
+
 ## 2026-12-10 左右構圖實機測試包
 
 - 主要 CMP-003，相關 CMP-002、CMP-010。

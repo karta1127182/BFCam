@@ -74,7 +74,8 @@
         }
       ],
       "expo-sharing",
-      "./plugins/with-native-library-packaging.cjs"
+      "./plugins/with-native-library-packaging.cjs",
+      "./plugins/with-ios-landscape.cjs"
     ],
     "experiments": {
       "typedRoutes": true,

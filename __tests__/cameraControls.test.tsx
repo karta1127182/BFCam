@@ -202,6 +202,22 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(props.onCapture).toHaveBeenCalledTimes(2);
     await act(async () => {button('自動快門').props.onPress();});
     expect(toggleAutoCapture).toHaveBeenCalledTimes(1);
+
+    const landscape = {shutterEdge: 'left' as const, panelFrame: {top: 8, bottom: 60, left: 90, right: 90},
+      toolsVisible: false, onOpenTools: jest.fn(), onCloseTools: jest.fn()};
+    await act(async () => {renderer!.update(<CameraControls {...props} landscape={landscape} />);});
+    for (const label of ['智慧構圖', '濾鏡', '構圖', '輪廓', '情境', '顯示', '拍照', '閃光關', '1 倍']) {
+      expect(button(label)).toBeDefined();
+    }
+    expect(button('收合工具面板')).toBeUndefined();
+    expect(slider()).toBeUndefined();
+    await act(async () => {button('濾鏡').props.onPress();});
+    expect(landscape.onOpenTools).toHaveBeenCalledTimes(1);
+    await act(async () => {renderer!.update(<CameraControls {...props} filterIndex={2} landscape={{...landscape, toolsVisible: true}} />);});
+    expect(button('濾鏡').props.accessibilityState.selected).toBe(true);
+    expect(slider()).toBeDefined();
+    await act(async () => {button('濾鏡').props.onPress();});
+    expect(landscape.onCloseTools).toHaveBeenCalledTimes(1);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();

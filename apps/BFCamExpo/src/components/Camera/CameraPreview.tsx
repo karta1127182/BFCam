@@ -23,9 +23,10 @@ type Props = {
   zoom: SharedValue<number>;
   isActive: boolean;
   previewFilterMatrix: number[];
+  onViewfinderTap?: () => void;
 };
 
-export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
+export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix, onViewfinderTap}: Props) {
   const [cameraStarted, setCameraStarted] = useState(false);
   const [capabilities, setCapabilities] = useState(fallbackCameraCapabilities);
   const [expoZoom, setExpoZoom] = useState(0);
@@ -158,6 +159,10 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
 
   const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
     if (!success || !cameraStarted) return;
+    if (onViewfinderTap && !meteringLocked) {
+      onViewfinderTap();
+      return;
+    }
     if (focusTimer.current) clearTimeout(focusTimer.current);
     if (!capabilities.focusSupported || !layout.current.width || !layout.current.height) {
       setFocusMessage('目前無法使用點按對焦。');
@@ -182,7 +187,7 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
       if (!mounted.current || request !== focusRequest.current) return;
       focusTimer.current = setTimeout(() => {setFocusPoint(null); setFocusMessage('');}, 1500);
     });
-  }), [cameraRef, cameraStarted, capabilities.focusSupported, meteringLocked]);
+  }), [cameraRef, cameraStarted, capabilities.focusSupported, meteringLocked, onViewfinderTap]);
   const lockGesture = useMemo(() => Gesture.LongPress().minDuration(550).runOnJS(true).onStart(event => {
     if (!cameraStarted || !capabilities.focusSupported || !layout.current.width || !layout.current.height) return;
     const request=++focusRequest.current;

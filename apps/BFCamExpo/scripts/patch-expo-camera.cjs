@@ -149,6 +149,12 @@ patch(androidModule, '      Events(cameraEvents)', `      AsyncFunction("preview
 patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
       AsyncFunction("previewBFCam") { (view: CameraView, promise: Promise) in view.bfcamPreview(promise) }
       AsyncFunction("stopPreviewBFCam") { (view: CameraView) in view.bfcamStopPreview(); return true }`);
+patch('ios/Current/CameraView.swift', '  private func applyLegacyPreviewOrientation() {', `  public override func layoutSubviews() {
+    super.layoutSubviews()
+    bfcamUpdatePreviewGeometry()
+  }
+
+  private func applyLegacyPreviewOrientation() {`);
 patch('ios/Current/CameraView.swift', '  public override func removeFromSuperview() {', `  var bfcamFrames: BFCamPreviewFrames?
   public override func removeFromSuperview() {
     bfcamStopPreview()

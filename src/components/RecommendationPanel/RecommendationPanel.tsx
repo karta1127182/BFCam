@@ -7,14 +7,14 @@ import type {SilhouetteDefinition} from '../../types/composition';
 import {CompositionPoseSuggestions} from './CompositionPoseSuggestions';
 import {colors, radii, typography} from '../../theme';
 
-type Props = {recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
+type Props = {landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
 
-export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose}: Props) {
+export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame}: Props) {
   const posePersonCount = personCount === 0 ? 1 : personCount;
   const showPoses = posePersonCount !== null && suggestedCompositionPoses(templateId, posePersonCount).length > 0;
   if (!recommendations.length && !showPoses) return null;
-  return <View pointerEvents="box-none" style={styles.overlay}>
-    <ScrollView style={styles.panel} contentContainerStyle={styles.content}>
+  return <View pointerEvents="box-none" style={[styles.overlay, landscapeFrame]}>
+    <ScrollView style={[styles.panel, landscapeFrame && styles.landscapePanel]} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <View>
           <Text style={styles.eyebrow}>智慧構圖推薦</Text>
@@ -36,6 +36,7 @@ export function RecommendationPanel({recommendations, onApply, onDismiss, person
 
 const styles = StyleSheet.create({
   overlay: {position: 'absolute', zIndex: 30, left: 14, right: 14, top: '22%', bottom: 68},
+  landscapePanel: {flex: 1},
   panel: {flexGrow: 0, borderRadius: radii.large, borderWidth: 1, borderColor: 'rgba(215,185,120,.28)', backgroundColor: 'rgba(18,23,28,.98)'},
   content: {padding: 16},
   header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10},

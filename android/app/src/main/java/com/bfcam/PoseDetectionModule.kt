@@ -13,6 +13,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import com.google.android.gms.tasks.Tasks
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
@@ -29,6 +30,19 @@ import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 
 class PoseDetectionModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+  @ReactMethod
+  @Suppress("DEPRECATION")
+  fun landscapeShutterEdge(promise: Promise) {
+    Handler(Looper.getMainLooper()).post {
+      val rotation = context.currentActivity?.windowManager?.defaultDisplay?.rotation
+      promise.resolve(when (rotation) {
+        Surface.ROTATION_90 -> "right"
+        Surface.ROTATION_270 -> "left"
+        else -> null
+      })
+    }
+  }
+
   @ReactMethod
   fun readFoodGravity(promise: Promise) {
     val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager

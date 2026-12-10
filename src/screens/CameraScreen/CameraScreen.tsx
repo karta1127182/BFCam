@@ -1,3 +1,4 @@
+import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {orientComposition} from '../../utils/compositionMirror';
 import {translate} from '../../i18n';
 import {Alert, Text, View} from '../../i18n/components';
@@ -100,6 +101,28 @@ export function CameraScreen() {
   const permissionRequestedRef = useRef(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const [videoMode, setVideoMode] = useState<{audio: boolean} | null>(null);
+  const landscapePhoto = Platform.OS === 'android' && window.width > window.height && !videoMode;
+  const [landscapeToolsVisible, setLandscapeToolsVisible] = useState(false);
+  const [landscapeShutterEdge, setLandscapeShutterEdge] = useState<'left' | 'right'>('right');
+  const toggleLandscapeTools = useCallback(() => setLandscapeToolsVisible(visible => !visible), []);
+  useEffect(() => {
+    if (!landscapePhoto) setLandscapeToolsVisible(false);
+  }, [landscapePhoto]);
+  useEffect(() => {
+    if (!landscapePhoto || !appActive) return;
+    const bridge = NativeModules.PoseDetectorModule as {landscapeShutterEdge?: () => Promise<'left' | 'right' | null>} | undefined;
+    if (!bridge?.landscapeShutterEdge) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function readShutterEdge() {
+      const edge = await bridge?.landscapeShutterEdge?.().catch(() => null);
+      if (!active) return;
+      if (edge) setLandscapeShutterEdge(edge);
+      timer = setTimeout(readShutterEdge, 250);
+    }
+    void readShutterEdge();
+    return () => {active = false; clearTimeout(timer);};
+  }, [landscapePhoto, appActive]);
   const [videoGuides, setVideoGuides] = useState(true);
   const [videoTrackingAvailable, setVideoTrackingAvailable] = useState(true);
   const [videoTrackingAttached, setVideoTrackingAttached] = useState(true);
@@ -857,6 +880,7 @@ export function CameraScreen() {
       return;
     }
 
+    if (landscapePhoto) setLandscapeToolsVisible(true);
     const requestId = ++smartAnalysisRequestRef.current;
     captureLock.current = true;
 
@@ -1056,6 +1080,7 @@ export function CameraScreen() {
     resetSmartComposition,
     recoverCaptureError,
     viewfinderSize,
+    landscapePhoto,
   ]);
 
   /**
@@ -1315,6 +1340,15 @@ export function CameraScreen() {
     );
   }
 
+  const landscapePanelFrame = {
+    top: insets.top + 8,
+    bottom: Math.max(insets.bottom, 12) + 64,
+    left: Math.max(insets.left, 12) + 90,
+    right: Math.max(insets.right, 12) + 90,
+  };
+  const landscapeRecommendations = landscapePhoto && (recommendations.length > 0 ||
+    (recommendedPosePersonCount !== null &&
+      suggestedCompositionPoses(baseTemplate.id, Math.max(1, recommendedPosePersonCount)).length > 0));
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
   const videoPreviewWidth = Math.max(1, Math.min(viewfinderSize.width - 2, (viewfinderSize.height - 2) * videoAspect));
   const showPoseCoaching = !selectedGuidedScene && silhouetteVisible && !foodComposition && selectedPose.category === '人物';
@@ -1326,7 +1360,8 @@ export function CameraScreen() {
     <View style={styles.container}>
       <FirstLaunchGuide />
       <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>{trialPanel}</View>
-      <View style={[styles.viewfinder, {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8}]}
+      <View style={[styles.viewfinder, landscapePhoto ? styles.landscapeViewfinder :
+        {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8}]}
         onLayout={event => {
           const {width, height} = event.nativeEvent.layout;
           setViewfinderSize(current => current.width === width && current.height === height ? current : {width, height});
@@ -1335,7 +1370,7 @@ export function CameraScreen() {
         <View
           style={styles.cameraFill}
           pointerEvents={
-            !videoMode && (!smartCompositionActive || usesSelectedPose) && !foodComposition && !silhouetteLocked &&
+            !landscapePhoto && !videoMode && (!smartCompositionActive || usesSelectedPose) && !foodComposition && !silhouetteLocked &&
             visibleSilhouette
               ? 'none'
               : 'auto'
@@ -1357,6 +1392,7 @@ export function CameraScreen() {
             videoOutput={videoMode ? videoOutput : undefined}
             lockConfiguration={videoBusy}
             pinchGesture={pinchGesture}
+            onViewfinderTap={landscapePhoto ? toggleLandscapeTools : undefined}
             torchEnabled={flashEnabled && device.hasTorch}
             zoom={zoom}
             isActive={appActive}
@@ -1372,7 +1408,7 @@ export function CameraScreen() {
           detectedFoodAngle={detectedFoodAngle}
           template={smartCompositionActive ? baseTemplate : template}
           referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
-          showPendingScore={androidSmartComposition}
+          showPendingScore={androidSmartComposition && (!landscapePhoto || landscapeToolsVisible)}
           guidesVisible={guideVisible}
           silhouetteVisible={visibleSilhouette}
           silhouetteOpacity={overlayOpacity}
@@ -1390,10 +1426,14 @@ export function CameraScreen() {
           <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{autoCountdown}</Text>
         </View>}
 
-        <RecommendationPanel
+        {(!landscapePhoto || landscapeToolsVisible) && <RecommendationPanel
+        landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
         personCount={recommendedPosePersonCount}
         templateId={baseTemplate.id}
-        onSelectPose={selectPose}
+        onSelectPose={value => {
+          selectPose(value);
+          if (landscapePhoto) setLandscapeToolsVisible(false);
+        }}
         recommendations={
           recommendations
         }
@@ -1402,7 +1442,8 @@ export function CameraScreen() {
            * 關閉智慧構圖推薦時，
            * 同時清除偵測框。
            */
-          clearSmartComposition();
+          if (landscapePhoto) setLandscapeToolsVisible(false);
+          else clearSmartComposition();
         }}
         onApply={recommendation => {
           setFoodComposition(null);
@@ -1449,15 +1490,15 @@ export function CameraScreen() {
             value => value + 1,
           );
         }}
-        />
+        />}
 
-        {showPoseCoaching ? <PoseCoaching
+        {!landscapePhoto && (showPoseCoaching ? <PoseCoaching
           key={pose + ':' + poseCoachingRevision + ':' + position}
           pose={selectedPose}
           hint={compositionHint}
           checkPose={checkCoachingPose}
           initiallyCollapsed
-        /> : <SmartCompositionHint text={compositionHint} />}
+        /> : <SmartCompositionHint text={compositionHint} />)}
         </>}
         </View>
       </View>
@@ -1491,6 +1532,19 @@ export function CameraScreen() {
         onRetryCamera={restartCamera}
         onFlip={flipCamera}
       /> : <CameraControls
+        landscape={landscapePhoto ? {
+          shutterEdge: landscapeShutterEdge,
+          panelFrame: landscapePanelFrame,
+          toolsVisible: landscapeToolsVisible && !landscapeRecommendations,
+          onOpenTools: () => {
+            if (landscapeRecommendations) {
+              setRecommendations([]);
+              setRecommendedPosePersonCount(null);
+            }
+            setLandscapeToolsVisible(true);
+          },
+          onCloseTools: () => setLandscapeToolsVisible(false),
+        } : undefined}
         onOpenLibrary={photoPicker ? openPhotoLibrary : undefined}
         onDockHeight={setDockHeight}
         noticeOffset={bannerHeight - insets.top + 8}
@@ -1687,6 +1741,8 @@ const styles = StyleSheet.create({
     shadowRadius: 18,
     elevation: 2,
   },
+
+  landscapeViewfinder: {top: 0, left: 0, right: 0, bottom: 0, borderWidth: 0, borderRadius: 0, elevation: 0},
 
   cameraFill: {
     flex: 1,

@@ -2,7 +2,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, ChevronDown, ChevronUp, Eye, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
@@ -40,6 +40,14 @@ const FAVORITE_POSES_KEY = '@bfcam/favorite-poses/v1';
 const RECENT_POSES_KEY = '@bfcam/recent-poses/v1';
 
 type Props = {
+  landscapePhoto?: boolean;
+  landscapeShutterEdge?: 'left' | 'right';
+  landscapeToolsVisible?: boolean;
+  landscapePanelFrame?: {top: number; bottom: number; left: number; right: number};
+  landscapeHeader?: React.ReactNode;
+  landscapeFlashControl?: React.ReactNode;
+  onDismissLandscapeTools?: () => void;
+  onOpenLandscapeTools?: () => void;
   hintTop: number;
   onDockHeight: (height: number) => void;
   dockHeight: number;
@@ -173,6 +181,8 @@ export function CameraControls(
   };
 
   const isIOS = Platform.OS === 'ios';
+  const {landscapePhoto, landscapeToolsVisible, onDismissLandscapeTools, landscapeShutterEdge = 'right'} = props;
+  const landscapeToolsEdge = landscapeShutterEdge === 'right' ? 'left' : 'right';
   const [toolsExpanded, setToolsExpanded] = useState(!isIOS);
   const [panel, setPanel] =
     useState<
@@ -321,6 +331,13 @@ export function CameraControls(
   const currentZoomLabel = Number((props.zoomLevel * props.zoomDisplayFactor).toFixed(1)).toString();
   const formatIOSZoom = (label: string) => label.replace(/^0\./, '.');
 
+  useEffect(() => {
+    if (landscapePhoto && !landscapeToolsVisible) {
+      setPanel(null);
+      setToolsExpanded(false);
+    }
+  }, [landscapePhoto, landscapeToolsVisible]);
+
   const zoomButtons = <>
     {props.onToggleUltraWide && <Pressable
       accessibilityRole="button"
@@ -360,85 +377,30 @@ export function CameraControls(
     })}
   </>;
 
-  return (
-    <View
-      pointerEvents="box-none"
-      style={
-        StyleSheet.absoluteFill
-      }>
-      {panel && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="關閉選單"
-          onPress={() => setPanel(null)}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
-      {/* 智慧構圖啟用後由取景畫面顯示即時提示，避免兩組提示重疊。 */}
-      {!!props.cameraError && <View style={{position: 'absolute', top: props.hintTop, left: insets.left + 14, right: insets.right + 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
-      {showHint && <View
-        pointerEvents="none"
-        style={[
-          styles.hint,
-          {
-            top: props.hintTop,
-            marginLeft: insets.left,
-            marginRight: insets.right,
-          },
-        ]}>
-        <Text style={styles.label}>
-          {!props.cameraReady
-              ? '相機準備中…'
-              : adjustingOutline
-                ? '調整輪廓：拖曳移動 · 雙指改變大小'
-                : props.template
-                    .description}
-        </Text>
-      </View>}
-
-      {isIOS && hasZoomControls && props.dockHeight > 0 && !props.hideFloatingZoom && !panel && !props.cameraError &&
-        <View pointerEvents="box-none" style={[styles.floatingZoomPosition, {
-          bottom: props.dockHeight + 10, left: insets.left + 14, right: insets.right + 14,
-        }]}>
-          <View pointerEvents="box-none" style={styles.floatingZoomContent}>{zoomButtons}</View>
-        </View>}
-
-      {isIOS && props.silhouetteVisible && !props.cameraError && coachingPose &&
-        <View pointerEvents="box-none" style={[styles.floatingCoaching, {
-          display: panel || props.hideFloatingZoom || adjustingOutline || props.dockHeight === 0 ? 'none' : 'flex',
-          bottom: props.dockHeight + (hasZoomControls ? 64 : 14),
-          left: insets.left + 14, right: insets.right + 14,
-        }]}>
-          <PoseCoaching key={props.coachingKey} pose={coachingPose} checkPose={props.checkPose} onStop={props.stopPoseCheck} collapsible />
-        </View>}
-
-      <View
-        onLayout={event => props.onDockHeight(event.nativeEvent.layout.height)}
-        style={[
-          styles.dock,
-          isIOS && styles.iosDock,
-          {
-            paddingLeft: insets.left,
-            paddingRight: insets.right,
-            paddingBottom:
-              Math.max(
-                insets.bottom,
-                12,
-              ),
-          },
-        ]}>
-        <View style={[styles.captureTools, isIOS && styles.iosCaptureTools]}>
+  const toggleSmartComposition = () => {
+    setPanel(null);
+    if (props.smartCompositionActive) {
+      props.onClearComposition();
+    } else {
+      setToolsExpanded(false);
+      props.onDetectComposition();
+    }
+  };
+  const landscapeToolDisabled = props.isCapturing || props.isDetecting;
+  const landscapeTabs = [
+    ['濾鏡', SlidersHorizontal, 'filters'],
+    ['構圖', Grid3X3, 'composition'],
+    ['輪廓', PersonStanding, 'pose'],
+    ['情境', Images, 'scenario'],
+    ['顯示', Eye, 'settings'],
+  ] as const;
+  const AdjustmentPanel = landscapePhoto ? View : ScrollView;
+  const adjustmentTools = <>
+        {!landscapePhoto && <View style={[styles.captureTools, isIOS && styles.iosCaptureTools]}>
           {isIOS && <Pressable accessibilityRole="button"
             accessibilityState={{selected: props.smartCompositionActive, busy: props.isDetecting}}
             disabled={smartDisabled}
-            onPress={() => {
-              setPanel(null);
-              if (props.smartCompositionActive) props.onClearComposition();
-              else {
-                setToolsExpanded(false);
-                props.onDetectComposition();
-              }
-            }} style={({pressed}) => [styles.toolShortcut, props.smartCompositionActive && styles.iosControlSelected,
+            onPress={toggleSmartComposition} style={({pressed}) => [styles.toolShortcut, props.smartCompositionActive && styles.iosControlSelected,
               pressed && styles.pressedControl, smartDisabled && styles.disabled]}>
             <Aperture size={17} color={colors.primarySoft} />
             <Text style={styles.shortcutLabel}>
@@ -460,8 +422,8 @@ export function CameraControls(
             {toolsExpanded ? <ChevronDown size={17} color={colors.textSecondary} />
               : <ChevronUp size={17} color={colors.textSecondary} />}
           </Pressable>
-        </View>
-        {panel && (toolsExpanded || (isIOS && panel === 'filters')) && <ScrollView nestedScrollEnabled style={{maxHeight: windowHeight * .42}}>
+        </View>}
+        {panel && (landscapePhoto || toolsExpanded || (isIOS && panel === 'filters')) && <AdjustmentPanel {...(!landscapePhoto && {nestedScrollEnabled: true, style: {maxHeight: windowHeight * .42}})}>
         {panel === 'coaching' && <ScrollView style={{maxHeight: 260}}>
           {(() => {const current = poseCatalog.find(item => item.id === props.template.silhouette.variant);
             return current?.category === '人物' ? <PoseCoaching key={props.coachingKey} pose={current} checkPose={props.checkPose} onStop={props.stopPoseCheck} /> : <Text style={styles.filterNotice}>請先選擇人物姿勢，再開始姿勢教學。</Text>;
@@ -895,10 +857,9 @@ export function CameraControls(
         {/* 顯示設定 */}
         {panel ===
           'settings' && (
-          <View
-            style={
-              styles.settings
-            }>
+          <>
+          {landscapePhoto && props.landscapeHeader}
+          <View style={styles.settings}>
             {button(
               `倒數 ${props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'}`,
               props.onCycleCaptureDelay,
@@ -978,11 +939,12 @@ export function CameraControls(
             )}
             {!isIOS && button('Pro 體驗與方案', props.onOpenPlans)}
           </View>
+          </>
         )}
 
-        </ScrollView>}
+        </AdjustmentPanel>}
         {/* 主選單 */}
-        {toolsExpanded && <ScrollView
+        {!landscapePhoto && toolsExpanded && <ScrollView
           horizontal
           showsHorizontalScrollIndicator={
             false
@@ -1051,7 +1013,7 @@ export function CameraControls(
           )}
 
         </ScrollView>}
-        {(toolsExpanded || (isIOS && adjustingOutline)) && <View style={styles.quickTools}>
+        {(toolsExpanded || (landscapePhoto && panel === 'pose') || (isIOS && adjustingOutline)) && <View style={styles.quickTools}>
           {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {setPanel(null); props.onToggleSilhouetteLock();}, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
           {!isIOS && toolsExpanded && button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'),
             panel === 'coaching', props.isCapturing || !props.silhouetteVisible)}
@@ -1065,6 +1027,162 @@ export function CameraControls(
 
         {!isIOS && toolsExpanded && hasZoomControls && <View style={styles.zoomRow}>{zoomButtons}</View>}
 
+  </>;
+
+  const shutterDisabled = props.isCapturing || !props.cameraReady;
+  const shutter = (
+    <Animated.View style={{transform: [{scale: shutterScale}]}}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="拍照"
+        accessibilityState={{disabled: shutterDisabled}}
+        disabled={shutterDisabled}
+        onPress={props.onCapture}
+        onPressIn={() => animateShutter(0.9)}
+        onPressOut={() => animateShutter(1)}
+        style={[
+          styles.shutterOuter,
+          isIOS && styles.iosShutterOuter,
+          props.smartCompositionReady && styles.shutterReady,
+          shutterDisabled && styles.disabled,
+        ]}>
+        <View style={[styles.shutterInner, props.smartCompositionReady && styles.shutterInnerReady]} />
+      </Pressable>
+    </Animated.View>
+  );
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={
+        StyleSheet.absoluteFill
+      }>
+      {panel && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="關閉選單"
+          onPress={() => {setPanel(null); if (landscapePhoto) onDismissLandscapeTools?.();}}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      {/* 智慧構圖啟用後由取景畫面顯示即時提示，避免兩組提示重疊。 */}
+      {!!props.cameraError && <View style={{position: 'absolute', top: props.hintTop, left: insets.left + 14, right: insets.right + 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
+      {!landscapePhoto && showHint && <View
+        pointerEvents="none"
+        style={[
+          styles.hint,
+          {
+            top: props.hintTop,
+            marginLeft: insets.left,
+            marginRight: insets.right,
+          },
+        ]}>
+        <Text style={styles.label}>
+          {!props.cameraReady
+              ? '相機準備中…'
+              : adjustingOutline
+                ? '調整輪廓：拖曳移動 · 雙指改變大小'
+                : props.template
+                    .description}
+        </Text>
+      </View>}
+
+      {isIOS && !landscapePhoto && hasZoomControls && props.dockHeight > 0 && !props.hideFloatingZoom && !panel && !props.cameraError &&
+        <View pointerEvents="box-none" style={[styles.floatingZoomPosition, {
+          bottom: props.dockHeight + 10, left: insets.left + 14, right: insets.right + 14,
+        }]}>
+          <View pointerEvents="box-none" style={styles.floatingZoomContent}>{zoomButtons}</View>
+        </View>}
+
+      {isIOS && !landscapePhoto && props.silhouetteVisible && !props.cameraError && coachingPose &&
+        <View pointerEvents="box-none" style={[styles.floatingCoaching, {
+          display: panel || props.hideFloatingZoom || adjustingOutline || props.dockHeight === 0 ? 'none' : 'flex',
+          bottom: props.dockHeight + (hasZoomControls ? 64 : 14),
+          left: insets.left + 14, right: insets.right + 14,
+        }]}>
+          <PoseCoaching key={props.coachingKey} pose={coachingPose} checkPose={props.checkPose} onStop={props.stopPoseCheck} collapsible />
+        </View>}
+
+      {landscapePhoto && landscapeToolsVisible && <View pointerEvents="box-none"
+        style={[styles.landscapeToolsPosition, props.landscapePanelFrame, panel && styles.landscapeToolsSurface]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="關閉調整面板"
+          onPress={onDismissLandscapeTools} style={styles.landscapeClose}>
+          <X size={18} color={colors.textSecondary} />
+        </Pressable>
+        <ScrollView key={panel ?? 'camera'} style={styles.landscapeTools} contentContainerStyle={styles.landscapeToolsContent}
+          nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          {adjustmentTools}
+          {!panel && <View pointerEvents="box-none" style={styles.landscapeActions}>
+            {cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting)}
+            {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing)}
+          </View>}
+        </ScrollView>
+      </View>}
+
+      {landscapePhoto ? <>
+        {hasZoomControls && !props.cameraError && <View pointerEvents="box-none"
+          style={[styles.floatingZoomPosition, {left: 0, right: 0, bottom: Math.max(insets.bottom, 12)}]}>
+          <View pointerEvents="box-none" style={styles.floatingZoomContent}>{zoomButtons}</View>
+        </View>}
+        <View pointerEvents="box-none"
+          style={[styles.landscapeEdgeControl, {[landscapeShutterEdge]: Math.max(insets[landscapeShutterEdge], 12)}]}>
+          <View pointerEvents="box-none" style={styles.landscapeFlash}>{props.landscapeFlashControl}</View>
+          {shutter}
+        </View>
+        <View style={[styles.landscapeRail, {
+          top: insets.top + 6,
+          bottom: insets.bottom + 6,
+          [landscapeToolsEdge]: Math.max(insets[landscapeToolsEdge], 12),
+        }]}>
+          <ScrollView showsVerticalScrollIndicator={false} alwaysBounceVertical={false}
+            contentContainerStyle={styles.landscapeShortcuts}>
+            <Pressable accessibilityRole="button"
+              accessibilityState={{selected: props.smartCompositionActive, busy: props.isDetecting, disabled: smartDisabled}}
+              disabled={smartDisabled} onPress={toggleSmartComposition}
+              style={({pressed}) => [styles.landscapeShortcut,
+                props.smartCompositionActive && styles.iosControlSelected,
+                pressed && styles.pressedControl, smartDisabled && styles.disabled]}>
+              <Aperture size={16} color={colors.primarySoft} />
+              <Text numberOfLines={1} style={styles.landscapeShortcutLabel}>
+                {props.isDetecting ? '偵測中…' : props.smartCompositionActive ? '清除構圖' : '智慧構圖'}
+              </Text>
+            </Pressable>
+            {landscapeTabs.map(([label, Icon, tab]) => {
+              const selected = landscapeToolsVisible && panel === tab;
+              return <Pressable key={tab} accessibilityRole="button"
+                accessibilityState={{selected, disabled: landscapeToolDisabled}} disabled={landscapeToolDisabled}
+                onPress={() => {
+                  if (selected) {
+                    onDismissLandscapeTools?.();
+                  } else {
+                    setPanel(tab);
+                    props.onOpenLandscapeTools?.();
+                  }
+                }}
+                style={({pressed}) => [styles.landscapeShortcut, selected && styles.iosControlSelected,
+                  pressed && styles.pressedControl, landscapeToolDisabled && styles.disabled]}>
+                <Icon size={16} color={colors.primarySoft} />
+                <Text numberOfLines={1} style={styles.landscapeShortcutLabel}>{label}</Text>
+              </Pressable>;
+            })}
+          </ScrollView>
+        </View>
+      </> : <View
+        onLayout={event => props.onDockHeight(event.nativeEvent.layout.height)}
+        style={[
+          styles.dock,
+          isIOS && styles.iosDock,
+          {
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            paddingBottom:
+              Math.max(
+                insets.bottom,
+                12,
+              ),
+          },
+        ]}>
+        {adjustmentTools}
         {/* 快門 */}
         <View
           style={
@@ -1079,38 +1197,7 @@ export function CameraControls(
             !props.canUseFlash,
           )}
 
-          <Animated.View style={{transform: [{scale: shutterScale}]}}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="拍照"
-            accessibilityState={{
-              disabled:
-                props.isCapturing ||
-                !props.cameraReady,
-            }}
-            disabled={
-              props.isCapturing ||
-              !props.cameraReady
-            }
-            onPress={
-              props.onCapture
-            }
-            onPressIn={() => animateShutter(0.9)}
-            onPressOut={() => animateShutter(1)}
-            style={[
-              styles.shutterOuter, isIOS && styles.iosShutterOuter,
-
-              props.smartCompositionReady && styles.shutterReady,
-
-              (props.isCapturing ||
-                !props.cameraReady) &&
-                styles.disabled,
-            ]}>
-            <View
-              style={[styles.shutterInner, props.smartCompositionReady && styles.shutterInnerReady]}
-            />
-          </Pressable>
-          </Animated.View>
+          {shutter}
 
           {cameraAction(
             '翻轉', SwitchCamera,
@@ -1119,7 +1206,7 @@ export function CameraControls(
             props.isCapturing,
           )}
         </View>
-      </View>
+      </View>}
     </View>
   );
 }
@@ -1180,6 +1267,22 @@ const styles =
     filterStrengthFill: {height: 4, borderRadius: 2, backgroundColor: colors.primary},
     filterStrengthThumb: {position: 'absolute', width: 18, height: 18, marginLeft: -9, borderRadius: 9, backgroundColor: colors.primarySoft},
 
+    landscapeEdgeControl: {position: 'absolute', top: 0, bottom: 0, justifyContent: 'center'},
+    landscapeFlash: {position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 44, alignItems: 'center'},
+    landscapeRail: {position: 'absolute', width: 76},
+    landscapeShortcuts: {flexGrow: 1, justifyContent: 'center', gap: 4},
+    landscapeShortcut: {minHeight: 44, paddingHorizontal: 4, flexDirection: 'row',
+      justifyContent: 'center', alignItems: 'center', gap: 3, borderRadius: 12,
+      backgroundColor: 'rgba(17,19,22,0.9)', borderWidth: 1, borderColor: colors.borderStrong},
+    landscapeShortcutLabel: {color: colors.text, fontSize: 11, fontWeight: '600', flexShrink: 1},
+    landscapeToolsPosition: {position: 'absolute', gap: 4},
+    landscapeToolsSurface: {padding: 8, borderRadius: 18, borderWidth: 1,
+      borderColor: colors.borderStrong, backgroundColor: 'rgba(17,19,22,0.94)'},
+    landscapeClose: {width: 44, height: 44, alignSelf: 'flex-end', alignItems: 'center',
+      justifyContent: 'center', borderRadius: 22, backgroundColor: 'rgba(17,19,22,0.9)'},
+    landscapeTools: {flex: 1},
+    landscapeToolsContent: {gap: 4},
+    landscapeActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6},
     iosDock: {paddingTop: 6, borderTopLeftRadius: 18, borderTopRightRadius: 18, shadowOpacity: .24},
     iosCaptureTools: {alignSelf: 'center', flexWrap: 'nowrap', gap: 2, paddingHorizontal: 3,
       borderRadius: 24, backgroundColor: colors.card},

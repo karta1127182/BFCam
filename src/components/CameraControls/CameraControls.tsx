@@ -32,6 +32,13 @@ import type {CompositionTemplate} from '../../types/composition';
 import {colors} from '../../theme';
 
 type Props = {
+  landscape?: {
+    shutterEdge: 'left' | 'right';
+    panelFrame: {top: number; bottom: number; left: number; right: number};
+    toolsVisible: boolean;
+    onOpenTools: () => void;
+    onCloseTools: () => void;
+  };
   onDockHeight?: (height: number) => void;
   noticeOffset?: number;
   foodComposition: FoodComposition | null;
@@ -145,6 +152,9 @@ export function CameraControls(
   props: Props,
 ) {
   const isAndroid = Platform.OS === 'android';
+  const {landscape} = props;
+  const landscapePhoto = Boolean(landscape);
+  const landscapeToolsVisible = Boolean(landscape?.toolsVisible);
   const [toolsCollapsed, setToolsCollapsed] = useState(isAndroid);
   const [panel, updatePanel] =
     useState<
@@ -171,10 +181,21 @@ export function CameraControls(
     return () => subscription.remove();
   }, []);
   useEffect(() => {
-    if (!panel) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {updatePanel(null); return true;});
+    updatePanel(null);
+  }, [landscapePhoto]);
+  useEffect(() => {
+    if (landscapePhoto && !landscapeToolsVisible) updatePanel(null);
+  }, [landscapePhoto, landscapeToolsVisible]);
+  const closeLandscapeTools = landscape?.onCloseTools;
+  useEffect(() => {
+    if (!panel && !landscapeToolsVisible) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      updatePanel(null);
+      if (landscapeToolsVisible) closeLandscapeTools?.();
+      return true;
+    });
     return () => subscription.remove();
-  }, [panel]);
+  }, [panel, landscapeToolsVisible, closeLandscapeTools]);
   const setPanel = (next: typeof panel) => {
     if (next && next !== panel) {
       panelProgress.setValue(reduceMotion.current ? 1 : 0);
@@ -278,10 +299,10 @@ export function CameraControls(
   const cameraShortcut = (label: string, Icon: LucideIcon, action: () => void, selected: boolean, disabled = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}}
       disabled={disabled} onPress={action}
-      style={({pressed}) => [styles.cameraShortcut, selected && styles.cameraShortcutSelected,
+      style={({pressed}) => [styles.cameraShortcut, landscapePhoto && styles.landscapeShortcut, selected && styles.cameraShortcutSelected,
         pressed && styles.pressed, disabled && styles.disabled]}>
       <Icon size={17} color={colors.primarySoft} />
-      <Text style={styles.label} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.label, landscapePhoto && styles.landscapeShortcutLabel]} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 
@@ -292,106 +313,15 @@ export function CameraControls(
     </Pressable>
   );
 
-  return (
-    <View
-      pointerEvents="box-none"
-      style={
-        StyleSheet.absoluteFill
-      }>
-      {panel && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="關閉選單"
-          onPress={() => setPanel(null)}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
-      {useAndroidCameraLayout && <View pointerEvents="box-none" style={[styles.captureHeader, {
-        top: insets.top + 12 + (props.noticeOffset ?? 0), left: insets.left + 14, right: insets.right + 14,
-      }]}>
-        <View style={styles.captureMode}>
-          <View style={[styles.captureModeItem, styles.captureModeSelected]}><Text style={styles.captureModeSelectedText}>拍照</Text></View>
-          {props.onVideoMode && <Pressable accessibilityRole="button" accessibilityLabel="錄影"
-            disabled={props.isCapturing || props.isDetecting || !props.cameraReady}
-            onPress={props.onVideoMode} style={styles.captureModeItem}><Text style={styles.label}>錄影</Text></Pressable>}
-        </View>
-        {cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
-          props.onToggleFlash, props.flashEnabled, !props.canUseFlash, true)}
-      </View>}
-      {/* 上方提示 */}
-      {(canAdjustOutline && !props.silhouetteLocked && props.silhouetteVisible || !!props.cameraError || !props.cameraReady) && <View
-        pointerEvents={props.cameraError ? 'auto' : 'none'}
-        style={[
-          styles.hint,
-          {
-            top:
-              insets.top + (useAndroidCameraLayout ? 62 : 12) + (props.noticeOffset ?? 0),
-              marginLeft: insets.left,
-              marginRight: insets.right,
-          },
-        ]}>
-        <Text style={styles.label}>
-          {props.cameraError
-            ? `相機無法就緒：${props.cameraError}`
-            : !props.cameraReady
-              ? '相機準備中…'
-              : '調整輪廓：拖曳移動 · 雙指改變大小'}
-        </Text>
-        {!!props.cameraError && props.onRetryCamera && (
-          <Pressable accessibilityRole="button" disabled={props.isCapturing || props.isDetecting}
-            onPress={props.onRetryCamera}>
-            <Text style={styles.label}>{'\u91cd\u65b0\u555f\u52d5\u76f8\u6a5f'}</Text>
-          </Pressable>
-        )}
-      </View>}
-
-      <View
-        onLayout={event => {if (!panel) props.onDockHeight?.(event.nativeEvent.layout.height);}}
-        style={[
-          styles.dock,
-          {
-              paddingLeft: insets.left,
-              paddingRight: insets.right,
-            paddingBottom:
-              Math.max(
-                insets.bottom,
-                12,
-              ),
-          },
-        ]}>
-        <View style={isAndroid ? styles.cameraShortcuts : undefined}>
-          {isAndroid && <>
-            {cameraShortcut(smartLabel, Aperture, () => {
-              setPanel(null);
-              if (props.smartCompositionActive) props.onClearComposition();
-              else {
-                setToolsCollapsed(true);
-                props.onDetectComposition();
-              }
-            }, props.smartCompositionActive, smartDisabled)}
-            {cameraShortcut('濾鏡', WandSparkles, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
-          </>}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={toolsCollapsed ? '展開工具面板' : '收合工具面板'}
-          accessibilityState={{expanded: !toolsCollapsed}}
-          onPress={() => {setPanel(null); setToolsCollapsed(value => !value);}}
-          style={[styles.toolsToggle, isAndroid && styles.androidToolsToggle]}>
-          {toolsCollapsed
-            ? <ChevronUp size={24} color={colors.primarySoft} strokeWidth={2.6} />
-            : <ChevronDown size={24} color={colors.primarySoft} strokeWidth={2.6} />}
-        </Pressable>
-
-        </View>
-        {panel && (!toolsCollapsed || (isAndroid && panel === 'filters')) && <Animated.View style={{opacity: panelProgress, transform: [{translateY: panelProgress.interpolate({inputRange: [0, 1], outputRange: [12, 0]})}]}}>
+  const toolPanel = panel && (landscapePhoto || !toolsCollapsed || (isAndroid && panel === 'filters')) && <Animated.View style={[landscapePhoto && styles.landscapePanelBody, {opacity: panelProgress, transform: [{translateY: panelProgress.interpolate({inputRange: [0, 1], outputRange: [12, 0]})}]}]}>
           <View style={[styles.panelHeader, panel === 'filters' && styles.compactFilterHeader]}>
             {panel === 'filters'
               ? <View style={styles.filterHeading}><Text style={styles.filterTitle}>濾鏡</Text>
               </View>
-              : <View><Text style={styles.panelEyebrow}>BFCAM STUDIO</Text><Text style={styles.panelTitle}>{panelTitles[panel]}</Text></View>}
-            <Pressable accessibilityRole="button" accessibilityLabel="收合面板" onPress={() => setPanel(null)} hitSlop={8} style={styles.closePanel}><ChevronDown size={21} color={colors.textSecondary} /></Pressable>
+              : <View>{!landscapePhoto && <Text style={styles.panelEyebrow}>BFCAM STUDIO</Text>}<Text style={styles.panelTitle}>{panelTitles[panel]}</Text></View>}
+            <Pressable accessibilityRole="button" accessibilityLabel="收合面板" onPress={() => {setPanel(null); closeLandscapeTools?.();}} hitSlop={8} style={styles.closePanel}><ChevronDown size={21} color={colors.textSecondary} /></Pressable>
           </View>
-          <ScrollView style={{maxHeight: Math.max(120, Math.min(360, windowHeight * .38))}} nestedScrollEnabled showsVerticalScrollIndicator={false}>
+          <ScrollView style={{maxHeight: landscapePhoto ? undefined : Math.max(120, Math.min(360, windowHeight * .38))}} nestedScrollEnabled showsVerticalScrollIndicator={false}>
         {panel === 'scenario' && props.onApplyGuidedScene && <>
           <View style={styles.guidedSceneRow}>
             {guidedScenes.map(scene => <React.Fragment key={scene.id}>
@@ -903,10 +833,9 @@ export function CameraControls(
         )}
 
           </ScrollView>
-        </Animated.View>}
-
-        {/* Keep outline editing reachable without opening a tools panel. */}
-        {canAdjustOutline && (!toolsCollapsed || (isAndroid && !props.silhouetteLocked)) && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickAdjust}>
+        </Animated.View>;
+  const outlineTools = canAdjustOutline && (landscapePhoto ? panel === 'pose' || !props.silhouetteLocked : !toolsCollapsed || (isAndroid && !props.silhouetteLocked)) && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          style={landscapePhoto && styles.landscapeOutline} contentContainerStyle={styles.quickAdjust}>
           {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {
             setPanel(null);
             props.onToggleSilhouetteLock();
@@ -943,7 +872,247 @@ export function CameraControls(
               outlineControlWidth,
             )}
           </>}
-        </ScrollView>}
+        </ScrollView>;
+  const zoomControls = (
+    <View style={styles.zoomControls}>
+        <Text
+          accessibilityLabel={`Zoom ${(props.zoomLevel * props.zoomDisplayFactor).toFixed(1)}x`}
+          style={styles.currentZoom}>
+          {(props.zoomLevel * props.zoomDisplayFactor).toFixed(1)}x
+        </Text>
+        <View style={styles.zoomRow}>
+          {props.onToggleUltraWide && (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={"\u8d85\u5ee3\u89d2"}
+                accessibilityState={{selected: props.ultraWideActive, disabled: !props.cameraReady || props.isCapturing}}
+                disabled={!props.cameraReady || props.isCapturing}
+                onPress={props.onToggleUltraWide}
+                style={({pressed}) => [styles.zoomPreset, pressed && styles.pressed]}>
+                <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>{'\u8d85\u5ee3\u89d2'}</Text>
+              </Pressable>
+              <Text style={styles.zoomSeparator}>•••</Text>
+            </>
+          )}
+          {props.zoomOptions.map((zoom, index) => {
+            const displayedZoom = zoom * props.zoomDisplayFactor;
+            const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
+            const selected = !props.ultraWideActive && Math.abs(props.zoomLevel - zoom) < 0.08;
+            return (
+              <React.Fragment key={`zoom-${zoom}`}>
+                {index > 0 && <Text style={styles.zoomSeparator}>•••</Text>}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} 倍`}
+                  accessibilityState={{selected, disabled: !props.cameraReady || props.isCapturing}}
+                  disabled={!props.cameraReady || props.isCapturing}
+                  onPress={() => props.onZoom(zoom)}
+                  style={styles.zoomPreset}>
+                  <Text style={[styles.zoomPresetText, selected && styles.zoomPresetTextActive]}>{displayedZoom < 1 ? `${label}×` : label}</Text>
+                </Pressable>
+              </React.Fragment>
+            );
+          })}
+        </View>
+
+        </View>
+  );
+  const shutter = (
+    <Animated.View style={{transform: [{scale: shutterScale}]}}>
+          <Pressable
+            onPressIn={() => animateShutter(true)}
+            onPressOut={() => animateShutter(false)}
+            accessibilityRole="button"
+            accessibilityLabel="拍照"
+            accessibilityState={{
+              disabled:
+                props.isCapturing ||
+                !props.cameraReady,
+            }}
+            disabled={
+              props.isCapturing ||
+              !props.cameraReady
+            }
+            onPress={
+              props.onCapture
+            }
+            style={[
+              styles.shutterOuter,
+
+              (props.isCapturing ||
+                !props.cameraReady) &&
+                styles.disabled,
+            ]}>
+            <View style={styles.shutterInner}>{props.isCapturing && <ActivityIndicator color={colors.background} />}</View>
+          </Pressable>
+          </Animated.View>
+  );
+  const autoCaptureControls = <>
+        {props.onToggleAutoCapture && <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel="自動快門"
+          accessibilityState={{checked: Boolean(props.autoCaptureEnabled), disabled: props.isCapturing}}
+          disabled={props.isCapturing}
+          onPress={props.onToggleAutoCapture}
+          style={({pressed}) => [styles.autoCaptureSwitch, pressed && styles.pressed]}>
+          <Text style={styles.label}>自動快門</Text>
+          <View pointerEvents="none" style={[styles.autoCaptureTrack, props.autoCaptureEnabled && styles.autoCaptureTrackOn]}>
+            <View style={styles.autoCaptureThumb} />
+          </View>
+        </Pressable>}
+        {props.onToggleAutoCapture && props.autoCaptureStatus &&
+          <Text style={styles.autoCaptureStatus}>{props.autoCaptureStatus}</Text>}
+  </>;
+  const landscapeTabs = [
+    ['濾鏡', WandSparkles, 'filters'],
+    ['構圖', Grid3X3, 'composition'],
+    ['輪廓', PersonStanding, 'pose'],
+    ['情境', Images, 'scenario'],
+    ['顯示', Ellipsis, 'settings'],
+  ] as const;
+
+  return (
+    <View
+      pointerEvents="box-none"
+      style={
+        StyleSheet.absoluteFill
+      }>
+      {panel && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="關閉選單"
+          onPress={() => {setPanel(null); closeLandscapeTools?.();}}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      {!landscapePhoto && useAndroidCameraLayout && <View pointerEvents="box-none" style={[styles.captureHeader, {
+        top: insets.top + 12 + (props.noticeOffset ?? 0), left: insets.left + 14, right: insets.right + 14,
+      }]}>
+        <View style={styles.captureMode}>
+          <View style={[styles.captureModeItem, styles.captureModeSelected]}><Text style={styles.captureModeSelectedText}>拍照</Text></View>
+          {props.onVideoMode && <Pressable accessibilityRole="button" accessibilityLabel="錄影"
+            disabled={props.isCapturing || props.isDetecting || !props.cameraReady}
+            onPress={props.onVideoMode} style={styles.captureModeItem}><Text style={styles.label}>錄影</Text></Pressable>}
+        </View>
+        {cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
+          props.onToggleFlash, props.flashEnabled, !props.canUseFlash, true)}
+      </View>}
+      {/* 上方提示 */}
+      {(!landscapePhoto && canAdjustOutline && !props.silhouetteLocked && props.silhouetteVisible || !!props.cameraError || !props.cameraReady) && <View
+        pointerEvents={props.cameraError ? 'auto' : 'none'}
+        style={[
+          styles.hint,
+          {
+            top:
+              insets.top + (useAndroidCameraLayout ? 62 : 12) + (props.noticeOffset ?? 0),
+              marginLeft: insets.left,
+              marginRight: insets.right,
+          },
+        ]}>
+        <Text style={styles.label}>
+          {props.cameraError
+            ? `相機無法就緒：${props.cameraError}`
+            : !props.cameraReady
+              ? '相機準備中…'
+              : '調整輪廓：拖曳移動 · 雙指改變大小'}
+        </Text>
+        {!!props.cameraError && props.onRetryCamera && (
+          <Pressable accessibilityRole="button" disabled={props.isCapturing || props.isDetecting}
+            onPress={props.onRetryCamera}>
+            <Text style={styles.label}>{'\u91cd\u65b0\u555f\u52d5\u76f8\u6a5f'}</Text>
+          </Pressable>
+        )}
+      </View>}
+
+      {landscape ? <>
+        {landscapeToolsVisible && <View pointerEvents="box-none"
+          style={[styles.landscapePanel, landscape.panelFrame, panel && styles.landscapePanelSurface]}>
+          {toolPanel}
+          {outlineTools}
+          {!panel && <View style={styles.landscapeActions}>
+            {props.onOpenLibrary && cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting, true)}
+            {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing, true)}
+            {props.onVideoMode && cameraAction('錄影', Video, props.onVideoMode, false, smartDisabled, true)}
+          </View>}
+          {(!panel || panel === 'settings') && autoCaptureControls}
+        </View>}
+        <View pointerEvents="box-none" style={[styles.landscapeZoom, {bottom: Math.max(insets.bottom, 12)}]}>
+          {zoomControls}
+        </View>
+        <View pointerEvents="box-none" style={[styles.landscapeShutter, {
+          [landscape.shutterEdge]: Math.max(12, insets[landscape.shutterEdge]),
+        }]}>
+          <View pointerEvents="box-none" style={styles.landscapeFlash}>
+            {cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
+              props.onToggleFlash, props.flashEnabled, !props.canUseFlash || !props.cameraReady || props.isCapturing || props.isDetecting, true)}
+          </View>
+          {shutter}
+        </View>
+        <View style={[styles.landscapeRail, {
+          top: insets.top + 6, bottom: insets.bottom + 6,
+          ...(landscape.shutterEdge === 'left' ? {right: Math.max(12, insets.right)} : {left: Math.max(12, insets.left)}),
+        }]}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.landscapeRailContent}>
+            {cameraShortcut(smartLabel, Aperture, () => {
+              setPanel(null);
+              if (props.smartCompositionActive) props.onClearComposition();
+              else props.onDetectComposition();
+            }, props.smartCompositionActive, smartDisabled)}
+            {landscapeTabs.map(([label, Icon, tab]) => <React.Fragment key={tab}>
+              {cameraShortcut(label, Icon, () => {
+                if (panel === tab && landscapeToolsVisible) {
+                  setPanel(null);
+                  landscape.onCloseTools();
+                } else {
+                  setPanel(tab);
+                  landscape.onOpenTools();
+                }
+              }, panel === tab && landscapeToolsVisible, props.isCapturing || props.isDetecting)}
+            </React.Fragment>)}
+          </ScrollView>
+        </View>
+      </> : <View
+        onLayout={event => {if (!panel) props.onDockHeight?.(event.nativeEvent.layout.height);}}
+        style={[
+          styles.dock,
+          {
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+            paddingBottom:
+              Math.max(
+                insets.bottom,
+                12,
+              ),
+          },
+        ]}>
+        <View style={isAndroid ? styles.cameraShortcuts : undefined}>
+          {isAndroid && <>
+            {cameraShortcut(smartLabel, Aperture, () => {
+              setPanel(null);
+              if (props.smartCompositionActive) props.onClearComposition();
+              else {
+                setToolsCollapsed(true);
+                props.onDetectComposition();
+              }
+            }, props.smartCompositionActive, smartDisabled)}
+            {cameraShortcut('濾鏡', WandSparkles, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
+          </>}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={toolsCollapsed ? '展開工具面板' : '收合工具面板'}
+          accessibilityState={{expanded: !toolsCollapsed}}
+          onPress={() => {setPanel(null); setToolsCollapsed(value => !value);}}
+          style={[styles.toolsToggle, isAndroid && styles.androidToolsToggle]}>
+          {toolsCollapsed
+            ? <ChevronUp size={24} color={colors.primarySoft} strokeWidth={2.6} />
+            : <ChevronDown size={24} color={colors.primarySoft} strokeWidth={2.6} />}
+        </Pressable>
+
+        </View>
+        {toolPanel}
+
+        {outlineTools}
 
         {/* 主選單 */}
         {!toolsCollapsed && <ScrollView
@@ -998,64 +1167,9 @@ export function CameraControls(
           {tabButton('更多', Ellipsis, () => setPanel(panel === 'settings' ? null : 'settings'), panel === 'settings')}
         </ScrollView>}
 
-        {(isAndroid || !toolsCollapsed) && <View style={styles.zoomControls}>
-        <Text
-          accessibilityLabel={`Zoom ${(props.zoomLevel * props.zoomDisplayFactor).toFixed(1)}x`}
-          style={styles.currentZoom}>
-          {(props.zoomLevel * props.zoomDisplayFactor).toFixed(1)}x
-        </Text>
-        <View style={styles.zoomRow}>
-          {props.onToggleUltraWide && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={"\u8d85\u5ee3\u89d2"}
-                accessibilityState={{selected: props.ultraWideActive, disabled: !props.cameraReady || props.isCapturing}}
-                disabled={!props.cameraReady || props.isCapturing}
-                onPress={props.onToggleUltraWide}
-                style={({pressed}) => [styles.zoomPreset, pressed && styles.pressed]}>
-                <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>{'\u8d85\u5ee3\u89d2'}</Text>
-              </Pressable>
-              <Text style={styles.zoomSeparator}>•••</Text>
-            </>
-          )}
-          {props.zoomOptions.map((zoom, index) => {
-            const displayedZoom = zoom * props.zoomDisplayFactor;
-            const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
-            const selected = !props.ultraWideActive && Math.abs(props.zoomLevel - zoom) < 0.08;
-            return (
-              <React.Fragment key={`zoom-${zoom}`}>
-                {index > 0 && <Text style={styles.zoomSeparator}>•••</Text>}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${label} 倍`}
-                  accessibilityState={{selected, disabled: !props.cameraReady || props.isCapturing}}
-                  disabled={!props.cameraReady || props.isCapturing}
-                  onPress={() => props.onZoom(zoom)}
-                  style={styles.zoomPreset}>
-                  <Text style={[styles.zoomPresetText, selected && styles.zoomPresetTextActive]}>{displayedZoom < 1 ? `${label}×` : label}</Text>
-                </Pressable>
-              </React.Fragment>
-            );
-          })}
-        </View>
+        {(isAndroid || !toolsCollapsed) && zoomControls}
 
-        </View>}
-
-        {props.onToggleAutoCapture && <Pressable
-          accessibilityRole="switch"
-          accessibilityLabel="自動快門"
-          accessibilityState={{checked: Boolean(props.autoCaptureEnabled), disabled: props.isCapturing}}
-          disabled={props.isCapturing}
-          onPress={props.onToggleAutoCapture}
-          style={({pressed}) => [styles.autoCaptureSwitch, pressed && styles.pressed]}>
-          <Text style={styles.label}>自動快門</Text>
-          <View pointerEvents="none" style={[styles.autoCaptureTrack, props.autoCaptureEnabled && styles.autoCaptureTrackOn]}>
-            <View style={styles.autoCaptureThumb} />
-          </View>
-        </Pressable>}
-        {props.onToggleAutoCapture && props.autoCaptureStatus &&
-          <Text style={styles.autoCaptureStatus}>{props.autoCaptureStatus}</Text>}
+        {autoCaptureControls}
         {/* 快門 */}
         <View
           style={
@@ -1069,34 +1183,7 @@ export function CameraControls(
             !props.canUseFlash,
           )}
 
-          <Animated.View style={{transform: [{scale: shutterScale}]}}>
-          <Pressable
-            onPressIn={() => animateShutter(true)}
-            onPressOut={() => animateShutter(false)}
-            accessibilityRole="button"
-            accessibilityLabel="拍照"
-            accessibilityState={{
-              disabled:
-                props.isCapturing ||
-                !props.cameraReady,
-            }}
-            disabled={
-              props.isCapturing ||
-              !props.cameraReady
-            }
-            onPress={
-              props.onCapture
-            }
-            style={[
-              styles.shutterOuter,
-
-              (props.isCapturing ||
-                !props.cameraReady) &&
-                styles.disabled,
-            ]}>
-            <View style={styles.shutterInner}>{props.isCapturing && <ActivityIndicator color={colors.background} />}</View>
-          </Pressable>
-          </Animated.View>
+          {shutter}
 
           {cameraAction(
             '翻轉', SwitchCamera,
@@ -1107,13 +1194,25 @@ export function CameraControls(
           )}
           {!useAndroidCameraLayout && props.onVideoMode && cameraAction('錄影', Video, props.onVideoMode, false, props.isCapturing || props.isDetecting || !props.cameraReady)}
         </View>
-      </View>
+      </View>}
     </View>
   );
 }
 
 const styles =
   StyleSheet.create({
+    landscapePanel: {position: 'absolute'},
+    landscapePanelSurface: {borderRadius: 18, backgroundColor: 'rgba(17,19,22,0.94)', overflow: 'hidden'},
+    landscapePanelBody: {flex: 1},
+    landscapeOutline: {flexGrow: 0},
+    landscapeActions: {flexDirection: 'row', justifyContent: 'center', gap: 8},
+    landscapeShutter: {position: 'absolute', top: 0, bottom: 0, justifyContent: 'center'},
+    landscapeFlash: {position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 48, alignItems: 'center'},
+    landscapeZoom: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
+    landscapeRail: {position: 'absolute', width: 82},
+    landscapeRailContent: {flexGrow: 1, justifyContent: 'center', gap: 4},
+    landscapeShortcut: {justifyContent: 'center', paddingHorizontal: 5, gap: 3, borderRadius: 12, backgroundColor: colors.card},
+    landscapeShortcutLabel: {fontSize: 11, flexShrink: 1},
     dock: {
       position: 'absolute',
       bottom: 0,

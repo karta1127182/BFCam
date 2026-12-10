@@ -100,6 +100,16 @@ public class BFCamPoseDetectorModule: Module {
       // The app is portrait-only. Near-flat devices have no useful horizon.
       return atan2(gravity.x, -gravity.y) * 180.0 / .pi
     }.runOnQueue(.main)
+    AsyncFunction("landscapeShutterEdge") { () -> String? in
+      let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive && $0.windows.contains(where: \.isKeyWindow) }
+      switch scene?.interfaceOrientation {
+      case .landscapeLeft: return "left"
+      case .landscapeRight: return "right"
+      default: return nil
+      }
+    }.runOnQueue(.main)
     AsyncFunction("foodGravityZ") { () -> Double? in
       self.readGravity().map { -$0.z }
     }.runOnQueue(.main)
