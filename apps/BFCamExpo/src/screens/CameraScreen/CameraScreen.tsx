@@ -149,7 +149,6 @@ export function CameraScreen() {
   const landscapePhoto = isIOS && landscape && !videoMode;
   const [landscapeToolsVisible, setLandscapeToolsVisible] = useState(false);
   const [landscapeShutterEdge, setLandscapeShutterEdge] = useState<'left' | 'right'>('right');
-  const toggleLandscapeTools = useCallback(() => setLandscapeToolsVisible(value => !value), []);
   useEffect(() => {
     if (!landscapePhoto) setLandscapeToolsVisible(false);
   }, [landscapePhoto]);
@@ -1066,6 +1065,12 @@ export function CameraScreen() {
     setAnalysisRevision(revision => revision + 1);
   }, [clearCountdown]);
 
+  const toggleOutlineLock = () => {
+    if (smartCompositionActive) restartSmartTracking();
+    if (landscapePhoto) setLandscapeToolsVisible(false);
+    setSilhouetteLocked(value => !value);
+  };
+
   const toggleAutoCapture = () => {
     const enabled = !autoCaptureEnabled;
     if (isIOS) {
@@ -1354,8 +1359,12 @@ export function CameraScreen() {
   ));
   const showRecommendationPanel = smartCompositionActive && smartStep !== 'tracking';
   const viewfinderChromeVisible = !landscapePhoto || landscapeToolsVisible;
+  const landscapeAutoCaptureVisible = landscapePhoto && smartCompositionActive &&
+    (smartStep === 'pose' || (smartStep === 'tracking' && !smartGuideOnly));
+  const landscapeCanAdjustOutline = landscapePhoto && silhouetteVisible && silhouetteLocked &&
+    !showRecommendationPanel && !foodComposition && !(smartCompositionActive && smartGuideOnly);
   const landscapePanelFrame = {
-    top: insets.top + 8,
+    top: insets.top + (landscapeAutoCaptureVisible || landscapeCanAdjustOutline ? 60 : 8),
     bottom: Math.max(insets.bottom, 12) + 56,
     left: Math.max(insets.left, 12) + (landscapeShutterEdge === 'left' ? 70 : 76) + 8,
     right: Math.max(insets.right, 12) + (landscapeShutterEdge === 'right' ? 70 : 76) + 8,
@@ -1411,7 +1420,7 @@ export function CameraScreen() {
     <View style={styles.container}>
       <View pointerEvents="box-none" style={videoMode
         ? [styles.videoViewfinder, {top: headerBottom, bottom: videoDockBottom, left: insets.left, right: insets.right}]
-        : StyleSheet.absoluteFill}>
+        : [StyleSheet.absoluteFill, !landscapePhoto && {bottom: Math.max(photoDockHeight, insets.bottom)}]}>
         <View pointerEvents="box-none" style={videoMode
           ? {width: videoWidth, height: videoWidth / videoAspect}
           : StyleSheet.absoluteFill}>
@@ -1437,7 +1446,6 @@ export function CameraScreen() {
             position={position}
             selectedLens={selectedLens}
             pinchGesture={pinchGesture}
-            onViewfinderTap={landscapePhoto ? toggleLandscapeTools : undefined}
             torchEnabled={flashEnabled}
             zoom={zoom}
             isActive={(appActive || videoMode) && !libraryVisible && !onboardingVisible}
@@ -1466,24 +1474,26 @@ export function CameraScreen() {
           cameraZoom={zoom}
           followZoom={followZoom}
         />
+        {viewfinderChromeVisible && foodObjects.map((box,index)=><View pointerEvents="none" key={index} style={{position:'absolute',left:`${box.x*100}%`,top:`${box.y*100}%`,width:`${box.width*100}%`,height:`${box.height*100}%`,borderColor:'rgba(255,240,207,.75)',borderWidth:1,borderRadius:12}} />)}
         </View>
       </View>
 
-      {viewfinderChromeVisible && foodObjects.map((box,index)=><View pointerEvents="none" key={index} style={{position:'absolute',left:`${box.x*100}%`,top:`${box.y*100}%`,width:`${box.width*100}%`,height:`${box.height*100}%`,borderColor:'rgba(255,240,207,.75)',borderWidth:1,borderRadius:12}} />)}
       {countdown>0&&<Text accessibilityLiveRegion="assertive" style={{position:'absolute',top:'40%',alignSelf:'center',fontSize:64,color:'white'}}>{countdown}</Text>}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:"white",opacity:shutterOpacity,zIndex:60}]} />
-      {!landscapePhoto && isIOS && showRecommendationPanel &&
-        <CompositionScoreBadge score={trackingScore} showPending compact top={photoHintTop} right={insets.right + 14} />}
-      {viewfinderChromeVisible && smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly &&
+      {isIOS && showRecommendationPanel &&
+        <CompositionScoreBadge score={trackingScore} showPending compact top={landscapePhoto ? insets.top + 8 : photoHintTop} right={insets.right + 14} />}
+      {smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly &&
         <CompositionScoreBadge score={trackingScore}
           showPending
-          autoCaptureToggle={isIOS ? {enabled: autoCaptureEnabled, onToggle: toggleAutoCapture} : undefined}
+          compact={landscapePhoto}
+          autoCaptureToggle={isIOS && !landscapePhoto ? {enabled: autoCaptureEnabled, onToggle: toggleAutoCapture} : undefined}
           autoCaptureThreshold={autoCaptureEnabled && autoCaptureSupported
             ? autoCaptureMinimum : undefined}
           autoCaptureStatus={!autoCaptureEnabled ? isIOS ? undefined : '自動快門已關閉。'
             : autoCountdown.current && countdown > 0 ? '自動快門倒數中。'
             : autoCaptureSupported ? undefined : '此姿勢使用手動快門。'}
-          trackingHint={silhouetteLocked ? smartHint : '調整輪廓中，自動快門暫停。'} top={photoHintTop} right={insets.right + 14} />}
+          trackingHint={silhouetteLocked ? smartHint : '調整輪廓中，自動快門暫停。'}
+          top={landscapePhoto ? insets.top + 8 : photoHintTop} right={insets.right + 14} />}
       {viewfinderChromeVisible && showRecommendationPanel && <RecommendationPanel
         step={smartStep}
         analyzing={isDetecting}
@@ -1503,11 +1513,6 @@ export function CameraScreen() {
           selectPose(poseId);
           if (landscapePhoto) setLandscapeToolsVisible(false);
         }}
-        onUseGuidesOnly={smartGuideOnly ? () => {
-          setAutoCaptureEnabled(false);
-          setSmartStep('tracking');
-          if (landscapePhoto) setLandscapeToolsVisible(false);
-        } : undefined}
         onBack={() => {
           setSmartReady(false);
           setDetectedFaces([]); setTrackingScore(null);
@@ -1515,7 +1520,7 @@ export function CameraScreen() {
           setSmartHint('');
           setSmartStep('composition');
         }}
-        onToggleAutoCapture={toggleAutoCapture}
+        onToggleAutoCapture={landscapePhoto ? undefined : toggleAutoCapture}
         onRetry={detectComposition}
         onDismiss={clearSmartComposition}
         onApply={recommendation => {
@@ -1546,6 +1551,24 @@ export function CameraScreen() {
 
       <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)} onPick={uri => openEditor(uri, 'library')} />
       <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
+      {(landscapeAutoCaptureVisible || landscapeCanAdjustOutline) && <View pointerEvents="box-none"
+        style={[styles.landscapeAutoCapturePosition, {top: insets.top + 8, left: insets.left, right: insets.right}]}>
+        {landscapeAutoCaptureVisible && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
+          accessibilityState={{checked: autoCaptureEnabled, disabled: modeLocked}}
+          disabled={modeLocked} onPress={toggleAutoCapture}
+          style={[styles.landscapeAutoCapture, modeLocked && {opacity: .5}]}>
+          <Text numberOfLines={1} style={styles.proLabel}>自動快門</Text>
+          <View pointerEvents="none" style={[styles.landscapeAutoCaptureTrack,
+            autoCaptureEnabled && styles.landscapeAutoCaptureTrackOn]}>
+            <View style={styles.landscapeAutoCaptureThumb} />
+          </View>
+        </Pressable>}
+        {landscapeCanAdjustOutline && <Pressable accessibilityRole="button" accessibilityLabel="調整輪廓"
+          disabled={modeLocked} onPress={toggleOutlineLock}
+          style={[styles.landscapeAutoCapture, modeLocked && {opacity: .5}]}>
+          <Text numberOfLines={1} style={styles.proLabel}>調整輪廓</Text>
+        </Pressable>}
+      </View>}
       {!landscapePhoto && captureHeader}
       {videoMode ? <VideoControls
         state={video.state}
@@ -1837,10 +1860,7 @@ export function CameraScreen() {
           if (smartCompositionActive) restartSmartTracking();
           setSilhouetteVisible(value => !value);
         }}
-        onToggleSilhouetteLock={() => {
-          if (smartCompositionActive) restartSmartTracking();
-          setSilhouetteLocked(value => !value);
-        }}
+        onToggleSilhouetteLock={toggleOutlineLock}
         onToggleFollowZoom={() =>
           setFollowZoom(
             value => !value,
@@ -1855,6 +1875,13 @@ export function CameraScreen() {
 const styles = StyleSheet.create({
   captureHeader: {position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 40},
   landscapeCaptureHeader: {position: 'relative'},
+  landscapeAutoCapturePosition: {position: 'absolute', flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', zIndex: 40},
+  landscapeAutoCapture: {flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
+    paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(17,19,22,0.94)'},
+  landscapeAutoCaptureTrack: {width: 32, height: 20, borderRadius: 10, paddingHorizontal: 3,
+    justifyContent: 'center', backgroundColor: '#555A61'},
+  landscapeAutoCaptureTrackOn: {alignItems: 'flex-end', backgroundColor: '#97702E'},
+  landscapeAutoCaptureThumb: {width: 14, height: 14, borderRadius: 7, backgroundColor: '#F7F8F9'},
   headerSide: {width: 82, minHeight: 44, justifyContent: 'center'},
   headerEnd: {alignItems: 'flex-end'},
   headerIcon: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(14,17,20,.86)', borderWidth: 1, borderColor: 'rgba(255,255,255,.15)'},

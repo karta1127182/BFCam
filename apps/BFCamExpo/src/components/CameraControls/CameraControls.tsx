@@ -395,6 +395,18 @@ export function CameraControls(
     ['顯示', Eye, 'settings'],
   ] as const;
   const AdjustmentPanel = landscapePhoto ? View : ScrollView;
+  const toggleOutlineLock = () => {
+    setPanel(null);
+    if (landscapePhoto) onDismissLandscapeTools?.();
+    props.onToggleSilhouetteLock();
+  };
+  const outlineAdjustmentActions = <>
+    {button('左轉 15°', () => props.onRotateSilhouette(-15), false, props.isCapturing)}
+    {button('右轉 15°', () => props.onRotateSilhouette(15), false, props.isCapturing)}
+    {props.onMirrorPose && button('左右反轉', props.onMirrorPose, props.poseMirrored, props.isCapturing)}
+    {button('重設輪廓', props.onResetSilhouette, false, props.isCapturing)}
+  </>;
+
   const adjustmentTools = <>
         {!landscapePhoto && <View style={[styles.captureTools, isIOS && styles.iosCaptureTools]}>
           {isIOS && <Pressable accessibilityRole="button"
@@ -860,6 +872,7 @@ export function CameraControls(
           <>
           {landscapePhoto && props.landscapeHeader}
           <View style={styles.settings}>
+            {landscapePhoto && button('相簿', props.onOpenLibrary, false, props.isCapturing || props.isDetecting)}
             {button(
               `倒數 ${props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'}`,
               props.onCycleCaptureDelay,
@@ -1013,16 +1026,11 @@ export function CameraControls(
           )}
 
         </ScrollView>}
-        {(toolsExpanded || (landscapePhoto && panel === 'pose') || (isIOS && adjustingOutline)) && <View style={styles.quickTools}>
-          {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', () => {setPanel(null); props.onToggleSilhouetteLock();}, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
+        {(!landscapePhoto && (toolsExpanded || (isIOS && adjustingOutline))) && <View style={styles.quickTools}>
+          {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', toggleOutlineLock, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
           {!isIOS && toolsExpanded && button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'),
             panel === 'coaching', props.isCapturing || !props.silhouetteVisible)}
-          {!props.silhouetteLocked && <>
-            {button('左轉 15°', () => props.onRotateSilhouette(-15), false, props.isCapturing)}
-            {button('右轉 15°', () => props.onRotateSilhouette(15), false, props.isCapturing)}
-            {props.onMirrorPose && button('左右反轉', props.onMirrorPose, props.poseMirrored, props.isCapturing)}
-            {button('重設輪廓', props.onResetSilhouette, false, props.isCapturing)}
-          </>}
+          {!props.silhouetteLocked && outlineAdjustmentActions}
         </View>}
 
         {!isIOS && toolsExpanded && hasZoomControls && <View style={styles.zoomRow}>{zoomButtons}</View>}
@@ -1103,7 +1111,7 @@ export function CameraControls(
           <PoseCoaching key={props.coachingKey} pose={coachingPose} checkPose={props.checkPose} onStop={props.stopPoseCheck} collapsible />
         </View>}
 
-      {landscapePhoto && landscapeToolsVisible && <View pointerEvents="box-none"
+      {landscapePhoto && landscapeToolsVisible && !adjustingOutline && <View pointerEvents="box-none"
         style={[styles.landscapeToolsPosition, props.landscapePanelFrame, panel && styles.landscapeToolsSurface]}>
         <Pressable accessibilityRole="button" accessibilityLabel="關閉調整面板"
           onPress={onDismissLandscapeTools} style={styles.landscapeClose}>
@@ -1112,10 +1120,6 @@ export function CameraControls(
         <ScrollView key={panel ?? 'camera'} style={styles.landscapeTools} contentContainerStyle={styles.landscapeToolsContent}
           nestedScrollEnabled keyboardShouldPersistTaps="handled">
           {adjustmentTools}
-          {!panel && <View pointerEvents="box-none" style={styles.landscapeActions}>
-            {cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting)}
-            {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing)}
-          </View>}
         </ScrollView>
       </View>}
 
@@ -1128,14 +1132,21 @@ export function CameraControls(
           style={[styles.landscapeEdgeControl, {[landscapeShutterEdge]: Math.max(insets[landscapeShutterEdge], 12)}]}>
           <View pointerEvents="box-none" style={styles.landscapeFlash}>{props.landscapeFlashControl}</View>
           {shutter}
+          <View pointerEvents="box-none" style={styles.landscapeFlip}>
+            {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing || props.isDetecting)}
+          </View>
         </View>
-        <View style={[styles.landscapeRail, {
+        <View style={[styles.landscapeRail, adjustingOutline && styles.landscapeOutlineRail, {
           top: insets.top + 6,
           bottom: insets.bottom + 6,
           [landscapeToolsEdge]: Math.max(insets[landscapeToolsEdge], 12),
         }]}>
           <ScrollView showsVerticalScrollIndicator={false} alwaysBounceVertical={false}
             contentContainerStyle={styles.landscapeShortcuts}>
+            {adjustingOutline ? <>
+              {button('完成調整', toggleOutlineLock, true, props.isCapturing)}
+              {outlineAdjustmentActions}
+            </> : <>
             <Pressable accessibilityRole="button"
               accessibilityState={{selected: props.smartCompositionActive, busy: props.isDetecting, disabled: smartDisabled}}
               disabled={smartDisabled} onPress={toggleSmartComposition}
@@ -1165,6 +1176,7 @@ export function CameraControls(
                 <Text numberOfLines={1} style={styles.landscapeShortcutLabel}>{label}</Text>
               </Pressable>;
             })}
+            </>}
           </ScrollView>
         </View>
       </> : <View
@@ -1270,6 +1282,7 @@ const styles =
     landscapeEdgeControl: {position: 'absolute', top: 0, bottom: 0, justifyContent: 'center'},
     landscapeFlash: {position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 44, alignItems: 'center'},
     landscapeRail: {position: 'absolute', width: 76},
+    landscapeOutlineRail: {width: 104, padding: 4, borderRadius: 14, backgroundColor: 'rgba(17,19,22,0.94)'},
     landscapeShortcuts: {flexGrow: 1, justifyContent: 'center', gap: 4},
     landscapeShortcut: {minHeight: 44, paddingHorizontal: 4, flexDirection: 'row',
       justifyContent: 'center', alignItems: 'center', gap: 3, borderRadius: 12,
@@ -1282,7 +1295,7 @@ const styles =
       justifyContent: 'center', borderRadius: 22, backgroundColor: 'rgba(17,19,22,0.9)'},
     landscapeTools: {flex: 1},
     landscapeToolsContent: {gap: 4},
-    landscapeActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6},
+    landscapeFlip: {position: 'absolute', left: 0, right: 0, top: '50%', marginTop: 44, alignItems: 'center'},
     iosDock: {paddingTop: 6, borderTopLeftRadius: 18, borderTopRightRadius: 18, shadowOpacity: .24},
     iosCaptureTools: {alignSelf: 'center', flexWrap: 'nowrap', gap: 2, paddingHorizontal: 3,
       borderRadius: 24, backgroundColor: colors.card},

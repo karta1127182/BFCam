@@ -2,7 +2,10 @@ package com.bfcam
 
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
@@ -36,9 +39,48 @@ class CameraFilterPreviewManager : ReactViewManager() {
 }
 
 private class CameraFilterPreviewView(context: ThemedReactContext) : ReactViewGroup(context) {
+  private var filterPaint: Paint? = null
+  private var filteredTexture: TextureView? = null
+  private val previewWatcher = ViewTreeObserver.OnPreDrawListener {
+    if (filteredTexture?.isAttachedToWindow != true) applyPreviewFilter()
+    true
+  }
+
   fun updateFilter(paint: Paint?) {
-    // Compose the camera subtree so CameraX can replace its preview view freely.
-    setLayerType(if (paint == null) View.LAYER_TYPE_NONE else View.LAYER_TYPE_HARDWARE, paint)
-    if (paint != null) setLayerPaint(paint)
+    filterPaint = paint
+    if (!isAttachedToWindow) return
+    viewTreeObserver.removeOnPreDrawListener(previewWatcher)
+    applyPreviewFilter()
+    if (paint != null) viewTreeObserver.addOnPreDrawListener(previewWatcher)
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    if (filterPaint != null) updateFilter(filterPaint)
+  }
+
+  override fun onDetachedFromWindow() {
+    viewTreeObserver.removeOnPreDrawListener(previewWatcher)
+    filteredTexture?.setLayerPaint(null)
+    filteredTexture = null
+    super.onDetachedFromWindow()
+  }
+
+  private fun applyPreviewFilter() {
+    // CameraX compatible mode composites its frames in a TextureView.
+    val texture = if (filterPaint == null) null else findTexture(this)
+    if (filteredTexture !== texture) filteredTexture?.setLayerPaint(null)
+    filteredTexture = texture
+    texture?.setLayerPaint(filterPaint)
+  }
+
+  private fun findTexture(view: View): TextureView? {
+    if (view is TextureView) return view
+    if (view is ViewGroup) {
+      for (index in 0 until view.childCount) {
+        findTexture(view.getChildAt(index))?.let { return it }
+      }
+    }
+    return null
   }
 }

@@ -218,6 +218,17 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(slider()).toBeDefined();
     await act(async () => {button('濾鏡').props.onPress();});
     expect(landscape.onCloseTools).toHaveBeenCalledTimes(1);
+    expect(button('調整輪廓')).toBeDefined();
+    await act(async () => {renderer!.update(<CameraControls {...smartProps} landscape={landscape} />);});
+    expect(button('自動快門').parent?.parent).toBe(button('調整輪廓').parent?.parent);
+    await act(async () => {button('調整輪廓').props.onPress();});
+    await act(async () => {renderer!.update(<CameraControls {...smartProps} silhouetteLocked={false} landscape={landscape} />);});
+    expect(button('濾鏡')).toBeUndefined();
+    expect(button('重設輪廓')).toBeDefined();
+    await act(async () => {button('完成調整').props.onPress();});
+    await act(async () => {renderer!.update(<CameraControls {...props} silhouetteVisible={false} landscape={landscape} />);});
+    expect(button('濾鏡')).toBeDefined();
+    expect(button('調整輪廓')).toBeUndefined();
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();

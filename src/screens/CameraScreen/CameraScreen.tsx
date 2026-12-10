@@ -17,6 +17,7 @@ import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {
   ActivityIndicator, AppState, Linking, NativeModules, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
+import {Skia} from '@shopify/react-native-skia';
 import Share from 'react-native-share';
 import {
   useCameraDevice,
@@ -26,6 +27,7 @@ import {
   usePhotoOutput,
   useVideoOutput,
   CommonResolutions,
+  type CameraRef,
 } from 'react-native-vision-camera';
 import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
 import {CameraPreview, type ZoomCapabilities} from '../../components/Camera/CameraPreview';
@@ -104,7 +106,6 @@ export function CameraScreen() {
   const landscapePhoto = Platform.OS === 'android' && window.width > window.height && !videoMode;
   const [landscapeToolsVisible, setLandscapeToolsVisible] = useState(false);
   const [landscapeShutterEdge, setLandscapeShutterEdge] = useState<'left' | 'right'>('right');
-  const toggleLandscapeTools = useCallback(() => setLandscapeToolsVisible(visible => !visible), []);
   useEffect(() => {
     if (!landscapePhoto) setLandscapeToolsVisible(false);
   }, [landscapePhoto]);
@@ -130,6 +131,7 @@ export function CameraScreen() {
   const [viewfinderSize, setViewfinderSize] = useState({width: 0, height: 0});
   const microphone = useMicrophonePermission();
 
+  const cameraPreviewRef = useRef<CameraRef>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [cameraRestartRequest, setCameraRestartRequest] = useState(0);
@@ -579,6 +581,30 @@ export function CameraScreen() {
     description: `${baseTemplate.description} ${selectedPose.hint}`,
   };
 
+  const sampleFilterPreview = useCallback(async () => {
+    const camera = cameraPreviewRef.current;
+    if (!camera || !cameraReady || !appActive) return null;
+    const frame = await camera.takeSnapshot();
+    try {
+      const scale = Math.min(1, 240 / Math.max(frame.width, frame.height));
+      const thumbnail = await frame.resizeAsync(Math.max(1, Math.round(frame.width * scale)),
+        Math.max(1, Math.round(frame.height * scale)));
+      try {
+        const encoded = await thumbnail.toEncodedImageDataAsync('jpg', 85);
+        const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
+        try {
+          return Skia.Image.MakeImageFromEncoded(data);
+        } finally {
+          data.dispose();
+        }
+      } finally {
+        thumbnail.dispose();
+      }
+    } finally {
+      frame.dispose();
+    }
+  }, [appActive, cameraReady]);
+
   // Shares the capture lock with shutter and smart composition; never exports these samples.
   const checkCoachingPose = useCallback(async () => {
     if (!readyRef.current || captureLock.current) return undefined;
@@ -986,11 +1012,15 @@ export function CameraScreen() {
           if (!nextRecommendations.length && geometry) {
             nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖', reason: '請依構圖參考線調整取景'});
           }
+          if (landscapePhoto && !nextRecommendations.length) {
+            nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖',
+              reason: '可先安排站位，讓人物入鏡後再對齊。', showSilhouette: false});
+          }
           setSmartGeometry(geometry);
-          setSmartGeometryVisible(true);
+          setSmartGeometryVisible(!landscapePhoto);
 
           const allowLateFace = Platform.OS === 'android';
-          smartCompositionRuntimeRef.current.faceTracking = (allowLateFace || normalizedFaces.length === 1)
+          smartCompositionRuntimeRef.current.faceTracking = !landscapePhoto && (allowLateFace || normalizedFaces.length === 1)
             && nextRecommendations[0]?.showSilhouette !== false
             && !nextRecommendations[0]?.pose.startsWith('person-with-');
           const project = makeCoverProjection(oriented, viewfinderSize);
@@ -1020,7 +1050,7 @@ export function CameraScreen() {
           );
 
           const best = nextRecommendations[0];
-          if (best) {
+          if (best && !landscapePhoto) {
             setTemplateIndex(best.templateIndex);
             const pair = best.pose.startsWith('person-with-');
             setSmartGeometryVisible(best.showSilhouette !== false);
@@ -1051,7 +1081,7 @@ export function CameraScreen() {
           }
 
           setSilhouetteLocked(true);
-          setRecommendedPosePersonCount(normalizedFaces.length);
+          setRecommendedPosePersonCount(landscapePhoto ? Math.max(normalizedFaces.length, nextPose ? 1 : 0) : normalizedFaces.length);
           setSmartCompositionActive(true);
         } finally {
           oriented.dispose();
@@ -1341,12 +1371,12 @@ export function CameraScreen() {
   }
 
   const landscapePanelFrame = {
-    top: insets.top + 8,
+    top: insets.top + (androidSmartComposition || visibleSilhouette ? 60 : 8),
     bottom: Math.max(insets.bottom, 12) + 64,
     left: Math.max(insets.left, 12) + 90,
     right: Math.max(insets.right, 12) + 90,
   };
-  const landscapeRecommendations = landscapePhoto && (recommendations.length > 0 ||
+  const landscapeRecommendations = landscapePhoto && (isDetecting || recommendations.length > 0 ||
     (recommendedPosePersonCount !== null &&
       suggestedCompositionPoses(baseTemplate.id, Math.max(1, recommendedPosePersonCount)).length > 0));
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
@@ -1377,6 +1407,7 @@ export function CameraScreen() {
           }>
           <CameraPreview
             key={device.id}
+            previewRef={cameraPreviewRef}
             restartRequest={cameraRestartRequest}
             onConfigured={markConfigured}
             onStopped={markStopped}
@@ -1392,7 +1423,6 @@ export function CameraScreen() {
             videoOutput={videoMode ? videoOutput : undefined}
             lockConfiguration={videoBusy}
             pinchGesture={pinchGesture}
-            onViewfinderTap={landscapePhoto ? toggleLandscapeTools : undefined}
             torchEnabled={flashEnabled && device.hasTorch}
             zoom={zoom}
             isActive={appActive}
@@ -1408,7 +1438,7 @@ export function CameraScreen() {
           detectedFoodAngle={detectedFoodAngle}
           template={smartCompositionActive ? baseTemplate : template}
           referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
-          showPendingScore={androidSmartComposition && (!landscapePhoto || landscapeToolsVisible)}
+          showPendingScore={androidSmartComposition}
           guidesVisible={guideVisible}
           silhouetteVisible={visibleSilhouette}
           silhouetteOpacity={overlayOpacity}
@@ -1428,11 +1458,15 @@ export function CameraScreen() {
 
         {(!landscapePhoto || landscapeToolsVisible) && <RecommendationPanel
         landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
+        analyzing={landscapePhoto && isDetecting}
         personCount={recommendedPosePersonCount}
         templateId={baseTemplate.id}
         onSelectPose={value => {
           selectPose(value);
-          if (landscapePhoto) setLandscapeToolsVisible(false);
+          if (landscapePhoto) {
+            smartCompositionRuntimeRef.current.faceTracking = true;
+            setLandscapeToolsVisible(false);
+          }
         }}
         recommendations={
           recommendations
@@ -1478,6 +1512,11 @@ export function CameraScreen() {
            */
           setDetectedFaces([]);
           setRecommendations([]);
+          if (landscapePhoto && (pair || !suggestedCompositionPoses(recommendedTemplate.id,
+            Math.max(1, recommendedPosePersonCount ?? 0)).length)) {
+            setRecommendedPosePersonCount(null);
+            setLandscapeToolsVisible(false);
+          }
 
           /**
            * 保持智慧構圖模式，
@@ -1544,6 +1583,8 @@ export function CameraScreen() {
             setLandscapeToolsVisible(true);
           },
           onCloseTools: () => setLandscapeToolsVisible(false),
+          onResumeRecommendations: landscapeRecommendations && !landscapeToolsVisible
+            ? () => setLandscapeToolsVisible(true) : undefined,
         } : undefined}
         onOpenLibrary={photoPicker ? openPhotoLibrary : undefined}
         onDockHeight={setDockHeight}
@@ -1564,6 +1605,8 @@ export function CameraScreen() {
         cameraError={cameraError}
         onRetryCamera={restartCamera}
         filterIndex={filterIndex}
+        sampleFilterPreview={sampleFilterPreview}
+        filterPreviewCameraKey={device.id}
         filterStrength={
           filterStrength
         }

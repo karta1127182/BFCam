@@ -88,7 +88,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
 | EDT-001 | 編輯器分頁與互動 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/App.test.tsx](__tests__/App.test.tsx) | 拍後預設先顯示照片，儲存可直接操作；點編輯或分頁才展開工具。收合保留已做的編輯。 |
-| EDT-002 | 濾鏡與強度 | [src/filters/index.ts](src/filters/index.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/filters.test.ts](__tests__/filters.test.ts)<br>[__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 相機與拍後編輯皆提供濾鏡，拍照工具使用單一 0～100% 強度滑桿，拖曳時更新取景並保留原圖入口。拍照濾鏡面板採精簡標題與色票縮圖，滑動時更新預覽。原圖時隱藏強度滑桿。 |
+| EDT-002 | 濾鏡與強度 | [src/filters/index.ts](src/filters/index.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/filters.test.ts](__tests__/filters.test.ts)<br>[__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 相機與拍後編輯皆提供濾鏡，拍照工具使用單一 0～100% 強度滑桿，拖曳時更新取景並保留原圖入口。拍照濾鏡面板開啟時擷取取景影格供各濾鏡顯示縮圖，取樣暫不可用時顯示色票，滑動時更新預覽。原圖時隱藏強度滑桿。 |
 | EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/filters.test.ts](__tests__/filters.test.ts) | 使用一列圖示選擇照片色彩參數，顯示目前參數名稱與強度滑桿。 |
 | EDT-004 | 裁切與幾何變換 | [src/filters/index.ts](src/filters/index.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/filters.test.ts](__tests__/filters.test.ts)<br>[__tests__/editorViewport.test.ts](__tests__/editorViewport.test.ts) | 分別展開比例或翻轉／旋轉圖示選單。輸出幾何與畫面預覽須一致。 |
 | EDT-005 | 一鍵美顏 | [src/utils/oneTapBeauty.ts](src/utils/oneTapBeauty.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/oneTapBeauty.test.ts](__tests__/oneTapBeauty.test.ts) | 一鍵模式以提亮為主，五官保護遮罩完整才套用低強度磨皮。輸出資格另見 PRO。 |
@@ -168,6 +168,13 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-10 | EDT-002，相關 CAM-001／006 | Android 濾鏡面板使用相機預覽影格產生取景縮圖。 | Android TypeScript 與 250 項 Jest 通過。 |
+| 2026-12-10 | CAM-006、EDT-002，相關 CAM-001／003 | 直拍取景依工具區實際高度避開底部控制。Android 濾鏡直接套用至 CameraX 的取景紋理。 | 程式檢查及裝置驗收見雙平台紀錄。 |
+| 2026-12-10 | OVL-001／003，相關 OVL-002、CAM-006／008 | 兩版橫拍有姿勢輪廓時在上方顯示「調整輪廓」，自動快門顯示時兩者並排。調整工具暫時取代側邊工具列，完成後恢復。 | 雙版 TypeScript 與 250 項 Jest 通過。 |
+| 2026-12-10 | CAM-006、EDT-002，相關 CAM-003、CAM-008 | 橫拍 iOS 自動快門開關置於上方安全區，Android 濾鏡強度滑桿固定在清單下方。 | 雙版 TypeScript 與 250 項 Jest 通過。 |
+| 2026-12-10 | CMP-007／008，相關 CMP-002、CAM-006 | 兩版橫拍評分卡獨立於中央面板，恢復構圖線原開關。選定有姿勢建議的構圖後直接挑姿勢，移除「只用構圖線」選項。 | 雙版 TypeScript 與 250 項 Jest 通過。 |
+| 2026-12-10 | CAM-006／008，相關 CAM-001／003、CMP-002／008 | 兩版橫拍翻轉鏡頭在快門下方，自動快門在畫面上方，構圖線常駐；側邊工具開啟面板。 | 雙版 TypeScript 與 250 項 Jest 通過。 |
+| 2026-12-10 | CMP-008、OVL-004，相關 CAM-006／008 | Android 橫拍智慧構圖分開顯示構圖及姿勢，空景可預放姿勢。修正推薦表單高度。 | Android TypeScript 與 250 項 Jest 通過。I2501 驗證可選構圖、開姿勢清單及以構圖線返回取景。 |
 | 2026-12-10 | CAM-006／008，相關 CAM-001、CMP-008、EDT-002、OVL-004 | Android 同步橫拍側邊工具、快門上方閃光、底部倍率與大型中央面板。 | Android TypeScript 與 249 項 Jest 通過。ARM64 並存 APK 已安裝至 I2501，驗證直拍、左右橫向控制位置和濾鏡收合。 |
 | 2026-12-10 | CAM-006，相關 CAM-001／008 | iOS 橫拍閃光燈固定於快門上方，隨手機方向切換側邊。 | iOS TypeScript 與 249 項 Jest 通過。實機版面待驗收。 |
 | 2026-12-10 | CAM-006，相關 CAM-008、CMP-008 | 放大 iOS 橫拍中央工具與推薦面板，兩側控制及底部倍率保留操作空間。 | iOS TypeScript 與 249 項 Jest 通過。實機版面待驗收。 |
