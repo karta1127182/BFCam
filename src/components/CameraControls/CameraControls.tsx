@@ -1,8 +1,8 @@
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, LayoutAnimation, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, Check, ChevronDown, ChevronUp, Ellipsis, Grid3X3, Images, PersonStanding, SwitchCamera, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, Check, ChevronDown, ChevronUp, Ellipsis, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {guidedScenes, guidedSceneOptions, guidedSceneTemplateIndex, type GuidedScene} from '../../scenarios/guidedCapture';
 import {compositionTemplates} from '../../templates';
@@ -93,13 +93,14 @@ type Props = {
    * 智慧構圖目前是否啟用
    */
   smartCompositionActive: boolean;
-  canAdjustSmartPose?: boolean;
   autoCaptureEnabled?: boolean;
   autoCaptureStatus?: string;
   onToggleAutoCapture?: () => void;
 
   onCapture: () => void;
   onVideoMode?: () => void;
+  onLongPressShutter?: () => void;
+  outlineMenuBlocked?: boolean;
   onOpenLibrary?: () => void;
 
   /**
@@ -174,8 +175,6 @@ export function CameraControls(
   const useAndroidCameraLayout = isAndroid && Boolean(props.onOpenLibrary);
   const smartLabel = props.isDetecting ? '偵測中…' : props.smartCompositionActive && !landscape?.onResumeRecommendations ? '清除構圖' : '智慧構圖';
   const smartDisabled = props.isCapturing || props.isDetecting || (!props.cameraReady && !props.smartCompositionActive);
-  const canAdjustOutline = !props.foodComposition && !props.isDetecting &&
-    (!props.smartCompositionActive || props.canAdjustSmartPose);
   const panelProgress = useRef(new Animated.Value(1)).current;
   const shutterScale = useRef(new Animated.Value(1)).current;
   const reduceMotion = useRef(false);
@@ -259,7 +258,6 @@ export function CameraControls(
   const insets = useSafeAreaInsets();
   const dockWidth = windowWidth - insets.left - insets.right;
   const tabWidth = Math.max(48, (dockWidth - 24) / (isAndroid ? 4 : 6));
-  const outlineControlWidth = isAndroid ? Math.max(72, (dockWidth - 52) / (props.onMirrorPose ? 5 : 4)) : undefined;
 
   const visibleSilhouettes = filterPoseCatalog(selectablePoseCatalog, silhouetteCategory, silhouettePoseGroup, poseScene);
   const clearPoseFilters = () => {
@@ -288,7 +286,6 @@ export function CameraControls(
     action: () => void,
     selected = false,
     disabled = false,
-    equalWidth?: number,
   ) => (
     <Pressable
       accessibilityRole="button"
@@ -301,7 +298,6 @@ export function CameraControls(
       onPress={action}
       style={[
         styles.control,
-        equalWidth !== undefined && [styles.outlineControl, {width: equalWidth}],
         selected && styles.selected,
         disabled && styles.disabled,
       ]}>
@@ -849,16 +845,7 @@ export function CameraControls(
               props.onCycleOpacity,
             )}
 
-            {button(
-              `跟隨縮放 ${
-                props.followZoom
-                  ? '開'
-                  : '關'
-              }`,
-              props.onToggleFollowZoom,
-              props.followZoom,
-              !canAdjustOutline || !props.silhouetteVisible,
-            )}
+
 
 
           </View>
@@ -867,29 +854,51 @@ export function CameraControls(
           </ScrollView>
           {landscapePhoto && filterStrengthControl}
         </Animated.View>;
-  const landscapeAdjustingOutline = landscapePhoto && canAdjustOutline &&
-    props.silhouetteVisible && !props.silhouetteLocked;
+  const adjustingOutline = props.silhouetteVisible && !props.silhouetteLocked;
+  const landscapeAdjustingOutline = landscapePhoto && adjustingOutline;
+  const outlineDisabled = props.isCapturing || props.isDetecting || Boolean(props.outlineMenuBlocked);
   const toggleOutlineLock = () => {
+    if (!reduceMotion.current) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    }
     setPanel(null);
-    closeLandscapeTools?.();
+    if (landscapeToolsVisible) closeLandscapeTools?.();
     props.onToggleSilhouetteLock();
   };
-  const outlineAdjustmentActions = (width?: number) => <>
-    {button('左轉 15°', () => props.onRotateSilhouette(-15), false, !props.silhouetteVisible, width)}
-    {button('右轉 15°', () => props.onRotateSilhouette(15), false, !props.silhouetteVisible, width)}
-    {props.onMirrorPose && button('左右反轉', props.onMirrorPose, props.poseMirrored, !props.silhouetteVisible, width)}
-    {button('重設輪廓', props.onResetSilhouette, false, !props.silhouetteVisible, width)}
-  </>;
-  const landscapeCanAdjustOutline = landscapePhoto && canAdjustOutline && props.silhouetteVisible &&
-    props.silhouetteLocked && !landscape?.onResumeRecommendations;
-  const outlineTools = canAdjustOutline && !landscapePhoto &&
-    (!toolsCollapsed || (isAndroid && !props.silhouetteLocked)) &&
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.quickAdjust}>
-      {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', toggleOutlineLock,
-        !props.silhouetteLocked, !props.silhouetteVisible, props.silhouetteLocked ? undefined : outlineControlWidth)}
-      {!props.silhouetteLocked && outlineAdjustmentActions(outlineControlWidth)}
-    </ScrollView>;
+  const outlineActions = [
+    {label: '左轉 15°', compactLabel: '左轉', Icon: RotateCcw, run: () => props.onRotateSilhouette(-15)},
+    {label: '右轉 15°', compactLabel: '右轉', Icon: RotateCw, run: () => props.onRotateSilhouette(15)},
+    {label: '左右反轉', Icon: FlipHorizontal2, run: props.onMirrorPose, selected: props.poseMirrored},
+    {label: '跟隨縮放', Icon: Focus, run: props.onToggleFollowZoom, selected: props.followZoom, state: props.followZoom ? '開' : '關'},
+    {label: '重設輪廓', compactLabel: '重設', Icon: Undo2, run: props.onResetSilhouette},
+  ].map(({label, compactLabel, Icon, run, selected, state}) => run && (
+    <Pressable key={label} accessibilityLabel={label} accessibilityRole={state ? 'switch' : 'button'}
+      accessibilityState={state ? {checked: selected, disabled: outlineDisabled} : {selected, disabled: outlineDisabled}}
+      disabled={outlineDisabled} onPress={run}
+      style={({pressed}) => [styles.outlineAction, landscapePhoto && styles.landscapeOutlineAction,
+        selected && styles.outlineActionSelected, pressed && styles.pressed, outlineDisabled && styles.disabled]}>
+      <Icon size={landscapePhoto ? 15 : 17} color={selected ? '#E8CC94' : '#E5E7EA'} strokeWidth={1.8} />
+      <Text style={[styles.outlineActionLabel, landscapePhoto && styles.landscapeOutlineLabel,
+        selected && styles.outlineActionLabelSelected]}>
+        {landscapePhoto && compactLabel ? compactLabel : label}
+      </Text>
+      {state && !landscapePhoto && <Text style={styles.outlineActionState}>{state}</Text>}
+    </Pressable>
+  ));
+  const outlineLabel = adjustingOutline ? '完成調整' : '調整輪廓';
+  const outlineControl = <View pointerEvents="box-none">
+    <Pressable accessibilityRole="button" accessibilityLabel={outlineLabel}
+      accessibilityState={{expanded: adjustingOutline, disabled: outlineDisabled}}
+      disabled={outlineDisabled} onPress={toggleOutlineLock}
+      style={({pressed}) => [styles.outlineToggle, adjustingOutline && styles.outlineDone,
+        pressed && styles.pressed, outlineDisabled && styles.disabled]}>
+      {adjustingOutline && <Check size={14} color="#17130E" strokeWidth={2.5} />}
+      <Text numberOfLines={1} style={[styles.outlineActionLabel, adjustingOutline && styles.outlineDoneLabel]}>
+        {outlineLabel}
+      </Text>
+    </Pressable>
+    {!landscapePhoto && adjustingOutline && <View style={styles.portraitOutlineMenu}>{outlineActions}</View>}
+  </View>;
   const zoomControls = (
     <View style={styles.zoomControls}>
         <Text
@@ -942,6 +951,12 @@ export function CameraControls(
             onPressOut={() => animateShutter(false)}
             accessibilityRole="button"
             accessibilityLabel="拍照"
+            accessibilityHint={!landscapePhoto && props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
+            onLongPress={landscapePhoto ? undefined : props.onLongPressShutter}
+            accessibilityActions={!landscapePhoto && props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
+            onAccessibilityAction={event => {
+              if (!landscapePhoto && event.nativeEvent.actionName === 'longpress') props.onLongPressShutter?.();
+            }}
             accessibilityState={{
               disabled:
                 props.isCapturing ||
@@ -977,11 +992,6 @@ export function CameraControls(
             <View style={styles.autoCaptureThumb} />
           </View>
         </Pressable>;
-  const autoCaptureControls = <>
-    {autoCaptureSwitch}
-        {props.onToggleAutoCapture && props.autoCaptureStatus &&
-          <Text style={styles.autoCaptureStatus}>{props.autoCaptureStatus}</Text>}
-  </>;
   const landscapeTabs = [
     ['濾鏡', WandSparkles, 'filters'],
     ['構圖', Grid3X3, 'composition'],
@@ -1007,17 +1017,15 @@ export function CameraControls(
       {!landscapePhoto && useAndroidCameraLayout && <View pointerEvents="box-none" style={[styles.captureHeader, {
         top: insets.top + 12 + (props.noticeOffset ?? 0), left: insets.left + 14, right: insets.right + 14,
       }]}>
-        <View style={styles.captureMode}>
-          <View style={[styles.captureModeItem, styles.captureModeSelected]}><Text style={styles.captureModeSelectedText}>拍照</Text></View>
-          {props.onVideoMode && <Pressable accessibilityRole="button" accessibilityLabel="錄影"
-            disabled={props.isCapturing || props.isDetecting || !props.cameraReady}
-            onPress={props.onVideoMode} style={styles.captureModeItem}><Text style={styles.label}>錄影</Text></Pressable>}
+        <View pointerEvents="box-none" style={styles.portraitCaptureActions}>
+          {autoCaptureSwitch}
+          {outlineControl}
         </View>
         {cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
           props.onToggleFlash, props.flashEnabled, !props.canUseFlash, true)}
       </View>}
       {/* 上方提示 */}
-      {(!landscapePhoto && canAdjustOutline && !props.silhouetteLocked && props.silhouetteVisible || !!props.cameraError || !props.cameraReady) && <View
+      {(!landscapePhoto && adjustingOutline || !!props.cameraError || !props.cameraReady) && <View
         pointerEvents={props.cameraError ? 'auto' : 'none'}
         style={[
           styles.hint,
@@ -1044,11 +1052,11 @@ export function CameraControls(
       </View>}
 
       {landscape ? <>
-        {(props.onToggleAutoCapture || landscapeCanAdjustOutline) && <View pointerEvents="box-none"
+        <View pointerEvents="box-none"
           style={[styles.landscapeAutoCapture, {top: insets.top + 8, left: insets.left, right: insets.right}]}>
           {autoCaptureSwitch}
-          {landscapeCanAdjustOutline && button('調整輪廓', toggleOutlineLock, false, props.isCapturing)}
-        </View>}
+          {outlineControl}
+        </View>
         {landscapeToolsVisible && !landscapeAdjustingOutline && <View pointerEvents="box-none"
           style={[styles.landscapePanel, landscape.panelFrame, panel && styles.landscapePanelSurface]}>
           {toolPanel}
@@ -1068,15 +1076,14 @@ export function CameraControls(
             {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing, true)}
           </View>
         </View>
-        <View style={[styles.landscapeRail, landscapeAdjustingOutline && styles.landscapeOutlineRail, {
+        <View style={[styles.landscapeRail, {
           top: insets.top + 6, bottom: insets.bottom + 6,
           ...(landscape.shutterEdge === 'left' ? {right: Math.max(12, insets.right)} : {left: Math.max(12, insets.left)}),
         }]}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.landscapeRailContent}>
-            {landscapeAdjustingOutline ? <>
-              {button('完成調整', toggleOutlineLock, true, props.isCapturing)}
-              {outlineAdjustmentActions()}
-            </> : <>
+            {landscapeAdjustingOutline ? <View key="outline" collapsable={false} style={styles.landscapeRailButtons}>
+              {outlineActions}
+            </View> : <View key="camera" collapsable={false} style={styles.landscapeRailButtons}>
             {cameraShortcut(smartLabel, Aperture, () => {
               setPanel(null);
               if (landscape.onResumeRecommendations) landscape.onResumeRecommendations();
@@ -1094,7 +1101,7 @@ export function CameraControls(
                 }
               }, panel === tab && landscapeToolsVisible, props.isCapturing || props.isDetecting)}
             </React.Fragment>)}
-            </>}
+            </View>}
           </ScrollView>
         </View>
       </> : <View
@@ -1137,7 +1144,7 @@ export function CameraControls(
         </View>
         {toolPanel}
 
-        {outlineTools}
+        {!useAndroidCameraLayout && outlineControl}
 
         {/* 主選單 */}
         {!toolsCollapsed && <ScrollView
@@ -1194,7 +1201,8 @@ export function CameraControls(
 
         {(isAndroid || !toolsCollapsed) && zoomControls}
 
-        {autoCaptureControls}
+        {props.onToggleAutoCapture && props.autoCaptureStatus &&
+          <Text style={styles.autoCaptureStatus}>{props.autoCaptureStatus}</Text>}
         {/* 快門 */}
         <View
           style={
@@ -1235,7 +1243,7 @@ const styles =
     landscapeFlash: {position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 48, alignItems: 'center'},
     landscapeZoom: {position: 'absolute', left: 0, right: 0, alignItems: 'center'},
     landscapeRail: {position: 'absolute', width: 82},
-    landscapeOutlineRail: {width: 104, padding: 4, borderRadius: 14, backgroundColor: 'rgba(17,19,22,0.94)'},
+    landscapeRailButtons: {gap: 4},
     landscapeRailContent: {flexGrow: 1, justifyContent: 'center', gap: 4},
     landscapeShortcut: {justifyContent: 'center', paddingHorizontal: 5, gap: 3, borderRadius: 12, backgroundColor: colors.card},
     landscapeShortcutLabel: {fontSize: 11, flexShrink: 1},
@@ -1271,16 +1279,26 @@ const styles =
     actionText: {color: colors.primarySoft, fontSize: 12},
     emptyPoses: {color: colors.textSecondary, padding: 12, fontSize: 13},
 
-    outlineControl: {minHeight: 44, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center'},
-    quickAdjust: {flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: 4},
 
     toolsToggle: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18},
-    captureHeader: {position: 'absolute', flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center'},
-    captureMode: {position: 'absolute', alignSelf: 'center', left: '50%', transform: [{translateX: -64}],
-      flexDirection: 'row', borderRadius: 24, padding: 3, backgroundColor: colors.overlay},
-    captureModeItem: {minHeight: 44, width: 61, alignItems: 'center', justifyContent: 'center', borderRadius: 22},
-    captureModeSelected: {backgroundColor: colors.primary},
-    captureModeSelectedText: {color: colors.background, fontWeight: '800'},
+    captureHeader: {position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 5},
+    portraitCaptureActions: {flexDirection: 'row', alignItems: 'center', gap: 6},
+    portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 164,
+      padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
+      borderColor: 'rgba(255,255,255,.18)', elevation: 8},
+    outlineToggle: {minHeight: 44, paddingHorizontal: 8, borderRadius: 18, flexDirection: 'row',
+      alignItems: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.94)'},
+    outlineAction: {minHeight: 44, paddingHorizontal: 9, borderRadius: 10, flexDirection: 'row',
+      alignItems: 'center', gap: 8, backgroundColor: 'rgba(17,19,22,.9)'},
+    landscapeOutlineAction: {paddingHorizontal: 4, gap: 2, flexDirection: 'column', justifyContent: 'center',
+      borderWidth: 1, borderColor: 'rgba(255,255,255,.18)'},
+    outlineActionSelected: {backgroundColor: '#47351F', borderColor: '#A5804A'},
+    outlineActionLabel: {color: '#F7F8F9', fontSize: 13, fontWeight: '600'},
+    outlineActionLabelSelected: {color: '#E8CC94'},
+    outlineActionState: {marginLeft: 'auto', fontSize: 11, color: '#D6DAE1'},
+    landscapeOutlineLabel: {fontSize: 11},
+    outlineDone: {backgroundColor: '#E8CC94'},
+    outlineDoneLabel: {color: '#17130E'},
     cameraIconAction: {width: 48, minWidth: 48, height: 48, borderRadius: 24, backgroundColor: colors.overlay},
     cameraShortcuts: {alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4,
       paddingHorizontal: 4, borderRadius: 24, backgroundColor: colors.card},

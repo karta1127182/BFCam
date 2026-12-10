@@ -10,8 +10,8 @@ import React, {
 } from 'react';
 import type {ExportOptions, PhotoGeometry, RetouchSettings} from '../../filters';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
-import {ActivityIndicator, AppState, Animated, Vibration, Linking, StyleSheet, useWindowDimensions} from 'react-native';
-import {ChevronDown, Images, Zap, ZapOff} from 'lucide-react-native';
+import {AccessibilityInfo, ActivityIndicator, AppState, Animated, LayoutAnimation, Vibration, Linking, StyleSheet, useWindowDimensions} from 'react-native';
+import {Check, ChevronDown, FlipHorizontal2, Focus, Images, RotateCcw, RotateCw, Undo2, Zap, ZapOff} from 'lucide-react-native';
 import {CameraView, useCameraPermissions, useMicrophonePermissions} from 'expo-camera';
 import {Skia} from '@shopify/react-native-skia';
 import {File} from 'expo-file-system';
@@ -74,6 +74,7 @@ import {TRIAL_LIMIT} from '../../store/premiumTrial';
 import {Platform} from 'react-native';
 import {createLiveComposition, updateLiveComposition} from '../../utils/liveComposition';
 import {readCompositionFrame} from '../../utils/compositionFrame';
+import {compositionAdvisory} from '../../utils/compositionAdvisory';
 import {autoCaptureReferenceArtwork} from '../../silhouettes/referenceJoints';
 import {groupReferenceJoints, isGroupReferencePose} from '../../silhouettes/groupReferenceJoints';
 import {groupFaceTarget, matchOutlineGroup, matchReferencePoseDetails, outlineFaceTarget, type OutlinePlacementReader} from '../../utils/referencePoseMatch';
@@ -145,7 +146,22 @@ export function CameraScreen() {
   const [zoomCapabilities, setZoomCapabilities] = useState<ZoomCapabilities>(fallbackCameraCapabilities);
   const cameraRef = useRef<CameraView>(null);
   const [recordingResolution, setRecordingResolution] = useState(defaultCameraPreferences.recordingResolution);
+  const reduceOutlineMotion = useRef(true);
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+      if (active) reduceOutlineMotion.current = enabled;
+    }).catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
+      reduceOutlineMotion.current = enabled;
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
   const [videoMode, setVideoMode] = useState(false);
+  const recordFromShutter = useRef(false);
   const landscapePhoto = isIOS && landscape && !videoMode;
   const [landscapeToolsVisible, setLandscapeToolsVisible] = useState(false);
   const [landscapeShutterEdge, setLandscapeShutterEdge] = useState<'left' | 'right'>('right');
@@ -177,6 +193,13 @@ export function CameraScreen() {
   const [videoAudio, setVideoAudio] = useState(false);
   const [microphone, requestMicrophone] = useMicrophonePermissions();
   const video = useVideoRecording(cameraRef, captureLock, appActive && videoMode);
+  useEffect(() => {
+    if (!appActive) recordFromShutter.current = false;
+    if (!recordFromShutter.current || !videoMode || !cameraReady || video.state !== 'idle') return;
+    recordFromShutter.current = false;
+    void video.start();
+  }, [appActive, cameraReady, videoMode, video.state, video.start]);
+
 
   const markStopped = useCallback(() => {
     readyRef.current = false;
@@ -568,7 +591,9 @@ export function CameraScreen() {
   const scoringRecommendation = smartStep === 'composition' ? recommendations[0] : undefined;
   const scoringTemplateIndex = scoringRecommendation?.templateIndex ?? templateIndex;
   const scoringMirrored = scoringRecommendation ? Boolean(scoringRecommendation.mirrorComposition) : compositionMirrored;
+  const [advisory, setAdvisory] = useState('');
   useEffect(() => {
+    setAdvisory('');
     const tracking = smartStep === 'tracking' && smartPose !== null;
     const analyzingScene = smartStep === 'scene';
     const previewScoring = isIOS && zoomCapabilities.previewFrames &&
@@ -606,6 +631,8 @@ export function CameraScreen() {
     let sampling = false;
     let sceneFinished = false;
     let previewWaitStartedAt: number | null = null;
+    let advisoryCandidate: string | null = null;
+    let advisoryFrames = 0;
     const reference = smartPose ? autoCaptureReferenceArtwork(smartPose) : undefined;
     const group = smartPose ? groupReferenceJoints[smartPose] : undefined;
     const sample = async () => {
@@ -690,6 +717,8 @@ export function CameraScreen() {
               ? '再微調一下構圖。' : score?.hint ?? '');
           }
 
+          const advisoryImage = isIOS && zoomCapabilities.previewFrames && normalizedFaces.length === 1
+            ? readCompositionFrame(uri).catch(() => null) : null;
           const {frame, groupFrame} = await poseAnalysis;
           if (cancelled) return;
           if (matched && !autoCaptureEnabled) {
@@ -700,6 +729,28 @@ export function CameraScreen() {
                 matchReferencePoseDetails(reference.joints, frame.pose, frame.width / frame.height, outline?.rotation, outline?.mirrored || undefined).status === 'adjust') {
               setSmartHint('照著輪廓微調一下姿勢。');
             }
+          }
+          if (isIOS) {
+            const image = await advisoryImage;
+            if (cancelled) return;
+            let next = '';
+            if (normalizedFaces.length === 1 && firstFace && silhouetteLocked) {
+              try {
+                next = compositionAdvisory({
+                  face: normalizedFaces[0],
+                  projectedFace: firstFace,
+                  landmarks: frame?.pose?.landmarks ?? [],
+                  projectPose: frame && outline ? makeCoverProjection(frame, outline.viewport) : point => point,
+                  fullBody: smartPose === 'full-body' || Boolean(reference?.joints.some(([joint]) => joint.endsWith('Ankle'))),
+                  image,
+                });
+              } catch {
+                // Advisory analysis must not change an existing score or readiness.
+              }
+            }
+            advisoryFrames = advisoryCandidate === next ? advisoryFrames + 1 : 1;
+            advisoryCandidate = next;
+            if (advisoryFrames >= 2) setAdvisory(next);
           }
           return;
         }
@@ -753,6 +804,9 @@ export function CameraScreen() {
         setDetectedFaces([]); setTrackingScore(null);
         setSubjectGeometry(null);
         setSmartHint('分析暫停，請重新分析或使用手動構圖。');
+        setAdvisory('');
+        advisoryCandidate = null;
+        advisoryFrames = 0;
       } finally {
         deleteTemporaryPhoto(uri);
         sampling = false;
@@ -1317,8 +1371,9 @@ export function CameraScreen() {
     );
   }
 
-  function changeCaptureMode(recordVideo: boolean) {
+  function changeCaptureMode(recordVideo: boolean, startImmediately = false) {
     if (captureLock.current || countdownTimer.current || microphoneRequest.current) return;
+    recordFromShutter.current = recordVideo && startImmediately;
     markStopped();
     setCameraError('');
     setFlashEnabled(false);
@@ -1361,10 +1416,62 @@ export function CameraScreen() {
   const viewfinderChromeVisible = !landscapePhoto || landscapeToolsVisible;
   const landscapeAutoCaptureVisible = landscapePhoto && smartCompositionActive &&
     (smartStep === 'pose' || (smartStep === 'tracking' && !smartGuideOnly));
-  const landscapeCanAdjustOutline = landscapePhoto && silhouetteVisible && silhouetteLocked &&
-    !showRecommendationPanel && !foodComposition && !(smartCompositionActive && smartGuideOnly);
+  const outlineControlVisible = isIOS && !videoMode;
+  const showTopAutoCapture = landscapePhoto ? landscapeAutoCaptureVisible : isIOS && !videoMode;
+  const outlineControlDisabled = modeLocked || showRecommendationPanel;
+  const mirrorPose = foodComposition ? undefined : () => {
+    setPoseMirrored(value => !value);
+    if (smartCompositionActive) restartSmartTracking();
+  };
+  const resetOutline = () => {
+    setPoseMirrored(false);
+    if (smartCompositionActive && silhouetteLocked) restartSmartTracking();
+    setSilhouetteRotationOffset(0);
+    setSilhouetteResetKey(value => value + 1);
+  };
+  const rotateOutline = (degrees: number) => {
+    if (smartCompositionActive && silhouetteLocked) restartSmartTracking();
+    setSilhouetteRotationOffset(value => normalizeRotation(value + degrees));
+  };
+  const toggleFollowZoom = () => setFollowZoom(value => !value);
+  const outlineActions = [
+    {label: '左轉 15°', compactLabel: '左轉', Icon: RotateCcw, run: () => rotateOutline(-15)},
+    {label: '右轉 15°', compactLabel: '右轉', Icon: RotateCw, run: () => rotateOutline(15)},
+    {label: '左右反轉', Icon: FlipHorizontal2, run: mirrorPose, selected: poseMirrored},
+    {label: '跟隨縮放', Icon: Focus, run: toggleFollowZoom, selected: followZoom, state: followZoom ? '開' : '關'},
+    {label: '重設輪廓', compactLabel: '重設', Icon: Undo2, run: resetOutline},
+  ].map(({label, compactLabel, Icon, run, selected, state}) => run && (
+    <Pressable key={label} accessibilityRole={state ? 'switch' : 'button'} accessibilityLabel={label}
+      accessibilityState={state ? {checked: selected, disabled: modeLocked} : {selected, disabled: modeLocked}}
+      disabled={modeLocked} onPress={run}
+      style={({pressed}) => [styles.outlineAction, landscapePhoto && styles.landscapeOutlineAction,
+        selected && styles.outlineActionSelected, pressed && styles.outlineActionPressed,
+        modeLocked && styles.outlineControlDisabled]}>
+      <Icon size={landscapePhoto ? 15 : 17} color={selected ? '#E8CC94' : '#E5E7EA'} strokeWidth={1.8} />
+      <Text style={[styles.outlineActionLabel, landscapePhoto && styles.landscapeOutlineLabel,
+        selected && styles.outlineActionLabelSelected]}>
+        {landscapePhoto && compactLabel ? compactLabel : label}
+      </Text>
+      {state && !landscapePhoto && <Text style={styles.outlineActionState}>{state}</Text>}
+    </Pressable>
+  ));
+  const openOutlineAdjustment = () => {
+    if (!reduceOutlineMotion.current) {
+      LayoutAnimation.configureNext({
+        duration: 180,
+        create: {type: 'easeInEaseOut', property: 'opacity'},
+        update: {type: 'easeInEaseOut'},
+        delete: {type: 'easeInEaseOut', property: 'opacity'},
+      });
+    }
+    if (silhouetteLocked) {
+      setSilhouetteVisible(true);
+      setFoodComposition(null);
+    }
+    toggleOutlineLock();
+  };
   const landscapePanelFrame = {
-    top: insets.top + (landscapeAutoCaptureVisible || landscapeCanAdjustOutline ? 60 : 8),
+    top: insets.top + (landscapeAutoCaptureVisible || outlineControlVisible ? 60 : 8),
     bottom: Math.max(insets.bottom, 12) + 56,
     left: Math.max(insets.left, 12) + (landscapeShutterEdge === 'left' ? 70 : 76) + 8,
     right: Math.max(insets.right, 12) + (landscapeShutterEdge === 'right' ? 70 : 76) + 8,
@@ -1376,12 +1483,47 @@ export function CameraScreen() {
     style={[styles.headerIcon, (!cameraReady || (position !== 'front' && !zoomCapabilities.hasFlash)) && {opacity: .45}]}>
     {flashEnabled ? <Zap size={21} color="#E8CC94" /> : <ZapOff size={21} color="#F7F8F9" />}
   </Pressable>;
+  const portraitPhoto = isIOS && !landscapePhoto && !videoMode;
+  const photoCaptureActions = (
+    (showTopAutoCapture || outlineControlVisible) && <View pointerEvents="box-none"
+        style={landscapePhoto
+          ? [styles.landscapeAutoCapturePosition, {top: insets.top + 8, left: insets.left, right: insets.right}]
+          : styles.portraitCaptureActions}>
+        {showTopAutoCapture && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
+          accessibilityState={{checked: autoCaptureEnabled, disabled: modeLocked}}
+          disabled={modeLocked} onPress={toggleAutoCapture}
+          style={[styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction, modeLocked && {opacity: .5}]}>
+          <Text numberOfLines={1} style={styles.proLabel}>自動快門</Text>
+          <View pointerEvents="none" style={[styles.landscapeAutoCaptureTrack,
+            autoCaptureEnabled && styles.landscapeAutoCaptureTrackOn]}>
+            <View style={styles.landscapeAutoCaptureThumb} />
+          </View>
+        </Pressable>}
+        {outlineControlVisible && <View pointerEvents="box-none">
+          <Pressable accessibilityRole="button"
+            accessibilityLabel={silhouetteLocked ? '調整輪廓' : '完成調整'}
+            accessibilityState={{expanded: !silhouetteLocked, disabled: outlineControlDisabled}}
+            disabled={outlineControlDisabled} onPress={openOutlineAdjustment}
+            style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction,
+              !silhouetteLocked && styles.outlineDone, pressed && styles.outlineActionPressed,
+              outlineControlDisabled && styles.outlineControlDisabled]}>
+            {!silhouetteLocked && <Check size={14} color="#17130E" strokeWidth={2.5} />}
+            <Text numberOfLines={1} style={[styles.proLabel, !silhouetteLocked && styles.outlineDoneLabel]}>
+              {silhouetteLocked ? '調整輪廓' : '完成調整'}
+            </Text>
+          </Pressable>
+          {!landscapePhoto && !silhouetteLocked && silhouetteVisible && (
+            <View style={styles.portraitOutlineMenu}>{outlineActions}</View>
+          )}
+        </View>}
+      </View>
+  );
   const captureHeader = (
       <View pointerEvents="box-none"
         onLayout={landscapePhoto ? undefined : event => setCaptureHeaderHeight(event.nativeEvent.layout.height)}
         style={[styles.captureHeader, landscapePhoto
-          ? styles.landscapeCaptureHeader : {top: captureHeaderTop, left: insets.left + 14, right: insets.right + 14}]}>
-        <View style={styles.headerSide}>
+          ? styles.landscapeCaptureHeader : {top: captureHeaderTop, left: insets.left + (portraitPhoto ? 8 : 14), right: insets.right + (portraitPhoto ? 8 : 14)}]}>
+        <View style={[styles.headerSide, portraitPhoto && {width: showTrialRemaining ? 66 : 44}]}>
           {isIOS && <Pressable
             accessibilityRole="button"
             accessibilityLabel={showTrialRemaining ? `Pro 體驗與方案，免費體驗共 ${TRIAL_LIMIT} 張，剩餘 ${premium.remaining} 張` : 'Pro 體驗與方案'}
@@ -1396,7 +1538,8 @@ export function CameraScreen() {
             <Images size={21} strokeWidth={1.7} color="#F7F8F9" />
           </Pressable>}
         </View>
-        {isIOS && <View accessibilityRole="tablist" style={styles.modePicker}>
+        {portraitPhoto && photoCaptureActions}
+        {isIOS && videoMode && <View accessibilityRole="tablist" style={styles.modePicker}>
           <Pressable accessibilityRole="tab" accessibilityState={{selected: !videoMode, disabled: modeLocked}}
             disabled={modeLocked || !videoMode} onPress={() => changeCaptureMode(false)} style={[styles.mode, !videoMode && styles.modeSelected]}>
             <Text style={[styles.modeLabel, !videoMode && styles.modeLabelSelected]}>拍照</Text>
@@ -1406,7 +1549,7 @@ export function CameraScreen() {
             <Text style={[styles.modeLabel, videoMode && styles.modeLabelSelected]}>錄影</Text>
           </Pressable>
         </View>}
-        <View style={[styles.headerSide, styles.headerEnd]}>
+        <View style={[styles.headerSide, styles.headerEnd, portraitPhoto && {width: 44}]}>
           {!landscapePhoto && flashControl}
           {videoMode && <Pressable accessibilityRole="button" accessibilityLabel={`錄影解析度 ${recordingResolution}`}
             disabled={modeLocked} onPress={chooseRecordingResolution} style={styles.resolutionButton}>
@@ -1457,7 +1600,7 @@ export function CameraScreen() {
           template={videoMode ? compositionTemplates[0] : template}
           showScore={viewfinderChromeVisible && !videoMode && !smartCompositionActive}
           guidesVisible={videoMode ? videoGuides : guideVisible && (!smartCompositionActive || smartStep === 'pose' || smartStep === 'tracking')}
-          silhouetteVisible={!videoMode && silhouetteVisible && !(smartCompositionActive && smartGuideOnly)}
+          silhouetteVisible={!videoMode && silhouetteVisible && (!silhouetteLocked || !(smartCompositionActive && smartGuideOnly))}
           silhouetteOpacity={overlayOpacity}
           silhouetteLocked={silhouetteLocked}
           silhouetteResetKey={
@@ -1486,7 +1629,6 @@ export function CameraScreen() {
         <CompositionScoreBadge score={trackingScore}
           showPending
           compact={landscapePhoto}
-          autoCaptureToggle={isIOS && !landscapePhoto ? {enabled: autoCaptureEnabled, onToggle: toggleAutoCapture} : undefined}
           autoCaptureThreshold={autoCaptureEnabled && autoCaptureSupported
             ? autoCaptureMinimum : undefined}
           autoCaptureStatus={!autoCaptureEnabled ? isIOS ? undefined : '自動快門已關閉。'
@@ -1494,6 +1636,14 @@ export function CameraScreen() {
             : autoCaptureSupported ? undefined : '此姿勢使用手動快門。'}
           trackingHint={silhouetteLocked ? smartHint : '調整輪廓中，自動快門暫停。'}
           top={landscapePhoto ? insets.top + 8 : photoHintTop} right={insets.right + 14} />}
+      {isIOS && smartCompositionActive && smartStep === 'tracking' && advisory.length > 0 && countdown === 0 &&
+        (!landscapePhoto || !landscapeToolsVisible) && (
+          <View pointerEvents="none" style={[styles.compositionAdvisory, {
+            bottom: (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + 62,
+          }]}>
+            <Text style={styles.compositionAdvisoryText}>{advisory}</Text>
+          </View>
+        )}
       {viewfinderChromeVisible && showRecommendationPanel && <RecommendationPanel
         step={smartStep}
         analyzing={isDetecting}
@@ -1520,7 +1670,7 @@ export function CameraScreen() {
           setSmartHint('');
           setSmartStep('composition');
         }}
-        onToggleAutoCapture={landscapePhoto ? undefined : toggleAutoCapture}
+        onToggleAutoCapture={isIOS ? undefined : toggleAutoCapture}
         onRetry={detectComposition}
         onDismiss={clearSmartComposition}
         onApply={recommendation => {
@@ -1551,24 +1701,7 @@ export function CameraScreen() {
 
       <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)} onPick={uri => openEditor(uri, 'library')} />
       <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
-      {(landscapeAutoCaptureVisible || landscapeCanAdjustOutline) && <View pointerEvents="box-none"
-        style={[styles.landscapeAutoCapturePosition, {top: insets.top + 8, left: insets.left, right: insets.right}]}>
-        {landscapeAutoCaptureVisible && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
-          accessibilityState={{checked: autoCaptureEnabled, disabled: modeLocked}}
-          disabled={modeLocked} onPress={toggleAutoCapture}
-          style={[styles.landscapeAutoCapture, modeLocked && {opacity: .5}]}>
-          <Text numberOfLines={1} style={styles.proLabel}>自動快門</Text>
-          <View pointerEvents="none" style={[styles.landscapeAutoCaptureTrack,
-            autoCaptureEnabled && styles.landscapeAutoCaptureTrackOn]}>
-            <View style={styles.landscapeAutoCaptureThumb} />
-          </View>
-        </Pressable>}
-        {landscapeCanAdjustOutline && <Pressable accessibilityRole="button" accessibilityLabel="調整輪廓"
-          disabled={modeLocked} onPress={toggleOutlineLock}
-          style={[styles.landscapeAutoCapture, modeLocked && {opacity: .5}]}>
-          <Text numberOfLines={1} style={styles.proLabel}>調整輪廓</Text>
-        </Pressable>}
-      </View>}
+      {landscapePhoto && photoCaptureActions}
       {!landscapePhoto && captureHeader}
       {videoMode ? <VideoControls
         state={video.state}
@@ -1776,6 +1909,7 @@ export function CameraScreen() {
         }
 
         onCapture={() => requestCapture()}
+        onLongPressShutter={isIOS && !landscapePhoto && !modeLocked ? () => changeCaptureMode(true, true) : undefined}
         captureDelaySeconds={captureDelaySeconds}
         onCycleCaptureDelay={() => setCaptureDelaySeconds(value => value === 0 ? 3 : value === 3 ? 10 : 0)}
         smartCompositionReady={smartReady}
@@ -1833,20 +1967,10 @@ export function CameraScreen() {
           setGuideVisible(true);
           if (smartCompositionActive) restartSmartTracking();
         }}
-        onMirrorPose={foodComposition ? undefined : () => {
-          setPoseMirrored(value => !value);
-          if (smartCompositionActive) restartSmartTracking();
-        }}
-        onResetSilhouette={() => {
-          setPoseMirrored(false);
-          if (smartCompositionActive && silhouetteLocked) restartSmartTracking();
-          setSilhouetteRotationOffset(0);
-          setSilhouetteResetKey(value => value + 1);
-        }}
-        onRotateSilhouette={degrees => {
-          if (smartCompositionActive && silhouetteLocked) restartSmartTracking();
-          setSilhouetteRotationOffset(value => normalizeRotation(value + degrees));
-        }}
+        outlineActions={outlineActions}
+        onMirrorPose={mirrorPose}
+        onResetSilhouette={resetOutline}
+        onRotateSilhouette={rotateOutline}
         onToggleFlash={() => {
           if (!readyRef.current) return;
           setFlashEnabled(value => !value);
@@ -1861,11 +1985,7 @@ export function CameraScreen() {
           setSilhouetteVisible(value => !value);
         }}
         onToggleSilhouetteLock={toggleOutlineLock}
-        onToggleFollowZoom={() =>
-          setFollowZoom(
-            value => !value,
-          )
-        }
+        onToggleFollowZoom={toggleFollowZoom}
       />}
       {premiumPanel}
     </View>
@@ -1873,11 +1993,32 @@ export function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
+  compositionAdvisory: {position: 'absolute', left: '20%', right: '20%', alignItems: 'center'},
+  compositionAdvisoryText: {color: 'white', textAlign: 'center', fontSize: 13, paddingVertical: 6,
+    paddingHorizontal: 12, borderRadius: 12, overflow: 'hidden', backgroundColor: 'rgba(17,19,22,.9)'},
   captureHeader: {position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 40},
   landscapeCaptureHeader: {position: 'relative'},
   landscapeAutoCapturePosition: {position: 'absolute', flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', zIndex: 40},
   landscapeAutoCapture: {flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
     paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(17,19,22,0.94)'},
+  portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 164,
+    padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
+    borderColor: 'rgba(255,255,255,.18)'},
+  outlineAction: {minHeight: 44, paddingHorizontal: 9, borderRadius: 10, flexDirection: 'row',
+    alignItems: 'center', gap: 8, backgroundColor: 'rgba(17,19,22,.9)'},
+  outlineActionSelected: {backgroundColor: '#47351F', borderColor: '#A5804A'},
+  outlineActionPressed: {opacity: .75},
+  outlineControlDisabled: {opacity: .5},
+  outlineActionLabel: {color: '#F7F8F9', fontSize: 13, fontWeight: '600'},
+  outlineActionLabelSelected: {color: '#E8CC94'},
+  outlineActionState: {marginLeft: 'auto', fontSize: 11, color: '#D6DAE1'},
+  landscapeOutlineAction: {paddingHorizontal: 4, gap: 2, flexDirection: 'column', justifyContent: 'center',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,.18)'},
+  landscapeOutlineLabel: {fontSize: 11},
+  outlineDone: {backgroundColor: '#E8CC94'},
+  outlineDoneLabel: {color: '#17130E'},
+  portraitCaptureActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6},
+  portraitCaptureAction: {paddingHorizontal: 8, gap: 6},
   landscapeAutoCaptureTrack: {width: 32, height: 20, borderRadius: 10, paddingHorizontal: 3,
     justifyContent: 'center', backgroundColor: '#555A61'},
   landscapeAutoCaptureTrackOn: {alignItems: 'flex-end', backgroundColor: '#97702E'},

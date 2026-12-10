@@ -102,6 +102,7 @@ export function CameraScreen() {
   const editExportLock = useRef(false);
   const permissionRequestedRef = useRef(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const recordFromShutter = useRef(false);
   const [videoMode, setVideoMode] = useState<{audio: boolean} | null>(null);
   const landscapePhoto = Platform.OS === 'android' && window.width > window.height && !videoMode;
   const [landscapeToolsVisible, setLandscapeToolsVisible] = useState(false);
@@ -345,12 +346,18 @@ export function CameraScreen() {
   const videoOutput = useVideoOutput({targetResolution: CommonResolutions.HD_16_9, enableAudio: videoMode?.audio ?? false, fileType: 'mp4'});
   const showSaveNotice = useCallback(() => setSaveNotice(true), []);
   const video = useVideoRecording(videoOutput, captureLock, appActive && videoMode !== null && cameraReady, readyRef, showSaveNotice);
+  useEffect(() => {
+    if (!appActive) recordFromShutter.current = false;
+    if (!recordFromShutter.current || !videoMode || !cameraReady || video.state !== 'idle') return;
+    recordFromShutter.current = false;
+    void video.start();
+  }, [appActive, cameraReady, videoMode, video.state, video.start]);
   const videoBusy = video.state !== 'idle' && video.state !== 'saveFailed';
   useEffect(() => {
     if (!videoTrackingAvailable && !videoBusy) setVideoTrackingAttached(false);
   }, [videoBusy, videoTrackingAvailable]);
 
-  const openVideoMode = async () => {
+  const openVideoMode = async (startImmediately = false) => {
     if (captureLock.current || !readyRef.current) return;
     captureLock.current = true;
     try {
@@ -367,6 +374,7 @@ export function CameraScreen() {
       setVideoTrackingAvailable(true);
       setVideoTrackingAttached(true);
       setVideoHint('');
+      recordFromShutter.current = startImmediately;
       setVideoMode({audio});
     } catch {
       Alert.alert('錄影失敗，請再試一次。');
@@ -913,8 +921,7 @@ export function CameraScreen() {
     setFoodComposition(null);
     setSmartGeometry(null);
     setSmartReferencePose(false);
-    autoCaptureArmedAt.current = Infinity;
-    setAutoCaptureEnabled(false);
+    autoCaptureArmedAt.current = autoCaptureEnabled ? Date.now() : Infinity;
     setDetectedFaces([]);
     setRecommendations([]);
     setRecommendedPosePersonCount(null);
@@ -1371,7 +1378,7 @@ export function CameraScreen() {
   }
 
   const landscapePanelFrame = {
-    top: insets.top + (androidSmartComposition || visibleSilhouette ? 60 : 8),
+    top: insets.top + 60,
     bottom: Math.max(insets.bottom, 12) + 64,
     left: Math.max(insets.left, 12) + 90,
     right: Math.max(insets.right, 12) + 90,
@@ -1561,6 +1568,7 @@ export function CameraScreen() {
           if (captureLock.current) return;
           markStopped();
           setCameraError('');
+          recordFromShutter.current = false;
           setVideoMode(null);
         }}
         onToggleGuides={() => {
@@ -1655,12 +1663,11 @@ export function CameraScreen() {
         smartCompositionActive={
           smartCompositionActive
         }
-        canAdjustSmartPose={canAdjustSmartPose}
         autoCaptureEnabled={autoCaptureEnabled}
         autoCaptureStatus={!autoCaptureEnabled ? undefined : !silhouetteLocked ? '輪廓調整中，自動快門暫停'
           : detectedFaces.length !== 1 ? '等待單張人臉入鏡並穩定'
             : autoCountdown > 0 ? '自動快門倒數中' : '構圖達 80 分開始倒數'}
-        onToggleAutoCapture={androidSmartComposition ? () => {
+        onToggleAutoCapture={!landscapePhoto || androidSmartComposition ? () => {
           const enabled = !autoCaptureEnabled;
           if (!enabled) clearAutoCountdown();
           if (enabled && !silhouetteLocked) changeSilhouetteLock(true, enabled);
@@ -1675,7 +1682,11 @@ export function CameraScreen() {
         }
 
         onCapture={capture}
-        onVideoMode={openVideoMode}
+        onVideoMode={() => void openVideoMode()}
+        onLongPressShutter={() => {
+          if (!isDetecting && autoCountdown === 0) void openVideoMode(true);
+        }}
+        outlineMenuBlocked={isDetecting || recommendations.length > 0 || recommendedPosePersonCount !== null}
         onSelectTemplate={
           selectTemplate
         }
@@ -1744,7 +1755,17 @@ export function CameraScreen() {
           if (smartCompositionActive && !usesSelectedPose) setSmartGeometryVisible(value => !value);
           else setSilhouetteVisible(value => !value);
         }}
-        onToggleSilhouetteLock={() => changeSilhouetteLock(!silhouetteLocked)}
+        onToggleSilhouetteLock={() => {
+          if (silhouetteLocked) {
+            setFoodComposition(null);
+            setSilhouetteVisible(true);
+            if (smartCompositionActive && !usesSelectedPose && !canAdjustSmartPose) {
+              setSmartReferencePose(true);
+              setSilhouetteAnchor(compositionPlacementForPose(selectedPose, baseTemplate.silhouette));
+            }
+          }
+          changeSilhouetteLock(!silhouetteLocked);
+        }}
         onToggleFollowZoom={() =>
           setFollowZoom(
             value => !value,

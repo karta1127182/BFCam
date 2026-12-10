@@ -114,6 +114,7 @@ type Props = {
   smartCompositionReady: boolean;
 
   onCapture: () => void;
+  onLongPressShutter?: () => void;
   onCycleCaptureDelay: () => void;
 
   /**
@@ -163,6 +164,7 @@ type Props = {
   onToggleSilhouetteLock: () => void;
 
   onToggleFollowZoom: () => void;
+  outlineActions?: React.ReactNode;
   onShowOnboarding: () => void;
 };
 
@@ -313,6 +315,9 @@ export function CameraControls(
 
   const coachingPose = poseCatalog.find(item => item.id === props.template.silhouette.variant && item.category === '人物');
   const adjustingOutline = !props.silhouetteLocked && props.silhouetteVisible;
+  useEffect(() => {
+    if (isIOS && adjustingOutline) setPanel(null);
+  }, [adjustingOutline, isIOS]);
   const showHint = !props.cameraError && (!props.cameraReady ||
     (!props.smartCompositionActive && (!isIOS || toolsExpanded || adjustingOutline)));
   const smartDisabled = props.isCapturing || props.isDetecting ||
@@ -404,6 +409,8 @@ export function CameraControls(
     {button('左轉 15°', () => props.onRotateSilhouette(-15), false, props.isCapturing)}
     {button('右轉 15°', () => props.onRotateSilhouette(15), false, props.isCapturing)}
     {props.onMirrorPose && button('左右反轉', props.onMirrorPose, props.poseMirrored, props.isCapturing)}
+    {button(`跟隨縮放 ${props.followZoom ? '開' : '關'}`, props.onToggleFollowZoom,
+      props.followZoom, props.isCapturing || !props.silhouetteVisible)}
     {button('重設輪廓', props.onResetSilhouette, false, props.isCapturing)}
   </>;
 
@@ -908,43 +915,6 @@ export function CameraControls(
               props.onCycleOpacity,
             )}
 
-            {button(
-              `跟隨縮放 ${
-                props.followZoom
-                  ? '開'
-                  : '關'
-              }`,
-              props.onToggleFollowZoom,
-              props.followZoom,
-              !props.silhouetteVisible,
-            )}
-
-            {button(
-              '左轉 15°',
-              () =>
-                props.onRotateSilhouette(
-                  -15,
-                ),
-              false,
-              !props.silhouetteVisible,
-            )}
-
-            {button(
-              '右轉 15°',
-              () =>
-                props.onRotateSilhouette(
-                  15,
-                ),
-              false,
-              !props.silhouetteVisible,
-            )}
-
-            {button(
-              '重設輪廓',
-              props.onResetSilhouette,
-              false,
-              !props.silhouetteVisible,
-            )}
 
             {button(
               '快速上手',
@@ -1026,8 +996,8 @@ export function CameraControls(
           )}
 
         </ScrollView>}
-        {(!landscapePhoto && (toolsExpanded || (isIOS && adjustingOutline))) && <View style={styles.quickTools}>
-          {button(props.silhouetteLocked ? '調整輪廓' : '完成調整', toggleOutlineLock, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
+        {(!landscapePhoto && !isIOS && toolsExpanded) && <View style={styles.quickTools}>
+          {!isIOS && button(props.silhouetteLocked ? '調整輪廓' : '完成調整', toggleOutlineLock, !props.silhouetteLocked, !props.silhouetteVisible || props.isCapturing)}
           {!isIOS && toolsExpanded && button('姿勢教學', () => setPanel(panel === 'coaching' ? null : 'coaching'),
             panel === 'coaching', props.isCapturing || !props.silhouetteVisible)}
           {!props.silhouetteLocked && outlineAdjustmentActions}
@@ -1045,7 +1015,13 @@ export function CameraControls(
         accessibilityLabel="拍照"
         accessibilityState={{disabled: shutterDisabled}}
         disabled={shutterDisabled}
+        accessibilityHint={props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
+        accessibilityActions={props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
+        onAccessibilityAction={event => {
+          if (event.nativeEvent.actionName === 'longpress') props.onLongPressShutter?.();
+        }}
         onPress={props.onCapture}
+        onLongPress={props.onLongPressShutter}
         onPressIn={() => animateShutter(0.9)}
         onPressOut={() => animateShutter(1)}
         style={[
@@ -1136,17 +1112,16 @@ export function CameraControls(
             {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing || props.isDetecting)}
           </View>
         </View>
-        <View style={[styles.landscapeRail, adjustingOutline && styles.landscapeOutlineRail, {
+        <View style={[styles.landscapeRail, {
           top: insets.top + 6,
           bottom: insets.bottom + 6,
           [landscapeToolsEdge]: Math.max(insets[landscapeToolsEdge], 12),
         }]}>
           <ScrollView showsVerticalScrollIndicator={false} alwaysBounceVertical={false}
             contentContainerStyle={styles.landscapeShortcuts}>
-            {adjustingOutline ? <>
-              {button('完成調整', toggleOutlineLock, true, props.isCapturing)}
-              {outlineAdjustmentActions}
-            </> : <>
+            {adjustingOutline ? <View key="outline" collapsable={false} style={styles.landscapeRailButtons}>
+              {props.outlineActions}
+            </View> : <View key="camera" collapsable={false} style={styles.landscapeRailButtons}>
             <Pressable accessibilityRole="button"
               accessibilityState={{selected: props.smartCompositionActive, busy: props.isDetecting, disabled: smartDisabled}}
               disabled={smartDisabled} onPress={toggleSmartComposition}
@@ -1176,7 +1151,7 @@ export function CameraControls(
                 <Text numberOfLines={1} style={styles.landscapeShortcutLabel}>{label}</Text>
               </Pressable>;
             })}
-            </>}
+            </View>}
           </ScrollView>
         </View>
       </> : <View
@@ -1282,7 +1257,7 @@ const styles =
     landscapeEdgeControl: {position: 'absolute', top: 0, bottom: 0, justifyContent: 'center'},
     landscapeFlash: {position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 44, alignItems: 'center'},
     landscapeRail: {position: 'absolute', width: 76},
-    landscapeOutlineRail: {width: 104, padding: 4, borderRadius: 14, backgroundColor: 'rgba(17,19,22,0.94)'},
+    landscapeRailButtons: {gap: 4},
     landscapeShortcuts: {flexGrow: 1, justifyContent: 'center', gap: 4},
     landscapeShortcut: {minHeight: 44, paddingHorizontal: 4, flexDirection: 'row',
       justifyContent: 'center', alignItems: 'center', gap: 3, borderRadius: 12,
