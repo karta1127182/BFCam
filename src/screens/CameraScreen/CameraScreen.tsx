@@ -1,3 +1,5 @@
+import {recommendationRevision} from '../../components/RemoteCamera/remoteRecommendations';
+import type {SilhouettePlacementReader, SilhouettePlacementWriter} from '../../components/Silhouette/Silhouette';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {orientComposition} from '../../utils/compositionMirror';
 import {translate} from '../../i18n';
@@ -8,6 +10,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import type {PhotoGeometry, RetouchSettings} from '../../filters';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -17,7 +20,7 @@ import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
 import {
   ActivityIndicator, AppState, Linking, NativeModules, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
-import {Skia} from '@shopify/react-native-skia';
+import {ImageFormat, Skia} from '@shopify/react-native-skia';
 import Share from 'react-native-share';
 import {
   useCameraDevice,
@@ -33,6 +36,11 @@ import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
 import {CameraPreview, type ZoomCapabilities} from '../../components/Camera/CameraPreview';
 import {CameraControls} from '../../components/CameraControls/CameraControls';
 import {FirstLaunchGuide} from '../../components/Camera/FirstLaunchGuide';
+import type {RemoteOutline} from '../../components/RemoteCamera/RemoteCameraViewer';
+import {RemoteCamera, remoteCamera} from '../../components/RemoteCamera/RemoteCamera';
+import {RemoteCameraViewer} from '../../components/RemoteCamera/RemoteCameraViewer';
+import {createRemoteCameraSession, RemotePreviewSlot, RemoteScannerButton} from '../../components/RemoteCamera/RemoteCameraSession';
+import {remoteCameraControlProps} from '../../components/RemoteCamera/remoteCameraControlProps';
 import {VideoControls} from '../../components/Camera/VideoControls';
 import {GuideRenderer} from '../../components/GuideRenderer/GuideRenderer';
 import {CompositionOverlay} from '../../components/CompositionOverlay/CompositionOverlay';
@@ -45,7 +53,7 @@ import {PremiumTrialPanel} from '../../components/PremiumTrialPanel';
 import {compositionTemplates} from '../../templates';
 import {poseCatalog} from '../../silhouettes/catalog';
 import {foodAngleFromGravity, normalizeFoodComposition, type FoodAngle, type FoodComposition} from '../../utils/foodComposition';
-import {resolveScenario, type ScenarioPreset} from '../../scenarios';
+import {resolveScenario, scenarioPresets, type ScenarioPreset} from '../../scenarios';
 import type {SilhouetteDefinition} from '../../types/composition';
 import {
   normalizeFaceBounds,
@@ -78,6 +86,12 @@ import {compositionPlacementForPose} from '../../utils/posePlacement';
 import {autoCaptureCompositionMinimum, scoreFaceComposition} from '../../utils/compositionScore';
 
 export function CameraScreen() {
+  const [remoteSession] = useState(createRemoteCameraSession);
+  const remote = useSyncExternalStore(remoteSession.subscribeControls, remoteSession.getControls);
+  const hostOnly = () => Alert.alert('請在拍攝端操作', '這個功能需要在拍攝手機上開啟。');
+  const remoteOverrides = remote ? remoteCameraControlProps(remote, hostOnly) : undefined;
+  const remoteScanner = remoteCamera && <RemoteScannerButton session={remoteSession} viewing={!!remote} />;
+
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const [guideRequested, setGuideRequested] = useState(false);
@@ -311,15 +325,21 @@ export function CameraScreen() {
   const {canRequestPermission, requestPermission} = permission;
 
   const [useSeparateUltraWide, setUseSeparateUltraWide] = useState(false);
+  const [useSeparateTelephoto, setUseSeparateTelephoto] = useState(false);
+  const remoteMainZoom = useRef<number | null>(null);
   const cameraDevices = useCameraDevices();
   const separateUltraWide = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'ultra-wide-angle' && !candidate.isVirtualDevice);
+  const separateTelephoto = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'telephoto' && !candidate.isVirtualDevice);
+  const wideDevice = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'wide-angle' && !candidate.isVirtualDevice);
   const preferredDevice = useCameraDevice(
     position,
     position === 'back'
       ? {physicalDevices: ['ultra-wide-angle', 'wide-angle', 'telephoto']}
       : undefined,
   );
-  const device = position === 'back' && useSeparateUltraWide && separateUltraWide ? separateUltraWide : preferredDevice;
+  const telephotoActive = position === 'back' && useSeparateTelephoto && !!separateTelephoto;
+  const device = telephotoActive ? separateTelephoto
+    : position === 'back' && useSeparateUltraWide && separateUltraWide ? separateUltraWide : preferredDevice;
   const autoFoodAngle = !videoMode && appActive && !!device && foodComposition?.angle === 'auto';
   useEffect(() => {
     setDetectedFoodAngle(undefined);
@@ -405,6 +425,8 @@ export function CameraScreen() {
     setVideoHint('');
     setPosition(value => value === 'back' ? 'front' : 'back');
     setUseSeparateUltraWide(false);
+    setUseSeparateTelephoto(false);
+    remoteMainZoom.current = null;
     setFlashEnabled(false);
   };
 
@@ -555,13 +577,15 @@ export function CameraScreen() {
 
   const minimumZoom = zoomCapabilities?.minimum ?? device?.minZoom ?? 1;
 
-  const zoomDisplayFactor = zoomCapabilities?.displayFactor ?? 1;
+  const telephotoFactor = separateTelephoto?.focalLength && wideDevice?.focalLength
+    ? separateTelephoto.focalLength / wideDevice.focalLength : undefined;
+  const zoomDisplayFactor = (telephotoActive ? telephotoFactor : undefined) ?? zoomCapabilities?.displayFactor ?? 1;
 
   const maximumZoom = cameraMaximumZoom(minimumZoom,
     zoomCapabilities?.maximum ?? device?.maxZoom ?? 1, zoomDisplayFactor);
 
   const initialZoom = Math.min(
-    Math.max(useSeparateUltraWide && position === 'back' ? minimumZoom : 1 / zoomDisplayFactor, minimumZoom),
+    Math.max((useSeparateUltraWide || useSeparateTelephoto) && position === 'back' ? minimumZoom : 1 / zoomDisplayFactor, minimumZoom),
     maximumZoom,
   );
 
@@ -570,6 +594,13 @@ export function CameraScreen() {
     maximumZoom,
     initialZoom,
   );
+
+  useEffect(() => {
+    if (!cameraReady || telephotoActive || remoteMainZoom.current === null) return;
+    const target = remoteMainZoom.current;
+    remoteMainZoom.current = null;
+    setZoom(target / zoomDisplayFactor);
+  }, [cameraReady, setZoom, telephotoActive, zoomDisplayFactor]);
 
   const zoomOptions = useMemo(() => cameraZoomOptions(minimumZoom, maximumZoom, zoomDisplayFactor), [maximumZoom, minimumZoom, zoomDisplayFactor]);
 
@@ -604,12 +635,12 @@ export function CameraScreen() {
     description: `${baseTemplate.description} ${selectedPose.hint}`,
   };
 
-  const sampleFilterPreview = useCallback(async () => {
+  const sampleFilterPreview = useCallback(async (maximumSize = 240) => {
     const camera = cameraPreviewRef.current;
     if (!camera || !cameraReady || !appActive) return null;
     const frame = await camera.takeSnapshot();
     try {
-      const scale = Math.min(1, 240 / Math.max(frame.width, frame.height));
+      const scale = Math.min(1, maximumSize / Math.max(frame.width, frame.height));
       const thumbnail = await frame.resizeAsync(Math.max(1, Math.round(frame.width * scale)),
         Math.max(1, Math.round(frame.height * scale)));
       try {
@@ -729,6 +760,34 @@ export function CameraScreen() {
     photoOutput,
     recoverCaptureError,
   ]);
+
+  const outlinePlacementReader = useRef<SilhouettePlacementReader | null>(null);
+  const remoteOutlineWriter = useRef<SilhouettePlacementWriter | null>(null);
+  const registerRemoteOutlineWriter = useCallback((writer: SilhouettePlacementWriter | null) => {
+    remoteOutlineWriter.current = writer;
+  }, []);
+  const registerOutlinePlacement = useCallback((reader: SilhouettePlacementReader | null) => {
+    outlinePlacementReader.current = reader;
+  }, []);
+
+  const remoteFocusRef = useRef<((x: number, y: number) => void) | null>(null);
+
+  const sampleRemotePreview = useCallback(async () => {
+    if (!readyRef.current || (captureLock.current && video.state !== 'recording')) return null;
+    const frame = await sampleFilterPreview(640);
+    try {
+      return frame?.encodeToBase64(ImageFormat.JPEG, 60) ?? null;
+    } finally {
+      frame?.dispose();
+    }
+  }, [sampleFilterPreview, video.state]);
+
+  const sampleRemoteHostPreview = useCallback(async () => {
+    const nativeZoom = cameraPreviewRef.current?.controller?.zoom;
+    const zoom = typeof nativeZoom === 'number' ? nativeZoom * zoomDisplayFactor : null;
+    const jpeg = await sampleRemotePreview();
+    return jpeg ? {jpeg, zoom} : null;
+  }, [sampleRemotePreview, zoomDisplayFactor]);
 
   const handleLiveFacesDetected = useCallback((faces: TrackedFace[]) => {
     if (videoMode ? !videoGuides || !videoTrackingAvailable : !smartCompositionActive || !smartCompositionRuntimeRef.current.faceTracking) return;
@@ -1328,32 +1387,30 @@ export function CameraScreen() {
   /**
    * 編輯頁
    */
-  if (pendingPhotoPath) {
-    return (
-      <EditorScreen
-        path={pendingPhotoPath}
-        saving={isSavingEdit}
-        sharing={isSharingEdit}
-        initialFilterIndex={importedPhotoPath ? 0 : filterIndex}
-        initialFilterStrength={importedPhotoPath ? 1 : filterStrength}
-        importedPhoto={Boolean(importedPhotoPath)}
-        onCancel={() => {
-          setImportedPhotoPath(null);
-          setPendingPhotoPath(null);
-        }}
-        trialPanel={trialPanel}
-        onRequestPremium={() => requireAccess(pendingPhotoPath)}
-        onSave={saveEdit}
-        onShare={shareEdit}
-      />
-    );
-  }
+  const editor = pendingPhotoPath ? (
+    <EditorScreen
+      path={pendingPhotoPath}
+      saving={isSavingEdit}
+      sharing={isSharingEdit}
+      initialFilterIndex={importedPhotoPath ? 0 : filterIndex}
+      initialFilterStrength={importedPhotoPath ? 1 : filterStrength}
+      importedPhoto={Boolean(importedPhotoPath)}
+      onCancel={() => {
+        setImportedPhotoPath(null);
+        setPendingPhotoPath(null);
+      }}
+      trialPanel={trialPanel}
+      onRequestPremium={() => requireAccess(pendingPhotoPath)}
+      onSave={saveEdit}
+      onShare={shareEdit}
+    />
+  ) : null;
 
   /**
    * 權限畫面
    */
   if (!permission.hasPermission) {
-    return (
+    return editor ?? (
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.message}>
           <View style={styles.messageCard}>
@@ -1377,7 +1434,7 @@ export function CameraScreen() {
    * 找不到相機
    */
   if (!device) {
-    return (
+    return editor ?? (
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.message}>
           <View style={styles.messageCard}>
@@ -1403,105 +1460,23 @@ export function CameraScreen() {
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
   const videoPreviewWidth = Math.max(1, Math.min(viewfinderSize.width - 2, (viewfinderSize.height - 2) * videoAspect));
   const showPoseCoaching = !selectedGuidedScene && silhouetteVisible && !foodComposition && selectedPose.category === '人物';
-  const compositionHint = autoCountdown > 0 ? '' : isDetecting ? '偵測中…'
-    : smartCompositionActive ? smartHint || sceneDetectionNotice || '請依構圖參考線調整取景'
-    : guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '';
-
-  return (
-    <View style={styles.container}>
-      <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
-      <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>{trialPanel}</View>
-      <View style={[styles.viewfinder, landscapePhoto ? styles.landscapeViewfinder :
-        {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8},
-        Platform.OS === 'android' && !landscapePhoto && !videoMode && styles.portraitPhotoViewfinder]}
-        onLayout={event => {
-          const {width, height} = event.nativeEvent.layout;
-          setViewfinderSize(current => current.width === width && current.height === height ? current : {width, height});
-        }}>
-        <View style={videoMode ? {width: videoPreviewWidth, height: videoPreviewWidth / videoAspect} : StyleSheet.absoluteFill}>
-        <View
-          style={styles.cameraFill}
-          pointerEvents={
-            !landscapePhoto && !videoMode && (!smartCompositionActive || usesSelectedPose) && !foodComposition && !silhouetteLocked &&
-            visibleSilhouette
-              ? 'none'
-              : 'auto'
-          }>
-          <CameraPreview
-            key={device.id}
-            previewRef={cameraPreviewRef}
-            restartRequest={cameraRestartRequest}
-            onConfigured={markConfigured}
-            onStopped={markStopped}
-            onError={handlePreviewError}
-            onZoomCapabilities={setZoomCapabilities}
-            onLiveFacesDetected={handleLiveFacesDetected}
-            onLiveFaceDetectionError={handleLiveFaceDetectionError}
-            liveFaceDetectionEnabled={videoMode ? videoTrackingAttached : smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking}
-            device={device}
-            photoOutput={photoOutput}
-            filterIndex={filterIndex}
-            filterStrength={filterStrength}
-            videoOutput={videoMode ? videoOutput : undefined}
-            lockConfiguration={videoBusy}
-            pinchGesture={pinchGesture}
-            torchEnabled={flashEnabled && device.hasTorch}
-            zoom={zoom}
-            isActive={appActive}
-          />
-        </View>
-
-        {videoMode ? videoGuides && <>
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={compositionTemplates[0].guides} /></View>
-          <SmartCompositionHint text={videoHint} notice="" />
-        </> : <>
-        <CompositionOverlay
-          foodComposition={foodComposition}
-          detectedFoodAngle={detectedFoodAngle}
-          template={smartCompositionActive ? baseTemplate : template}
-          referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
-          showPendingScore={androidSmartComposition}
-          guidesVisible={guideVisible}
-          silhouetteVisible={visibleSilhouette}
-          silhouetteOpacity={overlayOpacity}
-          silhouetteLocked={silhouetteLocked}
-          silhouetteResetKey={silhouetteResetKey}
-          detectedFaces={detectedFaces}
-          smartGeometry={smartGeometry}
-          smartCompositionActive={smartCompositionActive || isDetecting}
-          mirrored={position === 'front'}
-          cameraZoom={zoom}
-          followZoom={followZoom}
-        />
-
-        {autoCountdown > 0 && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoCountdownOverlay]}>
-          <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{autoCountdown}</Text>
-        </View>}
-
-        {(!landscapePhoto || landscapeToolsVisible) && <RecommendationPanel
-        landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
-        analyzing={landscapePhoto && isDetecting}
-        personCount={recommendedPosePersonCount}
-        templateId={baseTemplate.id}
-        onSelectPose={value => {
-          selectPose(value);
-          if (landscapePhoto) {
-            smartCompositionRuntimeRef.current.faceTracking = true;
-            setLandscapeToolsVisible(false);
-          }
-        }}
-        recommendations={
-          recommendations
-        }
-        onDismiss={() => {
-          /**
-           * 關閉智慧構圖推薦時，
-           * 同時清除偵測框。
-           */
-          if (landscapePhoto) setLandscapeToolsVisible(false);
-          else clearSmartComposition();
-        }}
-        onApply={recommendation => {
+  const toggleUltraWide = position === 'back' && separateUltraWide && separateUltraWide.id !== preferredDevice?.id && (useSeparateUltraWide || minimumZoom * zoomDisplayFactor >= .9) ? () => {
+          if (captureLock.current || !readyRef.current) return;
+          markStopped(); setFlashEnabled(false); setCameraError('');
+          resetSmartComposition();
+          setUseSeparateTelephoto(false);
+          setUseSeparateUltraWide(value => !value);
+        } : undefined;
+  const toggleRemoteTelephoto = position === 'back' && separateTelephoto && separateTelephoto.id !== preferredDevice?.id ? () => {
+    if (captureLock.current || !readyRef.current) return;
+    markStopped();
+    setFlashEnabled(false);
+    setCameraError('');
+    resetSmartComposition();
+    setUseSeparateUltraWide(false);
+    setUseSeparateTelephoto(value => !value);
+  } : undefined;
+  const applySmartRecommendation = (recommendation: CompositionRecommendation) => {
           setFoodComposition(null);
           setTemplateIndex(
             recommendation.templateIndex,
@@ -1550,7 +1525,150 @@ export function CameraScreen() {
           setSilhouetteResetKey(
             value => value + 1,
           );
+  };
+  const backToSmartComposition = () => {
+    setRecommendedPosePersonCount(null);
+    if (!recommendations.length) detectComposition();
+  };
+  const remoteRecommendationRevision = recommendationRevision(recommendations);
+  const readRemoteOutline = (): RemoteOutline | null => {
+    if (!(visibleSilhouette && !foodComposition && (usesSelectedPose || !(smartCompositionActive || isDetecting)))) return null;
+    const placement = outlinePlacementReader.current?.();
+    if (!placement || placement.viewport.width <= 0 || placement.viewport.height <= 0) return null;
+    const {viewport, centerX, centerY, width, height, scale, rotation, mirrored} = placement;
+    return {
+      variant: template.silhouette.variant,
+      x: centerX / viewport.width, y: centerY / viewport.height,
+      width: width * scale / viewport.width, height: height * scale / viewport.height,
+      rotation, mirrored: !!mirrored, opacity: overlayOpacity, scale: placement.gestureScale ?? 1,
+    };
+  };
+  const compositionHint = autoCountdown > 0 ? '' : isDetecting ? '偵測中…'
+    : smartCompositionActive ? smartHint || sceneDetectionNotice || '請依構圖參考線調整取景'
+    : guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '';
+
+  const remoteCapturePaused = !appActive || Boolean(editor || trial.plansVisible);
+  const samplePausedPreview = async () => null;
+  const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
+    <View style={styles.container}>
+      <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
+      <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>
+        {trialPanel}
+      </View>
+      <View style={[styles.viewfinder, landscapePhoto ? styles.landscapeViewfinder :
+        {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8},
+        Platform.OS === 'android' && !landscapePhoto && !videoMode && styles.portraitPhotoViewfinder]}
+        onLayout={event => {
+          const {width, height} = event.nativeEvent.layout;
+          setViewfinderSize(current => current.width === width && current.height === height ? current : {width, height});
+        }}>
+        <View style={videoMode ? {width: videoPreviewWidth, height: videoPreviewWidth / videoAspect} : StyleSheet.absoluteFill}>
+        {remote ? <>
+          <RemotePreviewSlot session={remoteSession} />
+          {remote.camera?.recommendation && <RecommendationPanel
+            landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
+            step={remote.camera.recommendation.step}
+            analyzing={remote.camera.recommendation.analyzing}
+            hint={remote.camera.recommendation.hint}
+            recommendations={remote.camera.recommendation.choices}
+            personCount={remote.camera.recommendation.personCount}
+            templateId={remote.camera.template}
+            onBack={() => remote.send('smart-back')}
+            onRetry={() => remote.send('smart-retry')}
+            onDismiss={() => remote.send('smart-dismiss')}
+            onSelectPose={selected => remote.send(`pose/${selected}`)}
+            onApply={choice => {
+              const menu = remote.camera?.recommendation;
+              if (menu) remote.send(`recommend/${menu.revision}/${menu.choices.indexOf(choice)}`);
+            }}
+          />}
+        </> : <>
+        <View
+          style={styles.cameraFill}
+          pointerEvents={
+            !landscapePhoto && !videoMode && (!smartCompositionActive || usesSelectedPose) && !foodComposition && !silhouetteLocked &&
+            visibleSilhouette
+              ? 'none'
+              : 'auto'
+          }>
+          <CameraPreview
+            key={device.id}
+            previewRef={cameraPreviewRef}
+            remoteFocusRef={remoteFocusRef}
+            restartRequest={cameraRestartRequest}
+            onConfigured={markConfigured}
+            onStopped={markStopped}
+            onError={handlePreviewError}
+            onZoomCapabilities={setZoomCapabilities}
+            onLiveFacesDetected={handleLiveFacesDetected}
+            onLiveFaceDetectionError={handleLiveFaceDetectionError}
+            liveFaceDetectionEnabled={videoMode ? videoTrackingAttached : smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking}
+            device={device}
+            photoOutput={photoOutput}
+            filterIndex={filterIndex}
+            filterStrength={filterStrength}
+            videoOutput={videoMode ? videoOutput : undefined}
+            lockConfiguration={videoBusy}
+            pinchGesture={pinchGesture}
+            torchEnabled={flashEnabled && device.hasTorch}
+            zoom={zoom}
+            isActive={appActive}
+          />
+        </View>
+
+        {videoMode ? videoGuides && <>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={compositionTemplates[0].guides} /></View>
+          <SmartCompositionHint text={videoHint} notice="" />
+        </> : <>
+        <CompositionOverlay
+          foodComposition={foodComposition}
+          detectedFoodAngle={detectedFoodAngle}
+          template={smartCompositionActive ? baseTemplate : template}
+          referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
+          showPendingScore={androidSmartComposition}
+          guidesVisible={guideVisible}
+          silhouetteVisible={visibleSilhouette}
+          onOutlinePlacementReader={registerOutlinePlacement}
+          onOutlinePlacementWriter={registerRemoteOutlineWriter}
+          silhouetteOpacity={overlayOpacity}
+          silhouetteLocked={silhouetteLocked}
+          silhouetteResetKey={silhouetteResetKey}
+          detectedFaces={detectedFaces}
+          smartGeometry={smartGeometry}
+          smartCompositionActive={smartCompositionActive || isDetecting}
+          mirrored={position === 'front'}
+          cameraZoom={zoom}
+          followZoom={followZoom}
+        />
+
+        {autoCountdown > 0 && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoCountdownOverlay]}>
+          <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{autoCountdown}</Text>
+        </View>}
+
+        {(!landscapePhoto || landscapeToolsVisible) && <RecommendationPanel
+        landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
+        analyzing={landscapePhoto && isDetecting}
+        personCount={recommendedPosePersonCount}
+        templateId={baseTemplate.id}
+        onSelectPose={value => {
+          selectPose(value);
+          if (landscapePhoto) {
+            smartCompositionRuntimeRef.current.faceTracking = true;
+            setLandscapeToolsVisible(false);
+          }
         }}
+        recommendations={
+          recommendations
+        }
+        onDismiss={() => {
+          /**
+           * 關閉智慧構圖推薦時，
+           * 同時清除偵測框。
+           */
+          if (landscapePhoto) setLandscapeToolsVisible(false);
+          else clearSmartComposition();
+        }}
+        onApply={applySmartRecommendation}
         />}
 
         {!landscapePhoto && (showPoseCoaching ? <PoseCoaching
@@ -1561,11 +1679,15 @@ export function CameraScreen() {
           initiallyCollapsed
         /> : <SmartCompositionHint text={compositionHint} />)}
         </>}
+        </>}
         </View>
       </View>
 
       {saveNotice && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}>{saveNotice === 'saved' && <Check size={18} color={colors.success} />}
         <Text style={styles.saveNoticeText}>{saveNotice === 'failed' ? '影片未儲存' : '已儲存至 BFCam 相簿'}</Text></View>}
+      {videoMode && <View pointerEvents="box-none" style={[styles.videoRemoteActions, {top: insets.top + 8, right: insets.right + 8}]}>
+        {remoteAction}
+      </View>}
       {videoMode ? <VideoControls
         state={video.state}
         ready={cameraReady}
@@ -1609,6 +1731,7 @@ export function CameraScreen() {
         onOpenLibrary={photoPicker ? openPhotoLibrary : undefined}
         onShowOnboarding={() => {setLandscapeToolsVisible(false); setGuideRequested(true);}}
         onDockHeight={setDockHeight}
+        remoteCameraAction={remoteAction}
         noticeOffset={bannerHeight - insets.top + 8}
         foodComposition={foodComposition}
         detectedFoodAngle={detectedFoodAngle}
@@ -1662,12 +1785,7 @@ export function CameraScreen() {
         zoomDisplayFactor={zoomDisplayFactor}
         onZoom={setZoom}
         ultraWideActive={position === 'back' && useSeparateUltraWide}
-        onToggleUltraWide={position === 'back' && separateUltraWide && separateUltraWide.id !== preferredDevice?.id && (useSeparateUltraWide || minimumZoom * zoomDisplayFactor >= .9) ? () => {
-          if (captureLock.current || !readyRef.current) return;
-          markStopped(); setFlashEnabled(false); setCameraError('');
-          resetSmartComposition();
-          setUseSeparateUltraWide(value => !value);
-        } : undefined}
+        onToggleUltraWide={toggleUltraWide}
         template={template}
 
         /**
@@ -1784,12 +1902,139 @@ export function CameraScreen() {
             value => !value,
           )
         }
+        {...remoteOverrides}
       />}
     </View>
+  );
+
+  return (
+    <RemoteCamera
+      scannerAction={remoteScanner} viewing={!!remote}
+      active={Platform.OS === 'android'}
+      guides={guideVisible && !foodComposition ? (smartCompositionActive ? baseTemplate : template).guides : []}
+      readOutline={readRemoteOutline}
+      cameraState={{
+        remoteVideo: video.state === 'recording' ? 'recording'
+          : remoteCapturePaused || (videoMode && (!cameraReady || video.state !== 'idle')) ? 'paused' : 'available',
+        template: baseTemplate.id, templateIds: compositionTemplates.map(option => option.id), zoom: zoomLevel * zoomDisplayFactor,
+        zoomOptions: zoomOptions.map(value => value * zoomDisplayFactor),
+        minZoom: minimumZoom * zoomDisplayFactor, maxZoom: maximumZoom * zoomDisplayFactor,
+        fastZoom: true, focusSupported: device.supportsFocusMetering, facing: position, ultraWide: !!toggleUltraWide, telephoto: !!toggleRemoteTelephoto, telephotoActive,
+        flash: flashEnabled, canUseFlash: !!(device.hasFlash || device.hasTorch),
+        guideVisible, silhouetteVisible: visibleSilhouette, mirrorGuide: compositionMirrored,
+        followZoom, opacity: overlayOpacity, smart: smartCompositionActive, filterIndex, filterStrength,
+        recommendation: isDetecting || recommendations.length > 0 || recommendedPosePersonCount !== null ? {
+          step: isDetecting ? 'scene' : recommendations.length > 0 ? 'composition' : 'pose',
+          analyzing: isDetecting, choices: recommendations,
+          personCount: recommendedPosePersonCount, hint: smartHint, revision: remoteRecommendationRevision,
+        } : undefined,
+        scenario: activeScenarioId, pose, ultraWideActive: position === 'back' && useSeparateUltraWide,
+      }}
+      onAdjustment={action => {
+        if (action === 'video-stop') {
+          if (video.state === 'recording') void video.stop();
+          return;
+        }
+        if (remoteCapturePaused) return;
+        if (action === 'video-start') {
+          if (videoMode) {
+            if (video.state === 'idle') void video.start();
+          } else if (!isDetecting && autoCountdown === 0) void openVideoMode(true);
+          return;
+        }
+        if (videoMode) return;
+        if (action === 'guides') setGuideVisible(value => !value);
+        else if (action === 'outline') setSilhouetteVisible(value => !value);
+        else if (action === 'next-guide') selectTemplate((templateIndex + 1) % compositionTemplates.length);
+        else if (action === 'mirror-outline' && !foodComposition) setPoseMirrored(value => !value);
+        else if (action === 'flip') flipCamera();
+        else if (action === 'ultrawide') toggleUltraWide?.();
+        else if (action === 'telephoto') toggleRemoteTelephoto?.();
+        else if (action === 'flash' && readyRef.current && (device.hasFlash || device.hasTorch)) setFlashEnabled(value => !value);
+        else if (action === 'smart-dismiss') clearSmartComposition();
+        else if (action === 'smart-retry') detectComposition();
+        else if (action === 'smart-back') backToSmartComposition();
+        else if (action.startsWith('recommend/')) {
+          const [, revision, selection] = action.split('/');
+          const choice = recommendations[Number(selection)];
+          if (revision === remoteRecommendationRevision && choice) applySmartRecommendation(choice);
+        } else if (action === 'smart') {
+          if (smartCompositionActive) clearSmartComposition();
+          else detectComposition();
+        } else if (action === 'opacity') setOverlayOpacity(value => value >= 0.8 ? 0.2 : value + 0.2);
+        else if (action.startsWith('pose/')) {
+          const picked = poseCatalog.find(option => option.id === action.slice(5));
+          if (picked) selectPose(picked.id);
+        } else if (action.startsWith('scenario/')) {
+          const picked = scenarioPresets.find(option => option.id === action.slice(9));
+          if (picked) applyScenario(picked);
+        } else if (action.startsWith('filter/')) {
+          const index = Number(action.slice(7));
+          if (Number.isInteger(index) && index >= 0 && index < filters.length) {
+            setFilterIndex(index);
+            setActiveScenarioId(null);
+          }
+        } else if (action.startsWith('strength/')) {
+          const strength = Number(action.slice(9)) / 100;
+          if (Number.isFinite(strength) && strength >= 0 && strength <= 1) {
+            setFilterStrength(strength);
+            setActiveScenarioId(null);
+          }
+        } else if (action === 'mirror-guide') {
+          setCompositionMirrored(value => !value);
+          setSilhouetteAnchor(anchor => ({...anchor, x: 1 - anchor.x}));
+          setGuideVisible(true);
+          const runtime = smartCompositionRuntimeRef.current;
+          if (runtime.liveSilhouette) runtime.liveSilhouette = {...runtime.liveSilhouette, x: 1 - runtime.liveSilhouette.x};
+          runtime.tracking = createLiveComposition();
+          clearAutoCountdown();
+        } else if (action === 'follow') setFollowZoom(value => !value);
+        else if (action === 'rotate-left' || action === 'rotate-right') setSilhouetteRotationOffset(value => normalizeRotation(value + (action === 'rotate-left' ? -15 : 15)));
+        else if (action === 'reset-outline') {
+          setPoseMirrored(false);
+          setSilhouetteRotationOffset(0);
+          setSilhouetteResetKey(value => value + 1);
+        }
+        else if (action.startsWith('template/')) {
+          const index = compositionTemplates.findIndex(option => option.id === action.slice(9));
+          if (index >= 0) selectTemplate(index);
+        } else if (action.startsWith('zoom/')) {
+          const value = Number(action.slice(5));
+          if (Number.isFinite(value) && value > 0) {
+            if (telephotoActive && value < minimumZoom * zoomDisplayFactor && toggleRemoteTelephoto) {
+              remoteMainZoom.current = value;
+              toggleRemoteTelephoto();
+            } else {
+              setZoom(value / zoomDisplayFactor);
+            }
+          }
+        } else if (action.startsWith('focus/')) {
+          const [x, y] = action.slice(6).split('/').map(Number);
+          if (readyRef.current && Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+            remoteFocusRef.current?.(x, y);
+          }
+        } else if (action.startsWith('placement/')) {
+          const [x, y, scale] = action.slice(10).split('/').map(Number);
+          if ([x, y, scale].every(Number.isFinite) && x >= 0 && x <= 1 && y >= 0 && y <= 1 && scale >= 0.5 && scale <= 2) {
+            remoteOutlineWriter.current?.(x, y, scale);
+          }
+        }
+      }}
+      sample={remoteCapturePaused ? samplePausedPreview : sampleRemoteHostPreview}
+      capture={async () => {
+        if (!remoteCapturePaused && !videoMode) await capture();
+      }}
+    >
+      {remoteAction => <>
+        {remoteCamera && <RemoteCameraViewer transport={remoteCamera} session={remoteSession} sample={sampleRemotePreview} />}
+        {renderCamera(remoteAction)}
+      </>}
+    </RemoteCamera>
   );
 }
 
 const styles = StyleSheet.create({
+  videoRemoteActions: {position: 'absolute', zIndex: 5},
   autoCountdownOverlay: {alignItems: 'center', justifyContent: 'center'},
   autoCountdownText: {color: colors.text, fontSize: 72, fontWeight: '800', textShadowColor: colors.background,
     textShadowOffset: {width: 0, height: 2}, textShadowRadius: 10},

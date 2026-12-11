@@ -11,6 +11,7 @@ type Props = {
   mode?: 'picture' | 'video';
   mute?: boolean;
   videoQuality?: VideoQuality;
+  remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>;
   cameraRef: React.RefObject<CameraView | null>;
   onConfigured: () => void;
   onStopped: () => void;
@@ -25,7 +26,7 @@ type Props = {
   previewFilterMatrix: number[];
 };
 
-export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
+export function CameraPreview({cameraRef, remoteFocusRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
   const [cameraStarted, setCameraStarted] = useState(false);
   const [capabilities, setCapabilities] = useState(fallbackCameraCapabilities);
   const [expoZoom, setExpoZoom] = useState(0);
@@ -156,21 +157,21 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
     }
   }, [isActive, onStopped]);
 
-  const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
-    if (!success || !cameraStarted) return;
+  const focusAt = useCallback((x: number, y: number) => {
+    if (!cameraStarted) return;
     if (focusTimer.current) clearTimeout(focusTimer.current);
     if (!capabilities.focusSupported || !layout.current.width || !layout.current.height) {
       setFocusMessage('目前無法使用點按對焦。');
       focusTimer.current = setTimeout(() => setFocusMessage(''), 1800);
       return;
     }
-    const point = {x: event.x, y: event.y};
+    const point = {x: x * layout.current.width, y: y * layout.current.height};
     const request = ++focusRequest.current;
     setFocusPoint(point);
     setFocusMessage('對焦中…');
     const focus = meteringLocked
-      ? cameraRef.current?.lockBFCamAsync(point.x / layout.current.width, point.y / layout.current.height, false)
-      : (cameraRef.current as BFCamCamera | null)?.focusBFCamAsync?.(point.x / layout.current.width, point.y / layout.current.height);
+      ? cameraRef.current?.lockBFCamAsync(x, y, false)
+      : (cameraRef.current as BFCamCamera | null)?.focusBFCamAsync?.(x, y);
     void focus?.then(accepted => {
       if (accepted) setMeteringLocked(false);
       if (!mounted.current || request !== focusRequest.current) return;
@@ -182,7 +183,15 @@ export function CameraPreview({cameraRef, onConfigured, onStopped, onError, onZo
       if (!mounted.current || request !== focusRequest.current) return;
       focusTimer.current = setTimeout(() => {setFocusPoint(null); setFocusMessage('');}, 1500);
     });
-  }), [cameraRef, cameraStarted, capabilities.focusSupported, meteringLocked]);
+  }, [cameraRef, cameraStarted, capabilities.focusSupported, meteringLocked]);
+  useEffect(() => {
+    if (!remoteFocusRef) return;
+    remoteFocusRef.current = focusAt;
+    return () => {remoteFocusRef.current = null;};
+  }, [focusAt, remoteFocusRef]);
+  const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
+    if (success) focusAt(event.x / layout.current.width, event.y / layout.current.height);
+  }), [focusAt]);
   const lockGesture = useMemo(() => Gesture.LongPress().minDuration(550).runOnJS(true).onStart(event => {
     if (!cameraStarted || !capabilities.focusSupported || !layout.current.width || !layout.current.height) return;
     const request=++focusRequest.current;

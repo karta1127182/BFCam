@@ -14,6 +14,8 @@
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "允許 BFCam 將照片與影片儲存到相簿。",
         "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": true},
+        "NSLocalNetworkUsageDescription": "允許 BFCam 與同一個 Wi-Fi 上的手機分享取景並接收快門指令。",
         "NSMotionUsageDescription": "允許 BFCam 使用裝置方向顯示拍攝水平儀。"
       }
     },

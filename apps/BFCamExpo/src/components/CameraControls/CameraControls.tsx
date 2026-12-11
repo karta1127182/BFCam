@@ -9,7 +9,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, BookOpen, Layers, Timer, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, BookOpen, Layers, Timer, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Video, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
@@ -46,6 +46,7 @@ const FAVORITE_POSES_KEY = '@bfcam/favorite-poses/v1';
 const RECENT_POSES_KEY = '@bfcam/recent-poses/v1';
 
 type Props = {
+  remoteControl?: boolean;
   landscapePhoto?: boolean;
   landscapeShutterEdge?: 'left' | 'right';
   landscapeToolsVisible?: boolean;
@@ -107,6 +108,8 @@ type Props = {
   zoomDisplayFactor: number;
   onZoom: (zoom: number) => void;
   ultraWideActive?: boolean;
+  telephotoActive?: boolean;
+  onToggleTelephoto?: () => void;
   ultraWideLabel?: string;
   onToggleUltraWide?: () => void;
 
@@ -121,6 +124,8 @@ type Props = {
 
   onCapture: () => void;
   onLongPressShutter?: () => void;
+  onStartRemoteVideo?: () => void;
+  remoteRecording?: boolean;
   onCycleCaptureDelay: () => void;
 
   /**
@@ -400,8 +405,8 @@ export function CameraControls(
     const factor = zoom * props.zoomDisplayFactor;
     return Math.abs(factor - 1) < .01 || Math.abs(factor - 2) < .01;
   });
-  const visibleZoomOptions = isIOS ? (commonZoom.length ? commonZoom : props.zoomOptions.slice(0, 1)) : props.zoomOptions;
-  const hasZoomControls = Boolean(props.onToggleUltraWide) || visibleZoomOptions.length > 0;
+  const visibleZoomOptions = isIOS && !props.remoteControl ? (commonZoom.length ? commonZoom : props.zoomOptions.slice(0, 1)) : props.zoomOptions;
+  const hasZoomControls = Boolean(props.onToggleUltraWide || props.onToggleTelephoto) || visibleZoomOptions.length > 0;
   const zoomDisabled = !props.cameraReady || props.isCapturing;
   const closestZoom = visibleZoomOptions.reduce<number | undefined>((closest, option) =>
     closest === undefined || Math.abs(option - props.zoomLevel) < Math.abs(closest - props.zoomLevel)
@@ -433,6 +438,13 @@ export function CameraControls(
       </View> : <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>
         {props.ultraWideLabel ?? '超廣角'}
       </Text>}
+    </Pressable>}
+    {props.onToggleTelephoto && <Pressable accessibilityRole="button" accessibilityLabel="長焦"
+      accessibilityState={{selected: props.telephotoActive, disabled: zoomDisabled}}
+      disabled={zoomDisabled} onPress={props.onToggleTelephoto} style={styles.floatingZoomTarget}>
+      <View style={[styles.floatingZoomCircle, props.telephotoActive && styles.floatingZoomSelected]}>
+        <Text style={[styles.floatingZoomText, props.telephotoActive && styles.floatingZoomTextSelected]}>長焦</Text>
+      </View>
     </Pressable>}
     {visibleZoomOptions.map(zoom => {
       const displayedZoom = zoom * props.zoomDisplayFactor;
@@ -888,11 +900,14 @@ export function CameraControls(
   </>;
 
   const shutterDisabled = props.isCapturing || !props.cameraReady;
+  const remoteVideoAction = props.onStartRemoteVideo
+    ? cameraAction('開始錄影', Video, props.onStartRemoteVideo, false, shutterDisabled)
+    : null;
   const shutter = (
     <Animated.View style={{transform: [{scale: shutterScale}]}}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="拍照"
+        accessibilityLabel={props.remoteRecording ? '停止錄影' : '拍照'}
         accessibilityState={{disabled: shutterDisabled}}
         disabled={shutterDisabled}
         accessibilityHint={props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
@@ -906,11 +921,12 @@ export function CameraControls(
         onPressOut={() => animateShutter(1)}
         style={[
           styles.shutterOuter,
+          props.remoteRecording && styles.recordingShutterOuter,
           isIOS && styles.iosShutterOuter,
           props.smartCompositionReady && styles.shutterReady,
           shutterDisabled && styles.disabled,
         ]}>
-        <View style={[styles.shutterInner, props.smartCompositionReady && styles.shutterInnerReady]} />
+        <View style={props.remoteRecording ? styles.stopSquare : [styles.shutterInner, props.smartCompositionReady && styles.shutterInnerReady]} />
       </Pressable>
     </Animated.View>
   );
@@ -986,7 +1002,9 @@ export function CameraControls(
         </View>}
         <View pointerEvents="box-none"
           style={[styles.landscapeEdgeControl, {[landscapeShutterEdge]: Math.max(insets[landscapeShutterEdge], 12)}]}>
-          <View pointerEvents="box-none" style={styles.landscapeFlash}>{props.landscapeFlashControl}</View>
+          <View pointerEvents="box-none" style={styles.landscapeFlash}>
+            {props.remoteControl ? remoteVideoAction : props.landscapeFlashControl}
+          </View>
           {shutter}
           <View pointerEvents="box-none" style={styles.landscapeFlip}>
             {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing || props.isDetecting)}
@@ -1053,7 +1071,7 @@ export function CameraControls(
           style={
             [styles.shutterRow, isIOS && styles.iosShutterRow]
           }>
-          {isIOS ? cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting)
+          {isIOS ? props.remoteControl ? (remoteVideoAction ?? <View style={{width: 44}} pointerEvents="none" />) : cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting)
           : cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
             props.flashEnabled ? Zap : ZapOff,
@@ -1430,6 +1448,8 @@ const styles =
       elevation: 7,
     },
 
+    recordingShutterOuter: {alignItems: 'center', justifyContent: 'center'},
+    stopSquare: {width: 26, height: 26, borderRadius: 6, backgroundColor: '#F45961'},
     shutterInner: {
       flex: 1,
 

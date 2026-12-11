@@ -2,7 +2,7 @@ import {View} from '../../i18n/components';
 import React, {useState} from 'react';
 import {LayoutChangeEvent, StyleSheet} from 'react-native';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
-import {Silhouette} from '../Silhouette/Silhouette';
+import {type SilhouettePlacementWriter, Silhouette} from '../Silhouette/Silhouette';
 import {DetectionOverlay} from '../DetectionOverlay/DetectionOverlay';
 import {CompositionScoreBadge} from '../CompositionScoreBadge/CompositionScoreBadge';
 import {scoreFaceComposition} from '../../utils/compositionScore';
@@ -20,6 +20,7 @@ type Props = {
   template: CompositionTemplate;
   guidesVisible: boolean;
   silhouetteVisible: boolean;
+  onOutlinePlacementWriter?: (writer: SilhouettePlacementWriter | null) => void;
   silhouetteOpacity: number;
   silhouetteLocked: boolean;
   silhouetteResetKey: number;
@@ -56,6 +57,7 @@ export function CompositionOverlay(props: Props) {
           cameraZoom={props.cameraZoom}
           followZoom={props.followZoom}
           onPlacementReader={props.onOutlinePlacementReader}
+          onPlacementWriter={props.onOutlinePlacementWriter}
         />
       )}
       {props.smartCompositionActive && props.silhouetteVisible && props.subjectGeometry && <PoseDetectionOverlay geometry={props.subjectGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}

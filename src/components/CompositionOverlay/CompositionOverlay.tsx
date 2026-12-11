@@ -2,7 +2,7 @@ import {View} from '../../i18n/components';
 import React, {useState} from 'react';
 import {LayoutChangeEvent, StyleSheet} from 'react-native';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
-import {Silhouette} from '../Silhouette/Silhouette';
+import {type SilhouettePlacementWriter, Silhouette, type SilhouettePlacementReader} from '../Silhouette/Silhouette';
 import {FoodCompositionDrawing} from '../FoodComposition/FoodCompositionDrawing';
 import type {FoodAngle, FoodComposition} from '../../utils/foodComposition';
 import {DetectionOverlay} from '../DetectionOverlay/DetectionOverlay';
@@ -23,6 +23,8 @@ type Props = {
   showPendingScore?: boolean;
   guidesVisible: boolean;
   silhouetteVisible: boolean;
+  onOutlinePlacementWriter?: (writer: SilhouettePlacementWriter | null) => void;
+  onOutlinePlacementReader?: (reader: SilhouettePlacementReader | null) => void;
   silhouetteOpacity: number;
   silhouetteLocked: boolean;
   silhouetteResetKey: number;
@@ -62,6 +64,8 @@ export function CompositionOverlay(props: Props) {
           resetKey={props.silhouetteResetKey}
           cameraZoom={props.cameraZoom}
           followZoom={props.followZoom}
+          onPlacementReader={props.onOutlinePlacementReader}
+          onPlacementWriter={props.onOutlinePlacementWriter}
         />
       )}
     </View>

@@ -14,12 +14,15 @@ extension CameraView {
     let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera], mediaType: .video, position: device.position).devices
     let main = devices.first { $0.deviceType == .builtInWideAngleCamera }
     let ultra = devices.first { $0.deviceType == .builtInUltraWideCamera }
+    let tele = devices.first { $0.deviceType == .builtInTelephotoCamera }
     // FOV derives from the active formats, so the label follows hardware rather than a fixed 0.5x.
     let radians = Double.pi / 360
     let factor = main.map { tan(Double($0.activeFormat.videoFieldOfView) * radians) / tan(Double(device.activeFormat.videoFieldOfView) * radians) } ?? 1
     var result: [String: Any] = ["previewFrames": true, "minimumExposure": Double(device.minExposureTargetBias), "maximumExposure": Double(device.maxExposureTargetBias), "minimum": Double(device.minAvailableVideoZoomFactor), "maximum": Double(device.maxAvailableVideoZoomFactor), "displayFactor": factor, "hasFlash": device.hasFlash, "focusSupported": device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.autoFocus)]
-    result["mainLens"] = main?.localizedName
-    result["ultraWideLens"] = ultra?.localizedName
+    result["mainLens"] = main?.deviceType.rawValue
+    result["ultraWideLens"] = ultra?.deviceType.rawValue
+    result["telephotoLens"] = tele?.deviceType.rawValue
+    result["telephotoActive"] = device.deviceType == .builtInTelephotoCamera
     return result
   }
 
@@ -98,7 +101,7 @@ extension CameraView {
     }
   }
 
-  func bfcamPreview(_ promise: Promise) {
+  func bfcamPreview(_ promise: Promise, remote: Bool = false) {
     let aspect = bounds.width / max(1, bounds.height)
     let orientation = ExpoCameraUtils.videoOrientation(for: deviceOrientation)
     sessionQueue.async { [weak self] in
@@ -107,7 +110,7 @@ extension CameraView {
         promise.reject("BFCAM_PREVIEW_UNAVAILABLE", "此鏡頭無法同時提供分析預覽")
         return
       }
-      frames.setSampling(true)
+      frames.setSampling(true, remote: remote)
       frames.output.connection(with: .video)?.isEnabled = true
       do { promise.resolve(try frames.snapshot()) }
       catch { promise.reject("BFCAM_PREVIEW_FAILED", error.localizedDescription) }
@@ -182,6 +185,7 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   private let lock=NSLock()
   private var encoded: Data?
   private var sampling = false
+  private var remoteSamplingUntil: CFTimeInterval = 0
   private weak var filterView: BFCamFilterView?
 
   var hasFilter: Bool {
@@ -197,10 +201,11 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     output.connection(with: .video)?.isEnabled = enabled
   }
 
-  func setSampling(_ value: Bool) {
+  func setSampling(_ value: Bool, remote: Bool = false) {
     lock.lock()
     sampling = value
-    if !value { encoded = nil; timestamp = 0 }
+    if remote { remoteSamplingUntil = CACurrentMediaTime() + 0.75 }
+    if !value { encoded = nil; timestamp = 0; remoteSamplingUntil = 0 }
     lock.unlock()
   }
   private var timestamp: CFTimeInterval=0
@@ -237,13 +242,14 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     lock.lock()
     let renderer = filterView
     let needsSnapshot = sampling
+    let minimumFrameInterval = now < remoteSamplingUntil ? 0.075 : 0.25
     let aspect = self.aspect
     let revision = geometryRevision
     let settled = now - geometryChangedAt > 0.12
     lock.unlock()
     guard settled, aspect > 0 else { return }
     renderer?.submit(buffer)
-    guard needsSnapshot, now - lastFrame >= 0.25 else { return }
+    guard needsSnapshot, now - lastFrame >= minimumFrameInterval else { return }
     lastFrame=now
     let image=CIImage(cvPixelBuffer:buffer);let size=image.extent
     let width=min(size.width,size.height*aspect),height=min(size.height,size.width/max(0.01,aspect))

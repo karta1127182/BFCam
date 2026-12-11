@@ -36,11 +36,13 @@ export function VideoControls(props: Props) {
     <View style={styles.row}>
       <Pressable style={[styles.capture, captureDisabled && styles.disabled]} accessibilityRole="button" accessibilityLabel={action}
         disabled={captureDisabled} onPress={props.onCapture}>
-        {busy ? <ActivityIndicator color={colors.text} /> : <Text style={styles.text}>{action}</Text>}
+        {busy ? <ActivityIndicator color={colors.text} /> : <View style={recording ? styles.stopSquare : styles.recordDot} />}
       </Pressable>
-      {props.cameraError && !recording && !busy &&
-        <Pressable accessibilityRole="button" onPress={props.onRetryCamera}><Text style={styles.text}>重新啟動相機</Text></Pressable>}
     </View>
+    {props.cameraError && !recording && !busy &&
+      <Pressable style={styles.action} accessibilityRole="button" onPress={props.onRetryCamera}>
+        <Text style={styles.text}>重新啟動相機</Text>
+      </Pressable>}
     <Text accessibilityLiveRegion="polite" style={styles.status}>
       {props.error || (recording ? '錄影中' : !props.audio ? '無聲錄影' : '')}
     </Text>
@@ -51,7 +53,9 @@ const styles = StyleSheet.create({
   dock: {position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, paddingTop: 8, paddingHorizontal: 12, gap: 8},
   row: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12},
   action: {minHeight: 44, minWidth: 44, flexShrink: 1, alignItems: 'center', justifyContent: 'center'},
-  capture: {backgroundColor: '#af303e', minWidth: 108, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14},
+  capture: {width: 70, height: 70, borderRadius: 35, borderWidth: 2, borderColor: colors.text, alignItems: 'center', justifyContent: 'center'},
+  recordDot: {width: 54, height: 54, borderRadius: 27, backgroundColor: '#F45961'},
+  stopSquare: {width: 26, height: 26, borderRadius: 6, backgroundColor: '#F45961'},
   disabled: {opacity: .45},
   text: {color: colors.text, fontWeight: '600'},
   status: {color: colors.textSecondary, textAlign: 'center', minHeight: 18},

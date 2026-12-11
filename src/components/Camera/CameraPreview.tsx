@@ -16,9 +16,9 @@ import {isCameraAccessError} from '../../utils/cameraErrors';
 import {colors} from '../../theme';
 
 export type ZoomCapabilities = {minimum: number; maximum: number; displayFactor: number};
-type Props = {onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; previewRef?: React.RefObject<CameraRef | null>};
+type Props = {onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>; previewRef?: React.RefObject<CameraRef | null>};
 
-export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
+export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, remoteFocusRef, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
   const localCameraRef = useRef<CameraRef>(null);
   const cameraRef = previewRef ?? localCameraRef;
   const filteredCameraRef = useRef<FilteredCameraRef>(null);
@@ -123,15 +123,23 @@ export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilit
     onStarted: reportStarted, onStopped, onError: reportError,
   });
   useEffect(() => () => {if (focusTimer.current) clearTimeout(focusTimer.current);}, []);
-  const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
-    if (!success || !cameraStarted || !isActive) return;
-    if (!device.supportsFocusMetering) return;
-    const point = {x: event.x, y: event.y};
+  const focusAt = useCallback((x: number, y: number) => {
+    if (!cameraStarted || !isActive) return;
+    if (!device.supportsFocusMetering || previewSize.width <= 0 || previewSize.height <= 0) return;
+    const point = {x: x * previewSize.width, y: y * previewSize.height};
     setFocusPoint(point);
     if (focusTimer.current) clearTimeout(focusTimer.current);
     focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
     activeCameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: 'continuous', autoResetAfter: 3}).catch(() => setFocusPoint(null));
-  }), [activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive]);
+  }, [activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive, previewSize]);
+  useEffect(() => {
+    if (!remoteFocusRef) return;
+    remoteFocusRef.current = focusAt;
+    return () => {remoteFocusRef.current = null;};
+  }, [focusAt, remoteFocusRef]);
+  const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
+    if (success) focusAt(event.x / previewSize.width, event.y / previewSize.height);
+  }), [focusAt, previewSize]);
   const cameraGesture = useMemo(() => Gesture.Simultaneous(pinchGesture, tapGesture), [pinchGesture, tapGesture]);
   const sessionKey = `${restartRequest}:${restartCount}`;
   const previewProps = {

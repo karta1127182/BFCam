@@ -39,8 +39,9 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | Android 主畫面有智慧構圖、濾鏡與收合箭頭，工具列預設收合；展開後四項工具平均分配寬度。輪廓調整從相機操作；檢查窄螢幕、安全區與返回鍵。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraPreferences.test.ts](__tests__/cameraPreferences.test.ts) | 更改資料格式時保留既有資料讀取與預設值。 |
 | CAM-008 | 工具面板收合開關 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 主畫面可收合／展開工具列與倍率選擇，收合時關閉已開啟選單；保留快門、閃光、翻轉、構圖輔助與目前設定。Android 以向上／向下箭頭展開或收合，智慧構圖、濾鏡與倍率收合時可用。依收合後面板高度更新取景區，不持久保存收合狀態；不停止智慧構圖。 |
-| CAM-009 | 錄影與即時構圖引導 | [src/components/Camera/VideoControls.tsx](src/components/Camera/VideoControls.tsx)<br>[src/hooks/useVideoRecording.ts](src/hooks/useVideoRecording.ts) | [__tests__/videoRecording.test.tsx](__tests__/videoRecording.test.tsx) | 相機可切至 16:9 錄影，目標為 720p MP4，授權麥克風後可錄音。三分線與人物方向提示可關閉，僅顯示於預覽。停止錄影後回到拍照，並短暫顯示儲存結果。 |
+| CAM-009 | 錄影與即時構圖引導 | [src/components/Camera/VideoControls.tsx](src/components/Camera/VideoControls.tsx)<br>[src/hooks/useVideoRecording.ts](src/hooks/useVideoRecording.ts) | [__tests__/videoRecording.test.tsx](__tests__/videoRecording.test.tsx) | 相機可切至 16:9 錄影，目標為 720p MP4，授權麥克風後可錄音。三分線與人物方向提示可關閉，僅顯示於預覽。錄影快門維持圓環，待錄時中央為紅圓，錄影時為置中的紅色圓角方塊。停止錄影後回到拍照，並短暫顯示儲存結果。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [PhotoPickerModule.kt](android/app/src/main/java/com/bfcam/PhotoPickerModule.kt)<br>[CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 相機控制畫面與 Android 實機相片選擇器 | Android 從快門左側開啟系統相片選擇器，匯入保留原始像素尺寸的工作副本，原始相簿照片保留。另存副本使用現有輸出流程（EDT-001、OUT-001）。 |
+| CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[RemoteCameraModule.kt](android/app/src/main/java/com/bfcam/RemoteCameraModule.kt) | 同一 Wi-Fi 的拍攝與控制手機 | Android 直拍時，遠端拍攝與掃碼連線圖示位在「調整輪廓」旁。控制端可在 BFCam 掃碼後查看取景、構圖及參考輪廓，並送出快門與構圖指令。照片沿用拍後編輯，可在拍攝手機另存。直橫轉換、進入照片編輯或切換錄影時會保留配對。等待取景時會繼續更新。任一端可手動斷線，個別 App 到背景時關閉該端連線。支援錄影的拍攝端可由控制端點按快門旁的錄影按鈕，在直向或橫向開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。BFCam 專用配對碼每次重建，限信任的區網，HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 |
 
 ## CMP — 構圖與場景推薦
 
@@ -168,6 +169,31 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-11 | REL-002、REL-003、CAM-011，相關 CAM-001、CAM-006、CAM-009、EDT-001 | iOS 正式版 1.0 改用建置 29，Android 正式版 2.0.2（29）。含維持配對、錄影快門修正與點按開始錄影。 | iOS 封存與簽章通過，5 個項目等待審查。Android 正式 AAB 結構與簽章通過，全面推出已提交並進行快速檢查。正式封裝未安裝實機。 |
+| 2026-12-11 | CAM-011，相關 CAM-006、CAM-009 | Android 與 iPhone 的遠端快門旁提供獨立錄影按鈕，點按開始，按紅色停止鍵結束。 | 雙平台 TypeScript、262 項 Jest 與 Release 建置通過。I2501 和 iPhone 17（建置 28）已覆蓋安裝並開啟。新版雙機操作待驗。 |
+| 2026-12-11 | CAM-009、CAM-011，相關 CAM-006 | Android 本機錄影快門改用圓環，Android／iPhone 遙控錄影的紅色停止方塊固定大小並置中。 | 程式檢查：雙平台 TypeScript、262 項 Jest 通過。裝置：Android 已安裝並開啟，iPhone 建置 27 已安裝並啟動。I2501 遙控 iPhone 17 實測通過：長按後顯示置中紅色圓角方塊，點按停止後恢復白色圓形快門。影片檔未開啟核對。APK 已簽章並安裝。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、CAM-009、EDT-001 | 雙端配對跨直橫轉換、編輯及錄影保留，暫無取景時重試。支援遠端開始和停止錄影。 | 程式檢查：雙平台 TypeScript、262 項 Jest 通過。實機安裝：Android I2501 與 iPhone 17 已更新並開啟，雙機功能待驗。APK／AAB：ARM64 APK 已驗證簽章並安裝，未產出 AAB。 |
+| 2026-12-11 | REL-002、REL-003，相關 CAM-011、CAM-001、CAM-004、OVL-002 | iOS 1.0（25）及 Android 2.0.1（28）提交正式版審查，繁中商店使用新名稱並補上遙控拍攝介紹。 | Apple 等待審查，Google Play 已提交並進行快速檢查。正式版尚未實機驗收。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、OVL-002 | 雙平台遙控端可點取景送出對焦位置。拍攝端沿用本機的點按對焦，調整輪廓時保留輪廓手勢。 | 雙平台 TypeScript、261 項 Jest 與 iPhone 座標及多指排除檢查通過。雙機鏡頭對焦待實測。 |
+| 2026-12-11 | CAM-011、CAM-004，相關 CAM-001、OVL-002 | Android 當遙控端時，雙指移動即送倍率，合併排隊中的更新並補送最後倍率。倍率請求與取景分開排程。 | Android TypeScript、261 項 Jest 與手勢送出、合併、重試及斷線檢查通過。 |
+| 2026-12-11 | CAM-011、CAM-004，相關 CAM-001、OVL-002 | iPhone 雙指縮小時可短暫使用同鏡頭近期的較廣影格，並在手勢中更頻繁地讀取 Android 取景。 | Expo TypeScript 與影格選擇、過期及切回即時取景檢查通過。雙機跟手感待實測。 |
+| 2026-12-11 | CAM-011、CAM-004，相關 CAM-001、OVL-002 | Android 用取樣時的倍率標記每張遠端 JPEG。iPhone 雙指放大時先裁切目前影格，收到新影格後以該影格的倍率校正，輪廓與構圖線維持在原取景框。 | 雙平台 TypeScript、261 項 Jest 與未送出倍率前的取景補償檢查通過。雙機跟手感待實測。 |
+| 2026-12-11 | CAM-011、CAM-004，相關 CAM-001 | Android 收到已配對的倍率指令立即送給相機，獨立於取景影格與快門佇列。新 Android 拍攝端接受 iPhone 約 40 毫秒的倍率送出節奏，取景移至約 60 毫秒的排程。 | 雙平台 TypeScript、iPhone 送出合併及 Android 指令回環通過。雙機體感延遲待實測。 |
+| 2026-12-11 | CAM-011、CAM-004，相關 OVL-002 | iPhone 雙指移動中便定期同步拍攝端倍率，合併尚未傳送的更新並於放開時補送最後值。 | Expo TypeScript 與送出時機、合併、重試及斷線檢查通過。Android 雙機即時畫面待驗收。 |
+| 2026-12-11 | CAM-011、CAM-004，相關 OVL-002 | iPhone 遙控取景改用原生雙指手勢，放開後送出拍攝端倍率；短暫忙碌時重試。 | Expo TypeScript 通過。iPhone 遙控 Android 雙機手勢待實測。 |
+| 2026-12-11 | CAM-011、CAM-004，相關 CAM-005 | 遙控端提供拍攝手機支援的長倍率、雙指變焦及有獨立長焦時的鏡頭切換。配對改用 BFCam 專用 QR code，移除瀏覽器頁面和複製配對網址。 | 雙平台 TypeScript、261 項 Jest 與 App 請求／瀏覽器阻擋回環測試通過。實機長焦切換待驗收。 |
+| 2026-12-11 | CAM-011，相關 CAM-006 | Android 直拍兩個遠端圖示依 iPhone 排序，左側掃碼連線、右側開啟遠端拍攝。 | TypeScript 與 261 項 Jest 通過，Android 測試 APK 已安裝。 |
+| 2026-12-11 | CAM-011、CMP-003，相關 CMP-008、CMP-014 | 遙控端在原相機畫面顯示拍攝端的智慧構圖分析、構圖及姿勢選擇。可選用建議、關閉、重試與返回；沒有新取景影格時仍同步表單狀態。舊推薦的選擇不套用到新清單。 | 雙平台 TypeScript、261 項 Jest、Swift 回環測試通過。實機待驗收。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、CAM-003～006、CMP-002、OVL-002 | 掃碼成功關閉掃描視窗，在同一個相機畫面替換取景來源與既有工具列的指令目的地。連線狀態與影格分開更新；中斷後恢復本機取景與操作。 | 雙平台 TypeScript、260 項 Jest 通過，含工具列在掃碼、配對、斷線期間維持同一實例的回歸測試。 |
+| 2026-12-11 | CAM-011，相關 CAM-003～006、CMP-002、OVL-001～004 | App 內連上拍攝端後使用同平台既有 CameraControls 工具列，取景上直接調整輪廓。支援情境、濾鏡、構圖、姿勢、輪廓設定、鏡頭、倍率及快門；相簿與需拍攝端介入的功能保留在拍攝手機。 | 雙平台 TypeScript、260 項 Jest 與命令回環驗證通過，雙機使用待驗收。 |
+| 2026-12-11 | CAM-011，相關 CAM-003／004／005、CMP-002、OVL-001／002／004 | 雙平台 App 內遙控端加入構圖分類與模板、參考輪廓拖曳／雙指縮放、前後與超廣角鏡頭、倍率及快門。保留上張取景，鏡頭切換時沿用配對。 | 雙平台 TypeScript、260 項 Jest 與 Swift 授權／命令回環通過。iPhone 建置 14 與 Android 測試 APK 已安裝啟動，雙機實拍待驗收。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、CMP-002、OVL-004 | iPhone 與 Android 的 App 內遠端取景在新影格解碼完成時才替換畫面，取景暫缺時保留上一張並暫停遙控。構圖線與輪廓使用目前顯示的影格資訊。 | 雙平台 TypeScript 與遠端取景回歸通過。雙機畫面待實測。 |
+| 2026-12-11 | CAM-011，相關 CAM-001 | Android 遙控端掃碼取消預覽影格淡入。在下一張影格解碼完成前保留已顯示的影格，解碼失敗時保留原畫面。 | TypeScript 與 257 項 Jest 通過，含預覽替換回歸測試。Android 測試 APK 已安裝，雙機掃碼畫面待實測。 |
+| 2026-12-11 | CAM-011，相關 CAM-006、OVL-001 | Android 直拍將遠端拍攝與掃碼圖示移到「調整輪廓」旁。拍攝端的停止選項位於配對對話框。 | Android TypeScript 與 256 項 Jest 通過。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、CAM-003、CMP-002、OVL-003／004 | 原生 Android 與 Expo iPhone 版加入 App 內掃碼遙控端。接收取景、構圖線及參考姿勢輪廓，可送出快門、構圖切換、輪廓顯示及反轉指令。 | 雙機掃描、輪廓定位與拍照待實機驗收。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、CAM-003、CMP-002 | 雙平台遙控頁在取景上同步構圖直線、方框及曲線，隨拍攝端開關與反轉更新。取景請求間隔縮短，iPhone 配對時提高原生影格取樣頻率。 | 程式檢查：雙平台 TypeScript、256 項 Jest、瀏覽器構圖繪圖模擬及 iOS 回環傳輸通過。雙機幀率待實測。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、CAM-003、CAM-006、EDT-001 | Expo iPhone 版加入拍攝端。以 QR code 配對，瀏覽器播放預覽影格，遠端命令沿用手動快門與倒數。 | 驗證見 iOS 驗收紀錄。 |
+| 2026-12-11 | CAM-011，相關 CAM-001、CAM-003、CAM-006、EDT-001 | Android 新增區網取景分享及瀏覽器快門，沿用原生相機拍照流程。 | 程式檢查：TypeScript、遠端拍攝元件 ESLint、256 項 Jest、Android Debug Kotlin 編譯通過。實機驗收：待兩機同網及個人熱點測試。APK／AAB：ARM64 並存測試 APK 已驗證簽章與內嵌程式，未產出 AAB，見 ANDROID_RELEASE.md。 |
 | 2026-12-10 | OVL-001／004、CMP-008，相關 CMP-007、CAM-003／006 | Android 選換姿勢或重設智慧構圖時保持輪廓鎖定，手動點調整才展開工具。已開啟自動快門時使用換姿勢後的新影格。 | 程式與裝置驗收見 Android 紀錄。 |
 | 2026-12-10 | CAM-006／008，相關 CMP-001／002／008、OVL-004、EDT-002 | 雙平台相機面板統一標題與收合入口，同步開啟、切換、收合、濾鏡分類及推薦步驟的短轉場，遵循減少動態效果。 | 程式及裝置驗收見各平台紀錄。 |
 | 2026-12-10 | CAM-006／008，相關 OVL-004、EDT-002 | Android 工具面板與按鈕文字使用局部淡入淡出，取景區版面在轉場期間維持穩定。 | 面板切換及收合已通過實機操作，偶發破圖待目視驗收。 |

@@ -1,0 +1,429 @@
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {AppState, BackHandler, Image, Modal, PanResponder, StyleSheet, type GestureResponderEvent} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {Pressable, Text, View} from '../../i18n/components';
+import type {Guide, SilhouetteDefinition} from '../../types/composition';
+import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
+import {RemoteOutlineGesture} from './RemoteOutlineGesture';
+import type {RemoteRecommendations} from './remoteRecommendations';
+import type {RemoteCameraSession} from './RemoteCameraSession';
+
+export type RemoteAction = 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
+  | 'smart-dismiss' | 'smart-back' | 'smart-retry' | `recommend/${string}/${number}`
+  | 'flash' | 'smart' | 'opacity' | 'follow' | 'mirror-guide' | 'reset-outline' | 'rotate-left' | 'rotate-right' | 'delay'
+  | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}`
+  | `zoom/${number}` | `focus/${number}/${number}` | `placement/${string}`;
+
+export type RemoteCameraState = {
+  remoteVideo?: 'available' | 'recording' | 'paused';
+  template: string;
+  templateIds: string[];
+  zoom: number;
+  fastZoom?: boolean;
+  focusSupported?: boolean;
+  minZoom: number;
+  maxZoom: number;
+  zoomOptions: number[];
+  facing: 'front' | 'back';
+  ultraWide: boolean;
+  ultraWideActive?: boolean;
+  telephoto?: boolean;
+  telephotoActive?: boolean;
+  flash?: boolean;
+  canUseFlash?: boolean;
+  guideVisible?: boolean;
+  silhouetteVisible?: boolean;
+  mirrorGuide?: boolean;
+  followZoom?: boolean;
+  opacity?: number;
+  smart?: boolean;
+  recommendation?: RemoteRecommendations;
+  filterIndex?: number;
+  filterStrength?: number;
+  scenario?: string | null;
+  pose?: SilhouetteDefinition['variant'];
+  delay?: 0 | 3 | 10;
+};
+
+export type RemoteOutline = {
+  variant: SilhouetteDefinition['variant'];
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  rotation: number;
+  mirrored: boolean;
+  opacity: number;
+};
+
+export type RemoteViewerTransport = {
+  scanFrame(jpeg: string): Promise<string | null>;
+  requestRemote(pairing: string, action: RemoteAction | 'frame'): Promise<{
+    status: number;
+    jpeg?: string;
+    guides?: string;
+    outline?: string;
+    cameraState?: string;
+  }>;
+};
+
+type Frame = {jpeg: string; guides: Guide[]; outline?: RemoteOutline};
+type PendingFrame = Frame & {id: number};
+type VisibleFrame = PendingFrame & {source: {width: number; height: number}};
+type Preview = {visible?: VisibleFrame; pending?: PendingFrame};
+const emptySize = {width: 0, height: 0};
+const pairingPattern = /^bfcam-remote:\/\/(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}\/#[-_a-zA-Z0-9]{32}$/;
+
+function pinchDistance(event: GestureResponderEvent) {
+  const [first, second] = event.nativeEvent.touches;
+  return first && second ? Math.hypot(second.pageX - first.pageX, second.pageY - first.pageY) : 0;
+}
+
+function readFrame(jpeg: string, guides?: string, outline?: string): Frame {
+  try {
+    const guideData = JSON.parse(guides ?? '[]') as Guide[];
+    const validGuides = Array.isArray(guideData) ? guideData.filter(guide => {
+      if (!guide || typeof guide !== 'object') return false;
+      if (guide.type === 'line') return [guide.startX, guide.startY, guide.endX, guide.endY].every(Number.isFinite);
+      if (guide.type === 'rect') return [guide.x, guide.y, guide.width, guide.height].every(Number.isFinite);
+      return guide.type === 'path' && Number.isFinite(guide.startX) && Number.isFinite(guide.startY) &&
+        Array.isArray(guide.curves) && guide.curves.every(curve => curve &&
+          [curve.control1X, curve.control1Y, curve.control2X, curve.control2Y, curve.endX, curve.endY].every(Number.isFinite));
+    }) : [];
+    const pose = JSON.parse(outline ?? 'null') as RemoteOutline | null;
+    const usable = pose && typeof pose.variant === 'string' &&
+      [pose.x, pose.y, pose.width, pose.height, pose.rotation, pose.opacity].every(Number.isFinite) &&
+      pose.width > 0 && pose.width <= 4 && pose.height > 0 && pose.height <= 4;
+    return {jpeg, guides: validGuides,
+      outline: usable ? {...pose, scale: pose.scale > 0 ? pose.scale : 1} : undefined,
+    };
+  } catch {
+    return {jpeg, guides: []};
+  }
+}
+
+function readCameraState(value?: string): RemoteCameraState | undefined {
+  try {
+    const camera = JSON.parse(value ?? 'null') as RemoteCameraState | null;
+    if (!camera || typeof camera.template !== 'string' || !Number.isFinite(camera.zoom) ||
+        !Array.isArray(camera.zoomOptions) || !Array.isArray(camera.templateIds)) return;
+    if (camera.recommendation && (!Array.isArray(camera.recommendation.choices) ||
+        !['scene', 'composition', 'pose'].includes(camera.recommendation.step))) {
+      delete camera.recommendation;
+    }
+    return camera;
+  } catch {
+    return undefined;
+  }
+}
+
+export function RemoteCameraViewer({transport, session, sample}: {
+  transport: RemoteViewerTransport;
+  session: RemoteCameraSession;
+  sample: () => Promise<string | null>;
+}) {
+  const [adjusting, setAdjusting] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [pairing, setPairing] = useState<string>();
+  const [preview, setPreview] = useState<Preview>({});
+  const frameId = useRef(0);
+  const [status, setStatus] = useState('');
+  const [camera, setCamera] = useState<RemoteCameraState>();
+  const cameraStateRaw = useRef<string | undefined>(undefined);
+  const [sending, setSending] = useState(false);
+  const [size, setSize] = useState(emptySize);
+  const current = useRef({sample, pairing});
+  current.current = {sample, pairing};
+
+  const close = useCallback(() => {
+    current.current.pairing = undefined;
+    setVisible(false);
+    setPairing(undefined);
+    setCamera(undefined);
+    cameraStateRaw.current = undefined;
+    setPreview({});
+    setStatus('');
+    setSending(false);
+    setAdjusting(false);
+  }, []);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'background') close();
+    });
+    return () => subscription.remove();
+  }, [close]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let stopped = false;
+    let next: ReturnType<typeof setTimeout>;
+    const queueFrame = (frame: Frame) => {
+      const pending = {...frame, id: ++frameId.current};
+      setPreview(currentPreview => currentPreview.pending ? currentPreview : {...currentPreview, pending});
+    };
+    const update = async () => {
+      const start = Date.now();
+      try {
+        if (!pairing) {
+          const jpeg = await current.current.sample();
+          if (!jpeg || stopped) return;
+          queueFrame({jpeg, guides: []});
+          const payload = await transport.scanFrame(jpeg);
+          if (!payload || stopped) return;
+          if (pairingPattern.test(payload)) {
+            setPreview({});
+            setStatus('連線中…');
+            setPairing(payload);
+          } else {
+            setStatus('請掃描 BFCam 拍攝端的配對 QR code');
+          }
+        } else {
+          const response = await transport.requestRemote(pairing, 'frame');
+          if (stopped) return;
+          if ((response.status === 200 || response.status === 204) && response.cameraState !== cameraStateRaw.current) {
+            cameraStateRaw.current = response.cameraState;
+            setCamera(readCameraState(response.cameraState));
+          }
+          if (response.status === 200 && response.jpeg) {
+            queueFrame(readFrame(response.jpeg, response.guides, response.outline));
+            setStatus('已連線');
+          } else if (response.status === 403) {
+            setPreview({});
+            setCamera(undefined);
+            cameraStateRaw.current = undefined;
+            setStatus('配對已失效，請關閉後重新掃碼');
+            stopped = true;
+          } else if (response.status === 204) {
+            setStatus('等候拍攝端取景');
+          } else {
+            setStatus('拍攝端暫時無法提供取景');
+          }
+        }
+      } catch {
+        if (pairing && !stopped) {
+          setStatus('連線中斷，正在重試…');
+        }
+      } finally {
+        if (!stopped) next = setTimeout(update, Math.max(20, (pairing ? 85 : 180) - (Date.now() - start)));
+      }
+    };
+    update();
+    return () => {
+      stopped = true;
+      clearTimeout(next);
+    };
+  }, [visible, pairing, transport]);
+
+  const previewReady = !!preview.visible && status === '已連線';
+  const canSend = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording' && (previewReady || (status === '等候拍攝端取景' && !!camera?.recommendation));
+  const canStopVideo = !sending && camera?.remoteVideo === 'recording' &&
+    (status === '已連線' || status === '等候拍攝端取景');
+  const sendAllowed = useRef({controls: canSend, stopVideo: canStopVideo});
+  sendAllowed.current = {controls: canSend, stopVideo: canStopVideo};
+  const send = useCallback(async (action: RemoteAction) => {
+    const activePairing = current.current.pairing;
+    if (!activePairing || !(action === 'video-stop' ? sendAllowed.current.stopVideo : sendAllowed.current.controls)) return;
+    sendAllowed.current = {controls: false, stopVideo: false};
+    setSending(true);
+    try {
+      const result = await transport.requestRemote(activePairing, action);
+      if (current.current.pairing === activePairing && result.status !== 202) setStatus('拍攝端未接受操作');
+    } catch {
+      if (current.current.pairing === activePairing) setStatus('操作未送達');
+    } finally {
+      if (current.current.pairing === activePairing) setSending(false);
+    }
+  }, [transport]);
+
+  const frame = preview.visible;
+
+  const source = frame?.source ?? emptySize;
+  const scale = source.width && source.height ? Math.min(size.width / source.width, size.height / source.height) : 0;
+  const width = source.width * scale;
+  const height = source.height * scale;
+  const outline = frame?.outline;
+
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+  const adjustingRef = useRef(adjusting);
+  adjustingRef.current = adjusting;
+  const toggleAdjustment = useCallback(() => {
+    if (!adjustingRef.current && cameraRef.current?.silhouetteVisible === false) send('outline');
+    setAdjusting(value => !value);
+  }, [send]);
+
+  const zoomGesture = useRef({camera, enabled: false});
+  zoomGesture.current = {camera, enabled: !!pairing && !adjusting && previewReady};
+  const zoomStart = useRef<{
+    pairing: string; distance: number; factor: number; latest: number; target: number; minimum: number; maximum: number;
+  } | null>(null);
+  const queuedZoom = useRef<{pairing: string; factor: number; attempts: number} | null>(null);
+  const zoomSending = useRef(false);
+  const lastZoomDispatchAt = useRef(0);
+  const sendPinchZoom = useCallback(async (factor: number, final: boolean) => {
+    const start = zoomStart.current;
+    if (!start || current.current.pairing !== start.pairing) return;
+    if (!final && Math.abs(factor - start.latest) < 0.01) return;
+    if (final && start.latest === start.factor && factor === start.factor) return;
+    start.latest = factor;
+    queuedZoom.current = {pairing: start.pairing, factor, attempts: 0};
+    if (zoomSending.current) return;
+
+    zoomSending.current = true;
+    try {
+      while (queuedZoom.current) {
+        const delay = (zoomGesture.current.camera?.fastZoom ? 40 : 95) - (Date.now() - lastZoomDispatchAt.current);
+        if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
+        const target: typeof queuedZoom.current = queuedZoom.current;
+        queuedZoom.current = null;
+        if (!target || current.current.pairing !== target.pairing) continue;
+        lastZoomDispatchAt.current = Date.now();
+        const action = `zoom/${Number(target.factor.toFixed(4))}` as const;
+        let retry = false;
+        try {
+          const {status: responseCode} = await transport.requestRemote(target.pairing, action);
+          retry = responseCode === 409;
+        } catch {
+          retry = true;
+        }
+        if (retry && !queuedZoom.current && target.attempts < 2 && current.current.pairing === target.pairing) {
+          queuedZoom.current = {...target, attempts: target.attempts + 1};
+        }
+      }
+    } finally {
+      zoomSending.current = false;
+    }
+  }, [transport]);
+
+  const zoomResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: event => zoomGesture.current.enabled && pinchDistance(event) > 0,
+    onPanResponderGrant: event => {
+      const state = zoomGesture.current.camera;
+      const activePairing = current.current.pairing;
+      const distance = pinchDistance(event);
+      zoomStart.current = state && activePairing && distance > 0 &&
+        [state.zoom, state.minZoom, state.maxZoom].every(Number.isFinite) &&
+        state.minZoom > 0 && state.maxZoom >= state.minZoom
+        ? {pairing: activePairing, distance, factor: state.zoom, latest: state.zoom, target: state.zoom,
+          minimum: state.minZoom, maximum: state.maxZoom}
+        : null;
+    },
+    onPanResponderMove: event => {
+      const progress = zoomStart.current;
+      const distance = pinchDistance(event);
+      if (progress && distance > 0) {
+        progress.target = Math.min(progress.maximum, Math.max(progress.minimum, progress.factor * distance / progress.distance));
+        sendPinchZoom(progress.target, false);
+      }
+    },
+    onPanResponderRelease: () => {
+      const progress = zoomStart.current;
+      if (progress) sendPinchZoom(progress.target, true);
+      zoomStart.current = null;
+    },
+    onPanResponderTerminate: () => {zoomStart.current = null;},
+  }), [sendPinchZoom]);
+
+  const focusEnabled = !!pairing && !adjusting && previewReady && camera?.focusSupported === true;
+  const [focusPoint, setFocusPoint] = useState<{x: number; y: number} | null>(null);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    setFocusPoint(null);
+    return () => clearTimeout(focusTimer.current);
+  }, [pairing, adjusting]);
+  const focusOnPress = ({nativeEvent}: GestureResponderEvent) => {
+    if (!sendAllowed.current.controls || width <= 0 || height <= 0) return;
+    const x = nativeEvent.locationX / width;
+    const y = nativeEvent.locationY / height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    clearTimeout(focusTimer.current);
+    setFocusPoint({x, y});
+    focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
+    send(`focus/${Number(x.toFixed(4))}/${Number(y.toFixed(4))}`);
+  };
+
+  const monitor = <View {...(pairing ? zoomResponder.panHandlers : {})} style={styles.monitor} onLayout={({nativeEvent: {layout}}) => setSize(previous =>
+      previous.width === layout.width && previous.height === layout.height ? previous : layout)}>
+  {[preview.visible, preview.pending].map(candidate => candidate &&
+    <Image key={candidate.id}
+      style={[StyleSheet.absoluteFill, candidate.id !== frame?.id && styles.preloading]}
+      source={{uri: 'data:image/jpeg;base64,' + candidate.jpeg}}
+      resizeMode="contain" fadeDuration={0}
+      onLoad={({nativeEvent}) => {
+        const {width, height} = nativeEvent.source;
+        setPreview(currentPreview => currentPreview.pending?.id === candidate.id
+          ? {visible: {...candidate, source: {width, height}}} : currentPreview);
+      }}
+      onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
+        ? {visible: currentPreview.visible} : currentPreview)} />)}
+  {!pairing && <View pointerEvents="none" style={styles.scanTarget} />}
+  {!!pairing && !!frame && width > 0 && height > 0 && <View pointerEvents="box-none"
+    style={[styles.overlay, {width, height, left: (size.width - width) / 2, top: (size.height - height) / 2}]}>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={frame.guides} /></View>
+    {focusEnabled && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={focusOnPress} />}
+    {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x * width - 24, top: focusPoint.y * height - 24}]} />}
+    {outline && <RemoteOutlineGesture key={outline.variant} outline={outline} width={width} height={height}
+      enabled={adjusting && previewReady && canSend}
+      onPlacement={({x, y, scale: nextScale}) => send(`placement/${x.toFixed(4)}/${y.toFixed(4)}/${nextScale.toFixed(4)}`)} />}
+  </View>}
+</View>;
+
+  useLayoutEffect(() => {
+    session.publishControls(pairing ? {
+      camera, outlineMirrored: outline?.mirrored, ready: previewReady || canStopVideo,
+      busy: sending, adjusting, toggleAdjustment, send,
+    } : null);
+    session.publishPreview(pairing ? <View style={StyleSheet.absoluteFill}>
+      {monitor}
+      {status !== '已連線' && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{status}</Text>}
+    </View> : null);
+  });
+  useLayoutEffect(() => () => {
+    session.publishControls(null);
+    session.publishPreview(null);
+  }, [session]);
+
+  useEffect(() => {
+    if (!pairing) return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [close, pairing]);
+
+  useLayoutEffect(() => session.registerScanner(pairing ? close : () => {
+    setStatus('將 QR code 放入取景框');
+    setVisible(true);
+  }), [session, pairing, close]);
+
+  return <Modal visible={visible && !pairing} supportedOrientations={['portrait', 'landscape-left', 'landscape-right']} onRequestClose={close}>
+      {visible && !pairing && <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+        <View style={styles.header}>
+          <Pressable accessibilityRole="button" onPress={close}><Text style={styles.label}>關閉</Text></Pressable>
+          <Text style={styles.title}>掃描拍攝端 QR code</Text>
+        </View>
+        <View style={styles.content}>
+          {monitor}
+          <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
+        </View>
+      </SafeAreaView>}
+  </Modal>;
+}
+
+const styles = StyleSheet.create({
+  screen: {flex: 1, backgroundColor: '#121212'},
+  header: {minHeight: 48, alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: 16},
+  title: {color: '#fff', fontSize: 18, fontWeight: '600'},
+  content: {flex: 1, padding: 8, gap: 8},
+  monitor: {flex: 1, backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
+  overlay: {position: 'absolute', overflow: 'hidden'},
+  focusRing: {position: 'absolute', width: 48, height: 48, borderWidth: 2, borderRadius: 8, borderColor: '#ffe49a'},
+  preloading: {opacity: 0},
+  scanTarget: {width: '62%', aspectRatio: 1, maxWidth: 220, maxHeight: 220, borderColor: '#ffce70', borderRadius: 18, borderWidth: 2},
+  remoteStatus: {position: 'absolute', alignSelf: 'center', bottom: 10, backgroundColor: '#121212', borderRadius: 10},
+  status: {color: '#ccc', textAlign: 'center', padding: 8},
+  label: {color: '#ffce70', padding: 10, textAlign: 'center'},
+});

@@ -9,6 +9,8 @@ export type CameraCapabilities = {
   displayFactor: number;
   mainLens?: string;
   ultraWideLens?: string;
+  telephotoLens?: string;
+  telephotoActive?: boolean;
   hasFlash: boolean;
   focusSupported: boolean;
   nativeControls: boolean;
@@ -31,6 +33,8 @@ export function parseCameraCapabilities(value: Record<string, unknown> | null): 
     minimum: value.minimum, maximum: value.maximum, displayFactor: value.displayFactor,
     mainLens: typeof value.mainLens === 'string' ? value.mainLens : undefined,
     ultraWideLens: typeof value.ultraWideLens === 'string' && value.ultraWideLens !== value.mainLens ? value.ultraWideLens : undefined,
+    telephotoLens: typeof value.telephotoLens === 'string' && value.telephotoLens !== value.mainLens ? value.telephotoLens : undefined,
+    telephotoActive: value.telephotoActive === true,
     hasFlash: value.hasFlash === true, focusSupported: value.focusSupported === true, nativeControls: true,
   };
 }

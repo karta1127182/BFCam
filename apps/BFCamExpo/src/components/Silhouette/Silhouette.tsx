@@ -14,6 +14,8 @@ import {getReferencePose, isReferencePose} from '../../silhouettes/referencePose
 import type {ReferencePoseId} from '../../silhouettes/referencePoses';
 import {redrawnPoseArtwork} from '../../silhouettes/redrawnPoseArtwork';
 
+export type SilhouettePlacementWriter = (x: number, y: number, scale: number) => void;
+
 type Props = {
   drawing?: React.ReactNode;
   definition: SilhouetteDefinition;
@@ -25,6 +27,7 @@ type Props = {
   cameraZoom: SharedValue<number>;
   followZoom: boolean;
   onPlacementReader?: (reader: OutlinePlacementReader | null) => void;
+  onPlacementWriter?: (writer: SilhouettePlacementWriter | null) => void;
 };
 
 const silhouetteStroke = {
@@ -229,7 +232,7 @@ export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']
   </Svg>;
 }
 
-export function Silhouette({drawing, definition, containerWidth, containerHeight, opacity, locked, resetKey, cameraZoom, followZoom, onPlacementReader}: Props) {
+export function Silhouette({drawing, definition, containerWidth, containerHeight, opacity, locked, resetKey, cameraZoom, followZoom, onPlacementReader, onPlacementWriter}: Props) {
   const width = containerWidth * definition.width;
   const height = containerHeight * definition.height;
   const centerX = containerWidth * definition.x;
@@ -257,12 +260,26 @@ export function Silhouette({drawing, definition, containerWidth, containerHeight
       centerX: centerX + translateX.value,
       centerY: centerY + translateY.value,
       scale: scale.value * (followZoom ? overlayScaleForZoom(cameraZoom.value) : 1),
+      gestureScale: scale.value,
       rotation,
       mirrored: definition.mirrored,
     }));
     return () => onPlacementReader(null);
   }, [onPlacementReader, containerWidth, containerHeight, width, height, centerX, centerY,
     translateX, translateY, scale, followZoom, cameraZoom, rotation, definition.mirrored]);
+
+  useLayoutEffect(() => {
+    if (!onPlacementWriter) return;
+    onPlacementWriter((x, y, nextScale) => {
+      const zoomScale = followZoom ? overlayScaleForZoom(cameraZoom.value) : 1;
+      const localScale = Math.min(2, Math.max(0.5, nextScale));
+      scale.value = localScale;
+      translateX.value = clampOverlayTranslation(x * containerWidth - centerX, centerX, containerWidth, width, localScale * zoomScale);
+      translateY.value = clampOverlayTranslation(y * containerHeight - centerY, centerY, containerHeight, height, localScale * zoomScale);
+    });
+    return () => onPlacementWriter(null);
+  }, [cameraZoom, centerX, centerY, containerHeight, containerWidth, followZoom, height,
+    onPlacementWriter, scale, translateX, translateY, width]);
 
   const pan = Gesture.Pan()
     .enabled(!locked)

@@ -1,0 +1,88 @@
+import type {ComponentProps} from 'react';
+import type {CameraControls} from '../CameraControls/CameraControls';
+import {compositionTemplates, getCompositionTemplate} from '../../templates';
+import {filters} from '../../filters';
+import type {RemoteSessionControls} from './RemoteCameraSession';
+
+export function remoteCameraControlProps(
+  {camera, outlineMirrored, ready, busy, adjusting, toggleAdjustment, send}: RemoteSessionControls,
+  onHostOnly: () => void,
+): Partial<ComponentProps<typeof CameraControls>> {
+  const template = getCompositionTemplate(camera?.template ?? 'centered');
+  const filterIndex = camera?.filterIndex ?? 0;
+  const recording = camera?.remoteVideo === 'recording';
+  const startVideo = camera?.remoteVideo === 'available' ? () => send('video-start') : undefined;
+  return {
+    remoteRecording: recording,
+    remoteControl: true,
+    cameraReady: ready,
+    cameraError: '',
+    onRetryCamera: onHostOnly,
+    onOpenLibrary: onHostOnly,
+    onShowOnboarding: onHostOnly,
+    onOpenPlans: onHostOnly,
+    captureDelaySeconds: camera?.delay ?? 0,
+    onCycleCaptureDelay: () => send('delay'),
+    checkPose: async () => undefined,
+    stopPoseCheck: () => undefined,
+    smartHint: '',
+    smartCompositionReady: !!camera?.smart,
+    hideFloatingZoom: false,
+    onLongPressShutter: undefined,
+    onStartRemoteVideo: startVideo,
+    sampleFilterPreview: async () => null,
+    foodComposition: null,
+    onFoodComposition: onHostOnly,
+    activeScenarioId: camera?.scenario ?? null,
+    filterIndex: filters[filterIndex] ? filterIndex : 0,
+    filterStrength: camera?.filterStrength ?? 1,
+    onSelectFilter: value => send(`filter/${value}`),
+    onFilterStrength: value => send(`strength/${Math.round(100 * value)}`),
+    canUseFlash: !!camera?.canUseFlash,
+    flashEnabled: !!camera?.flash,
+    guideVisible: !!camera?.guideVisible,
+    isCapturing: busy,
+    isDetecting: false,
+    overlayOpacity: camera?.opacity ?? 1,
+    silhouetteLocked: !adjusting,
+    silhouetteVisible: !!camera?.silhouetteVisible,
+    followZoom: !!camera?.followZoom,
+    zoomLevel: camera?.zoom ?? 1,
+    zoomOptions: camera ? [...new Set([...camera.zoomOptions,
+      ...[1, 2, 3, 5, camera.maxZoom].filter(value => value >= camera.minZoom && value <= camera.maxZoom)]
+      .map(value => Number(value.toFixed(2))))].sort((a, b) => a - b) : [],
+    zoomDisplayFactor: 1,
+    onZoom: value => send(`zoom/${Number(value.toFixed(4))}`),
+    telephotoActive: camera?.telephotoActive,
+    onToggleTelephoto: camera?.telephoto ? () => send('telephoto') : undefined,
+    ultraWideActive: camera?.ultraWideActive,
+    onToggleUltraWide: camera?.ultraWide ? () => send('ultrawide') : undefined,
+    template: {...template, silhouette: {...template.silhouette, variant: camera?.pose ?? template.silhouette.variant}},
+    smartCompositionActive: !!camera?.smart,
+    onCapture: () => send(recording ? 'video-stop' : 'shutter'),
+    onDetectComposition: () => send('smart'),
+    onClearComposition: () => send('smart'),
+    onApplyGuidedScene: onHostOnly,
+    onSelectTemplate: index => {
+      const id = compositionTemplates[index]?.id;
+      if (id && camera?.templateIds.includes(id)) send(`template/${id}`);
+      else onHostOnly();
+    },
+    onSelectPose: value => send(`pose/${value}`),
+    onApplyScenario: scenario => send(`scenario/${scenario.id}`),
+    onCycleOpacity: () => send('opacity'),
+    onFlip: () => send('flip'),
+    onNextTemplate: () => send('next-guide'),
+    compositionMirrored: camera?.mirrorGuide,
+    poseMirrored: outlineMirrored,
+    onMirrorComposition: () => send('mirror-guide'),
+    onMirrorPose: () => send('mirror-outline'),
+    onResetSilhouette: () => send('reset-outline'),
+    onRotateSilhouette: degrees => send(degrees < 0 ? 'rotate-left' : 'rotate-right'),
+    onToggleFlash: () => send('flash'),
+    onToggleGuide: () => send('guides'),
+    onToggleSilhouette: () => send('outline'),
+    onToggleSilhouetteLock: toggleAdjustment,
+    onToggleFollowZoom: () => send('follow'),
+  };
+}

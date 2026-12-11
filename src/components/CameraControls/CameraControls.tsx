@@ -40,6 +40,7 @@ import type {CompositionTemplate} from '../../types/composition';
 import {colors} from '../../theme';
 
 type Props = {
+  remoteControl?: boolean;
   landscape?: {
     shutterEdge: 'left' | 'right';
     panelFrame: {top: number; bottom: number; left: number; right: number};
@@ -92,6 +93,8 @@ type Props = {
   zoomDisplayFactor: number;
   onZoom: (zoom: number) => void;
   ultraWideActive?: boolean;
+  telephotoActive?: boolean;
+  onToggleTelephoto?: () => void;
   onToggleUltraWide?: () => void;
 
   template: CompositionTemplate;
@@ -103,10 +106,12 @@ type Props = {
   autoCaptureEnabled?: boolean;
   autoCaptureStatus?: string;
   onToggleAutoCapture?: () => void;
+  remoteCameraAction?: React.ReactNode;
 
   onCapture: () => void;
   onVideoMode?: () => void;
   onLongPressShutter?: () => void;
+  remoteRecording?: boolean;
   outlineMenuBlocked?: boolean;
   onOpenLibrary?: () => void;
   onShowOnboarding?: () => void;
@@ -180,7 +185,7 @@ export function CameraControls(
     >(null);
 
   const {height: windowHeight, width: windowWidth} = useWindowDimensions();
-  const useAndroidCameraLayout = isAndroid && Boolean(props.onOpenLibrary);
+  const useAndroidCameraLayout = isAndroid && Boolean(props.onOpenLibrary || props.remoteControl);
   const smartLabel = props.isDetecting ? '偵測中…' : props.smartCompositionActive && !landscape?.onResumeRecommendations ? '清除構圖' : '智慧構圖';
   const smartDisabled = props.isCapturing || props.isDetecting || (!props.cameraReady && !props.smartCompositionActive);
   const shutterScale = useRef(new Animated.Value(1)).current;
@@ -693,7 +698,7 @@ export function CameraControls(
               [styles.settings, landscapePhoto && styles.landscapeSettings]
             }>
             {landscapePhoto && props.onOpenLibrary && <CameraFormOption compact={landscapePhoto} label="相簿" icon={Images} onPress={props.onOpenLibrary} />}
-            {landscapePhoto && props.onVideoMode && <CameraFormOption compact={landscapePhoto} label="錄影" icon={Video} onPress={props.onVideoMode} disabled={smartDisabled} />}
+            {landscapePhoto && !props.remoteControl && props.onVideoMode && <CameraFormOption compact={landscapePhoto} label="錄影" icon={Video} onPress={props.onVideoMode} disabled={smartDisabled} />}
             <CameraFormOption compact={landscapePhoto} label="構圖線" icon={Grid3X3} onPress={props.onToggleGuide}
               checked={props.guideVisible} value={props.guideVisible ? '開' : '關'} />
             <CameraFormOption compact={landscapePhoto} label="姿勢輪廓" icon={PersonStanding} onPress={props.onToggleSilhouette}
@@ -773,6 +778,11 @@ export function CameraControls(
               <Text style={styles.zoomSeparator}>•••</Text>
             </>
           )}
+          {props.onToggleTelephoto && <Pressable accessibilityRole="button" accessibilityLabel="長焦"
+            accessibilityState={{selected: props.telephotoActive, disabled: !props.cameraReady || props.isCapturing}}
+            disabled={!props.cameraReady || props.isCapturing} onPress={props.onToggleTelephoto} style={styles.zoomPreset}>
+            <Text style={[styles.zoomPresetText, props.telephotoActive && styles.zoomPresetTextActive]}>長焦</Text>
+          </Pressable>}
           {props.zoomOptions.map((zoom, index) => {
             const displayedZoom = zoom * props.zoomDisplayFactor;
             const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
@@ -796,13 +806,17 @@ export function CameraControls(
 
         </View>
   );
+  const remoteVideoAction = props.remoteControl && props.onVideoMode
+    ? cameraAction('開始錄影', Video, props.onVideoMode, false,
+      props.isCapturing || props.isDetecting || !props.cameraReady, true)
+    : null;
   const shutter = (
     <Animated.View style={{transform: [{scale: shutterScale}]}}>
           <Pressable
             onPressIn={() => animateShutter(true)}
             onPressOut={() => animateShutter(false)}
             accessibilityRole="button"
-            accessibilityLabel="拍照"
+            accessibilityLabel={props.remoteRecording ? '停止錄影' : '拍照'}
             accessibilityHint={!landscapePhoto && props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
             onLongPress={landscapePhoto ? undefined : props.onLongPressShutter}
             accessibilityActions={!landscapePhoto && props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
@@ -823,12 +837,13 @@ export function CameraControls(
             }
             style={[
               styles.shutterOuter,
+              props.remoteRecording && styles.recordingShutterOuter,
 
               (props.isCapturing ||
                 !props.cameraReady) &&
                 styles.disabled,
             ]}>
-            <View style={styles.shutterInner}>{props.isCapturing && <ActivityIndicator color={colors.background} />}</View>
+            <View style={props.remoteRecording ? styles.stopSquare : styles.shutterInner}>{props.isCapturing && <ActivityIndicator color={colors.background} />}</View>
           </Pressable>
           </Animated.View>
   );
@@ -871,7 +886,10 @@ export function CameraControls(
       }]}>
         <View pointerEvents="box-none" style={styles.portraitCaptureActions}>
           {autoCaptureSwitch}
-          {outlineControl}
+          <View pointerEvents="box-none" style={styles.portraitOutlineActions}>
+            {outlineControl}
+            {props.remoteCameraAction}
+          </View>
         </View>
         {cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
           props.onToggleFlash, props.flashEnabled, !props.canUseFlash, true)}
@@ -906,6 +924,7 @@ export function CameraControls(
           style={[styles.landscapeAutoCapture, {top: insets.top + 8, left: insets.left, right: insets.right}]}>
           {autoCaptureSwitch}
           {outlineControl}
+          {props.remoteCameraAction}
         </View>
         {landscapeToolsVisible && !landscapeAdjustingOutline && <View pointerEvents="box-none"
           style={[styles.landscapePanel, landscape.panelFrame, panel && styles.landscapePanelSurface]}>
@@ -918,7 +937,7 @@ export function CameraControls(
           [landscape.shutterEdge]: Math.max(12, insets[landscape.shutterEdge]),
         }]}>
           <View pointerEvents="box-none" style={styles.landscapeFlash}>
-            {cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
+            {props.remoteControl ? remoteVideoAction : cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
               props.onToggleFlash, props.flashEnabled, !props.canUseFlash || !props.cameraReady || props.isCapturing || props.isDetecting, true)}
           </View>
           {shutter}
@@ -1059,7 +1078,7 @@ export function CameraControls(
           style={
             styles.shutterRow
           }>
-          {useAndroidCameraLayout && props.onOpenLibrary ? cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting, true) : cameraAction(
+          {props.remoteControl ? (remoteVideoAction ?? <View style={styles.cameraIconAction} pointerEvents="none" />) : useAndroidCameraLayout && props.onOpenLibrary ? cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting, true) : cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
             props.flashEnabled ? Zap : ZapOff,
             props.onToggleFlash,
@@ -1076,7 +1095,7 @@ export function CameraControls(
             props.isCapturing,
             useAndroidCameraLayout,
           )}
-          {!useAndroidCameraLayout && props.onVideoMode && cameraAction('錄影', Video, props.onVideoMode, false, props.isCapturing || props.isDetecting || !props.cameraReady)}
+          {!useAndroidCameraLayout && !props.remoteControl && props.onVideoMode && cameraAction('錄影', Video, props.onVideoMode, false, props.isCapturing || props.isDetecting || !props.cameraReady)}
         </View>
       </View>}
     </View>
@@ -1151,7 +1170,8 @@ const styles =
 
     toolsToggle: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18},
     captureHeader: {position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 5},
-    portraitCaptureActions: {flexDirection: 'row', alignItems: 'flex-start', gap: 6},
+    portraitCaptureActions: {flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'flex-start', gap: 6},
+    portraitOutlineActions: {flexDirection: 'row', alignItems: 'flex-start', gap: 4},
     portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 116,
       padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
       borderColor: 'rgba(255,255,255,.18)', elevation: 8},
@@ -1453,6 +1473,8 @@ const styles =
       elevation: 2,
     },
 
+    recordingShutterOuter: {alignItems: 'center', justifyContent: 'center'},
+    stopSquare: {width: 26, height: 26, borderRadius: 6, backgroundColor: '#F45961'},
     shutterInner: {
       alignItems: 'center',
       justifyContent: 'center',

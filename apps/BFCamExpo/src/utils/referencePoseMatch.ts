@@ -14,6 +14,7 @@ export type OutlinePlacement = {
   centerX: number;
   centerY: number;
   scale: number;
+  gestureScale?: number;
   rotation: number;
   mirrored?: boolean;
 };

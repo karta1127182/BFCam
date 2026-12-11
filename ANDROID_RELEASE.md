@@ -1,6 +1,107 @@
 # Android 上傳包與簽署
 
-目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.1`，versionCode `26`（Release 與 ClosedTesting 共用）。
+目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.2`，versionCode `29`（Release 與 ClosedTesting 共用）。
+
+## 2026-12-11 Android 正式版 2.0.2（29）
+
+- REL-002、REL-003、CAM-011，相關 CAM-001、CAM-006、CAM-009、EDT-001。Release AAB 建置、bundletool 結構、四種 ABI、Hermes 錄影指令與既有上傳憑證比對通過。[2.0.2（29）正式 AAB](artifacts/BFCam-2.0.2-29-upload.aab)，SHA-256 `354471afeaeabe0e0641bddf395154288c6ad5a9d307363f1f1a09c701c56086`。
+- 已在 Google Play 正式軌道提交 100% 全面推出及繁中、美式英文更新說明。發布總覽將此版列在「審查中的變更」，正在快速檢查。此正式產物尚未實機安裝，本次未產出新 APK。
+
+## 2026-12-11 錄影快門形狀
+
+CAM-009、CAM-011，相關 CAM-006。Release 建置、簽章與對齊檢查通過。[ARM64 手機更新 APK](artifacts/BFCam-2.0.1-28-video-shutter-arm64.apk) 已覆蓋安裝於 I2501 並確認相機 Activity。I2501 實機遙控 iPhone 17：長按開始錄影時顯示置中的紅色圓角方塊，點按停止後恢復白色圓形快門。
+
+## 2026-12-11 遠端連線與錄影手機更新
+
+- CAM-011、REL-002，相關 CAM-001、CAM-009、EDT-001。Release 建置、APK 簽章、16 KB ZIP 對齊、Hermes 與原生錄影指令檢查通過。
+- [ARM64 手機更新 APK](artifacts/BFCam-2.0.1-28-remote-session-arm64.apk) 已透過 USB 覆蓋安裝於 I2501。裝置核對為 `com.bfcam` 2.0.1（28），且相機 Activity 已在前景。SHA-256 `84905326101beefd3754433a243eaa6a5ff66344ec7d86b00e03f74777f4c2a6`。雙機連線與錄影待實測。本次僅產出手機安裝 APK。
+
+## 2026-12-11 Android 正式版 2.0.1（28）
+
+- REL-002、REL-003、CAM-011，相關 CAM-001、CAM-004、OVL-002。雙平台 TypeScript、261 項 Jest、`:app:bundleRelease`、bundletool 結構檢查與既有上傳憑證比對通過。另行執行 Release Lint 時，Android Lint 在 Worklets 及 Reanimated 的 Kotlin 分析中崩潰。
+- [正式 AAB](artifacts/BFCam-2.0.1-28-upload.aab) 為 `com.bfcam`、版本碼 28，含四種 ABI。SHA-256 `eadcc289422d2c599345b4f613872b602f83b3f77ced1e203055c8c0488ac2c7`。另產出 [ARM64 正式配置 APK](artifacts/BFCam-2.0.1-28-release-arm64.apk)，已驗證與 AAB 使用相同上傳憑證及 Hermes 程式，並安裝、啟動於 I2501。APK 安裝為 USB 側載，Google Play 結帳及雙機拍攝仍待實測。
+- Google Play 正式軌道選擇全面推出。版本碼 28、繁中名稱「BFCam - AI智慧拍照與姿勢教學」與繁中及美式英文的完整說明已提交，發布總覽顯示審查中的變更正在進行快速檢查。之後將繁中名稱更正為「BFCam - 自動構圖與姿勢教學」。更名已與版本碼 28 及原有商店介紹變更一併重新送審，發布總覽確認正在審查。
+
+## 2026-12-11 遠端點按對焦
+
+- CAM-011，相關 CAM-001、OVL-002。Android TypeScript、261 項 Jest、Release 建置與指令格式檢查通過。測試涵蓋取景座標轉換與輪廓調整期間停用點按對焦。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-focus-qa-arm64.apk) 已驗證簽章、安裝並開啟於 I2501。雙機鏡頭對焦待實測。未產出 AAB。
+
+## 2026-12-11 Android 遙控端雙指即時變焦
+
+- CAM-011、CAM-004，相關 CAM-001、OVL-002。Android TypeScript、261 項 Jest、Release 建置與倍率送出檢查通過。雙指移動就送出，合併等待中的更新，放開時補送最終倍率。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-pinch-live-qa-arm64.apk) 已驗證簽章並安裝、啟動於 I2501。雙機手勢與畫面驗收待完成。未產出 AAB。
+
+## 2026-12-11 遠端雙指變焦取景補償
+
+- CAM-011、CAM-004，相關 CAM-001、OVL-002。TypeScript、261 項 Jest、Release 建置及原生 HTTP 回環通過。回環確認各張 JPEG 對應自己的取樣倍率，且只有已配對的 App 能讀取。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-preview-zoom-qa-arm64.apk) 已驗證簽章並安裝、啟動於 I2501。雙機手勢與畫面驗收待完成。未產出 AAB。
+
+## 2026-12-11 即時雙指變焦延遲
+
+- CAM-011、CAM-004，相關 CAM-001。TypeScript、原生編譯與 Android 變焦指令回環通過，含獨立於影格及快門的派送與配對檢查。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-fast-zoom-qa-arm64.apk) 已驗證簽章並安裝、啟動於 I2501。雙機體感與端到端延遲待驗收。未產出 AAB。
+
+## 2026-12-11 BFCam 專用配對與遙控長焦
+
+- CAM-011、CAM-004，相關 CAM-005。TypeScript、261 項 Jest、遙控長倍率與長焦操作測試通過。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-native-qa-arm64.apk) 已驗證簽章及封裝，安裝並開啟於 I2501。長焦硬體與雙機新配對待實測。未產出 AAB。
+
+## 2026-12-11 遠端圖示順序
+
+- CAM-011，相關 CAM-006。Android 直拍工具列由左至右為掃碼連線、遠端拍攝。TypeScript 與 261 項 Jest 通過。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-order-qa-arm64.apk) 通過簽章及封裝驗證，已更新並開啟於 I2501。
+
+## 2026-12-11 智慧構圖表單遠端同步
+
+- CAM-011、CMP-003，相關 CMP-008、CMP-014。TypeScript 與 261 項 Jest 通過，包含無新影格時仍能顯示推薦並送出選擇。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-smart-qa-arm64.apk) 通過簽章及封裝驗證，已安裝並開啟於 I2501。雙機實機驗收待完成。未產出 AAB。
+
+## 2026-12-11 原相機畫面切換拍攝端
+
+- CAM-011，相關 CAM-001、CAM-003～006、CMP-002、OVL-002。TypeScript 與 260 項 Jest 通過，含掃碼視窗關閉、原工具列保留與斷線後清除遠端狀態。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-inline-qa-arm64.apk) 已驗證簽章與封裝，安裝並啟動於 I2501。雙機實拍待驗收，未產出 AAB。
+
+## 2026-12-11 原相機工具列遙控
+
+- CAM-011，相關 CAM-003～006、CMP-002、OVL-001～004。雙平台 TypeScript、260 項 Jest 與 Swift 回環命令驗證通過。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-original-qa-arm64.apk) 通過簽章、封裝及內嵌程式檢查，已安裝並開啟於 I2501。雙機配對後的工具列實際操作待驗收。未產出 AAB。
+
+## 2026-12-11 進階相機遙控介面
+
+- CAM-011，相關 CAM-003／004／005、CMP-002、OVL-001／002／004。TypeScript 與 260 項 Jest 通過，含構圖、鏡頭、倍率、快門及輪廓手勢。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-controls-qa-arm64.apk) 通過簽章及封裝檢查，已安裝並開啟於 I2501。雙機取景與實拍待驗收。未產出 AAB。
+
+## 2026-12-11 遠端取景防閃
+
+- CAM-011，相關 CAM-001、CMP-002、OVL-004。TypeScript 與 258 項 Jest 通過。回歸檢查確認取景暫缺或新影格仍在解碼時維持上一張。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-steady-qa-arm64.apk) 通過簽章和封裝檢查，已安裝至 I2501。雙機取景畫面待實測。未產出 AAB。
+
+## 2026-12-11 掃碼取景閃爍修正
+
+- CAM-011，相關 CAM-001。TypeScript 與 257 項 Jest 通過，涵蓋載入和解碼失敗時保留上一張影格。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-scan-qa-arm64.apk) 已驗證簽章和封裝，並安裝至 I2501。雙機實際掃碼時的畫面待驗收。未產出 AAB。
+
+## 2026-12-11 遠端拍攝快捷圖示
+
+- CAM-011，相關 CAM-006、OVL-001。TypeScript 與 256 項 Jest 通過。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-icon-qa-arm64.apk) 已驗證簽章和封裝並更新至 I2501。當前畫面未顯示直拍工具，實機位置待驗收。未產出 AAB。
+
+## 2026-12-11 App 內掃碼與拍攝遙控
+
+- CAM-011，相關 CAM-001、CAM-003、CMP-002、OVL-003／004。TypeScript 與 256 項 Jest 通過。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-app-qa-arm64.apk) 通過 APK v2 簽章、16 KB ZIP 對齊、Hermes bundle 與原生掃碼、連線及輪廓入口檢查。已安裝於 I2501 並開啟。雙機掃碼和遙控待實機驗收。未產出 AAB。
+
+## 2026-12-11 遙控構圖線與取景更新
+
+- CAM-011，相關 CAM-001、CAM-003、CMP-002。TypeScript、256 項 Jest 與瀏覽器構圖模擬通過。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-guides-qa-arm64.apk) 通過簽章、ARM64、ZIP 16 KB 對齊與內嵌程式檢查。已更新至 I2501 並帶到前景。雙機構圖對位與實際幀率待驗收。未產出 AAB。
+
+## 2026-12-11 雙手機遙控拍攝測試 APK
+
+- CAM-011，相關 CAM-001、CAM-003、CAM-006、REL-001。程式檢查包含 TypeScript、遠端拍攝元件 ESLint、256 項 Jest 與 Android Release 編譯。
+- [並存測試 APK](artifacts/BFCam-2.0.1-27-remote-camera-qa-arm64.apk) 採用套件 `com.bfcam.remoteqa`，版本 2.0.1（27）、ARM64。APK v2 簽章、16 KB ZIP 對齊、內嵌 Hermes bundle 及原生遙控模組已驗證。SHA-256 `97e7db446582479c31166d73e3fb727b2d12b390bd0b6e9081cebb81839db221`。
+- 實機驗收待測。可用共同 Wi-Fi，或由控制端 A 開熱點並讓 Android 拍攝端 B 加入，依序驗收掃碼、取景和遠端快門。未產出 AAB。
 
 ## 2026-12-10 姿勢圖鑑逐層選擇
 

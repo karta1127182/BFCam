@@ -8,31 +8,38 @@ import type {SilhouetteDefinition} from '../../types/composition';
 import {CompositionPoseSuggestions} from './CompositionPoseSuggestions';
 import {colors, radii, typography} from '../../theme';
 
-type Props = {analyzing?: boolean; landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
+type Props = {analyzing?: boolean; step?: 'scene' | 'composition' | 'pose'; hint?: string; onBack?: () => void; onRetry?: () => void; landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
 
-export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing}: Props) {
+export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry}: Props) {
   const posePersonCount = personCount === 0 ? 1 : personCount;
-  const showPoses = (!landscapeFrame || recommendations.length === 0) && posePersonCount !== null && suggestedCompositionPoses(templateId, posePersonCount).length > 0;
-  if (!analyzing && !recommendations.length && !showPoses) return null;
+  const showPoses = (step ? step === 'pose' : !landscapeFrame || recommendations.length === 0) && posePersonCount !== null && suggestedCompositionPoses(templateId, posePersonCount).length > 0;
+  if (!step && !analyzing && !recommendations.length && !showPoses) return null;
   return <View pointerEvents="box-none" style={[styles.overlay, landscapeFrame]}>
     <ScrollView style={[styles.panel, landscapeFrame && styles.landscapePanel]} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <View>
           <Text style={styles.eyebrow}>智慧構圖推薦</Text>
-          {landscapeFrame ? <Text style={styles.title}>{analyzing ? '偵測中…' : showPoses ? '選擇姿勢' : '選擇構圖'}</Text>
+          {step ? <Text style={styles.title}>{step === 'scene' ? '智慧構圖分析' : step === 'pose' ? '選擇姿勢' : '選擇構圖'}</Text> : landscapeFrame ? <Text style={styles.title}>{analyzing ? '偵測中…' : showPoses ? '選擇姿勢' : '選擇構圖'}</Text>
             : recommendations.length > 0 && <Text style={styles.title}>最佳構圖已自動套用</Text>}
         </View>
+        {step === 'pose' && onBack && <Pressable accessibilityRole="button" accessibilityLabel="上一步" onPress={onBack}>
+          <Text style={styles.apply}>上一步</Text>
+        </Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel="關閉構圖推薦" onPress={onDismiss} style={styles.close}>
           <Text style={styles.closeText}>×</Text>
         </Pressable>
       </View>
       <CameraPanelTransition key={showPoses ? 'pose' : analyzing ? 'analysis' : 'composition'}>
       {analyzing && <ActivityIndicator color={colors.primary} />}
+      {step === 'scene' && !!hint && <Text style={styles.reason}>{hint}</Text>}
+      {step === 'scene' && !analyzing && onRetry && <Pressable accessibilityRole="button" onPress={onRetry}>
+        <Text style={styles.apply}>重試</Text>
+      </Pressable>}
       {showPoses && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
-      {recommendations.map((recommendation, index) => <Pressable key={`${recommendation.templateIndex}-${recommendation.title}`} accessibilityRole="button" onPress={() => onApply(recommendation)} style={[styles.option, index === 0 && styles.best]}>
+      {(!step || step === 'composition') && recommendations.map((recommendation, index) => <Pressable key={`${recommendation.templateIndex}-${recommendation.title}`} accessibilityRole="button" onPress={() => onApply(recommendation)} style={[styles.option, index === 0 && styles.best]}>
         <View style={styles.rank}><Text style={styles.rankText}>{index + 1}</Text></View>
         <View style={styles.copy}><Text style={styles.optionTitle}>{recommendation.title}{index === 0 ? ' · 最適合' : ''}</Text><Text numberOfLines={2} style={styles.reason}>{recommendation.reason}</Text></View>
-        <Text style={styles.apply}>{landscapeFrame ? '選用' : index === 0 ? '已套用' : '改用'}</Text>
+        <Text style={styles.apply}>{step || landscapeFrame ? '選用' : index === 0 ? '已套用' : '改用'}</Text>
       </Pressable>)}
       </CameraPanelTransition>
     </ScrollView>
