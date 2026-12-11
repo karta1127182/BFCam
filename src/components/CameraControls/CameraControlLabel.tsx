@@ -33,15 +33,15 @@ export function CameraControlLabel({text, visible, width = 48, stacked = false, 
       progress.setValue(visible ? 1 : 0);
       return;
     }
-    const animation = Animated.timing(progress, {toValue: visible ? 1 : 0, duration: 160, useNativeDriver: false});
+    const animation = Animated.timing(progress, {toValue: visible ? 1 : 0, duration: 160, useNativeDriver: true});
     animation.start();
     return () => animation.stop?.();
   }, [progress, visible]);
 
   return <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
     style={[styles.clip, {opacity: progress}, stacked
-      ? {width, height: progress.interpolate({inputRange: [0, 1], outputRange: [0, 16]})}
-      : {width: progress.interpolate({inputRange: [0, 1], outputRange: [0, width]})}]}>
+      ? {width, height: visible ? 16 : 0}
+      : {width: visible ? width : 0}]}>
     <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8} style={[styles.label, {width}, textStyle]}>{text}</Text>
   </Animated.View>;
 }

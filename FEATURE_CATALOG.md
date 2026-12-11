@@ -52,7 +52,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts)<br>[src/utils/geometryComposition.ts](src/utils/geometryComposition.ts) | [__tests__/sceneComposition.test.ts](__tests__/sceneComposition.test.ts)<br>[__tests__/geometryComposition.test.ts](__tests__/geometryComposition.test.ts) | 無人物時優先以 CMP-011 主線條分析推薦；標籤只作退回建議，並非完整深度或像素分割。 保留美食、風景與物件的專用候選，符合物件位置及背景低邊緣密度時可推薦極簡留白。 |
 | CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | [__tests__/subjectComposition.test.ts](__tests__/subjectComposition.test.ts) | 辨識不足時保留退回提示，不宣稱可靠辨識寵物朝向。 兩版均支援高低雙主體。 |
 | CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx)<br>[src/utils/foodComposition.ts](src/utils/foodComposition.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/foodComposition.test.ts](__tests__/foodComposition.test.ts) | 套用美食擺盤後，自動模式用裝置重力與鏡頭朝向判斷俯拍、斜拍、平拍；姿態不可用時使用俯拍，可手動選角度。縮圖與取景疊圖採相同投影，保留餐具前後順序，斜拍和平拍以杯底對齊桌面。實機驗收需涵蓋前後鏡頭、角度切換與切回人物輪廓。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。選擇 3 盤 2 杯時，「推薦」改用主餐居中，並可手動選擇「斜向錯落」。更改成其他盤杯數量時，斜向錯落會回到推薦。 |
-| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/components/CompositionScoreBadge/CompositionScoreBadge.tsx](src/components/CompositionScoreBadge/CompositionScoreBadge.tsx)<br>[src/components/SmartCompositionHint/SmartCompositionHint.tsx](src/components/SmartCompositionHint/SmartCompositionHint.tsx) | [__tests__/compositionScore.test.ts](__tests__/compositionScore.test.ts) | Android 智慧構圖在右上角顯示原有 0～100 分評分卡，等待人臉時顯示「— /100」。首次未辨識到臉或人體時仍維持預覽取樣，等單人人臉入鏡後評分。選姿勢後直接進入輪廓調整。自動快門開啟時，調整期間暫停，完成後以新取樣的人臉分數判斷。 |
+| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/components/CompositionScoreBadge/CompositionScoreBadge.tsx](src/components/CompositionScoreBadge/CompositionScoreBadge.tsx)<br>[src/components/SmartCompositionHint/SmartCompositionHint.tsx](src/components/SmartCompositionHint/SmartCompositionHint.tsx) | [__tests__/compositionScore.test.ts](__tests__/compositionScore.test.ts) | Android 智慧構圖在右上角顯示原有 0～100 分評分卡，等待人臉時顯示「— /100」。首次未辨識到臉或人體時仍維持預覽取樣，等單人人臉入鏡後評分。選姿勢後顯示鎖定的輪廓，點「調整輪廓」才展開工具。自動快門開啟時，調整期間暫停，完成後以新取樣的人臉分數判斷。 |
 | CMP-008 | 智慧構圖狀態與清除 | [src/utils/smartCompositionState.ts](src/utils/smartCompositionState.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/smartCompositionState.test.ts](__tests__/smartCompositionState.test.ts) | 清除、切鏡頭與新請求須使舊偵測結果失效。 |
 | CMP-009 | 構圖分類瀏覽 | [src/templates/categories.ts](src/templates/categories.ts)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/compositionCategories.test.ts](__tests__/compositionCategories.test.ts)<br>[__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 全部、人像、旅遊風景、街拍、建築、美食、特寫商品、靠牆及樓梯；同一模板可跨分類。篩選保留已套用模板和姿勢；構圖卡使用當前姿勢預覽，並顯示所選構圖的操作說明。 |
 | CMP-010 | 人體骨架形狀構圖 | [src/utils/geometryComposition.ts](src/utils/geometryComposition.ts)<br>[src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | [__tests__/geometryComposition.test.ts](__tests__/geometryComposition.test.ts)<br>[__tests__/subjectComposition.test.ts](__tests__/subjectComposition.test.ts) | 人物優先：依高信心關節判斷傾斜、單側伸手、三角支撐、坐姿或直立；前鏡頭依顯示方向留白。單人不再隨機挑選與動作無關的參考輪廓。骨架不足或多人退回置中，並非逐姿勢精確匹配。 兩版初次分析都讀取姿勢，可依手肘外展或雙腳站寬提供三角構圖，風景小人物可用骨架尺寸。 |
@@ -168,6 +168,18 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-10 | OVL-001／004、CMP-008，相關 CMP-007、CAM-003／006 | Android 選換姿勢或重設智慧構圖時保持輪廓鎖定，手動點調整才展開工具。已開啟自動快門時使用換姿勢後的新影格。 | 程式與裝置驗收見 Android 紀錄。 |
+| 2026-12-10 | CAM-006／008，相關 CMP-001／002／008、OVL-004、EDT-002 | 雙平台相機面板統一標題與收合入口，同步開啟、切換、收合、濾鏡分類及推薦步驟的短轉場，遵循減少動態效果。 | 程式及裝置驗收見各平台紀錄。 |
+| 2026-12-10 | CAM-006／008，相關 OVL-004、EDT-002 | Android 工具面板與按鈕文字使用局部淡入淡出，取景區版面在轉場期間維持穩定。 | 面板切換及收合已通過實機操作，偶發破圖待目視驗收。 |
+| 2026-12-10 | CAM-006／008，相關 CAM-001 | Android 直拍箭頭展開時，情境、構圖、姿勢和顯示依可用寬度均分一列，工具列維持在取景畫面上方。 | 驗收見 Android 紀錄。 |
+| 2026-12-10 | CAM-006／008，相關 CMP-002、OVL-004、EDT-002 | Android 直拍的展開工具列固定在箭頭下方，所選工具的內容在下方獨立捲動，保留可見的捲軸。 | 驗收見 Android 紀錄。 |
+| 2026-12-10 | CAM-008，相關 CAM-006 | Android 直拍箭頭按鈕展開時，圓角高亮底色依箭頭及「工具」標籤的寬度調整，收合時回到純圖示寬度。 | 驗收見 Android 紀錄。 |
+| 2026-12-10 | OVL-004、CAM-006，相關 CMP-001 | 姿勢圖鑑優先顯示主分類和姿勢卡，姿態及場景收進可展開的篩選列，收合時保留目前篩選摘要。 | 雙平台型別及程式測試，實機畫面待驗收。 |
+| 2026-12-10 | OVL-004、CAM-006 | Android 姿勢圖鑑提供「收藏」和「最近」。長按卡片切換收藏，點選後列入最近 12 款，兩份清單均儲存在裝置上。 | 程式檢查與實機驗收分開記錄。 |
+| 2026-12-10 | OVL-004、CAM-006 | 雙平台姿勢圖鑑統一分類與卡片外觀，放大縮圖、允許兩行名稱、標示選取並加入可單獨點按的收藏星號。 | 雙平台型別檢查及程式測試，實機和發布另行驗收。 |
+| 2026-12-10 | OVL-004、CAM-006，相關 CMP-001 | 姿勢圖鑑依主分類、適用姿態、適用場景逐層切換單列選項。左側返回箭頭回到上一層，縮圖全程可直接點選。 | 雙平台型別檢查與 256 項測試通過，實機待驗收。 |
+| 2026-12-10 | OVL-001／003、CAM-006，相關 CMP-007 | 直拍輪廓調整的手勢提示放入工具底部。iPhone 調整時評分卡靠左，避開工具。 | 雙平台型別檢查與 256 項測試通過。 |
+| 2026-12-10 | CMP-001、CAM-006，相關 CMP-002／008、OVL-004、EDT-002 | 雙平台情境面板顯示場景姿勢入口及快速預設卡。進入場景可看姿勢縮圖並返回總覽，已套用項目有高亮。 | 程式與裝置驗收見各平台紀錄。 |
 | 2026-12-10 | CAM-009，相關 CAM-003／006 | 停止錄影後不論儲存結果皆返回拍照並短暫提示，錄影期間隱藏模式切換。 | 程式和實機驗收見各平台紀錄。 |
 | 2026-12-10 | SYS-003、CMP-002、CAM-006，相關 CAM-003／008、OVL-003 | 更新相機導覽與顯示選項。構圖反轉用圖示、切換狀態與原方向／已反轉標示。 | 程式與裝置驗收見各平台紀錄。 |
 | 2026-12-10 | CAM-006／008，相關 CAM-003、CMP-008、OVL-001／003 | 雙平台相機主要工具預設顯示圖示。選取時高亮並展開中文，關閉後收起。輪廓單次操作短暫顯示名稱，自動快門與調整輪廓保留文字。 | 程式、建置與實機驗收見各平台紀錄。 |

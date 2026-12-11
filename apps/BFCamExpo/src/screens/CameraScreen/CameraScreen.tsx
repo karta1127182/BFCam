@@ -1436,6 +1436,8 @@ export function CameraScreen() {
   ));
   const showRecommendationPanel = smartCompositionActive && smartStep !== 'tracking';
   const viewfinderChromeVisible = !landscapePhoto || landscapeToolsVisible;
+  const dimLandscapePreview = landscapePhoto && landscapeToolsVisible &&
+    (showRecommendationPanel || silhouetteLocked || !silhouetteVisible);
   const landscapeAutoCaptureVisible = landscapePhoto && smartCompositionActive &&
     (smartStep === 'pose' || (smartStep === 'tracking' && !smartGuideOnly));
   const outlineControlVisible = isIOS && !videoMode;
@@ -1508,6 +1510,7 @@ export function CameraScreen() {
     <CameraControlLabel text="閃光燈" visible={flashEnabled} width={42} stacked />
   </Pressable>;
   const portraitPhoto = isIOS && !landscapePhoto && !videoMode;
+  const portraitAdjustingOutline = portraitPhoto && !silhouetteLocked && silhouetteVisible;
   const photoCaptureActions = (
     (showTopAutoCapture || outlineControlVisible) && <View pointerEvents="box-none"
         style={landscapePhoto
@@ -1539,8 +1542,11 @@ export function CameraScreen() {
               {silhouetteLocked ? '調整輪廓' : '完成調整'}
             </Text>
           </Pressable>
-          {!landscapePhoto && !silhouetteLocked && silhouetteVisible && (
-            <View style={styles.portraitOutlineMenu}>{outlineActions}</View>
+          {portraitAdjustingOutline && (
+            <View style={styles.portraitOutlineMenu}>
+              {outlineActions}
+              <Text style={styles.outlineGestureHint}>調整輪廓：拖曳移動 · 雙指改變大小</Text>
+            </View>
           )}
         </View>}
       </View>
@@ -1643,6 +1649,7 @@ export function CameraScreen() {
         </View>
       </View>
 
+      {dimLandscapePreview && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.landscapePanelBackdrop]} />}
       {countdown>0&&<Text accessibilityLiveRegion="assertive" style={{position:'absolute',top:'40%',alignSelf:'center',fontSize:64,color:'white'}}>{countdown}</Text>}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:"white",opacity:shutterOpacity,zIndex:60}]} />
       {isIOS && showRecommendationPanel &&
@@ -1657,7 +1664,9 @@ export function CameraScreen() {
             : autoCountdown.current && countdown > 0 ? '自動快門倒數中。'
             : autoCaptureSupported ? undefined : '此姿勢使用手動快門。'}
           trackingHint={silhouetteLocked ? smartHint : '調整輪廓中，自動快門暫停。'}
-          top={landscapePhoto ? insets.top + 8 : photoHintTop} right={insets.right + 14} />}
+          top={landscapePhoto ? insets.top + 8 : photoHintTop}
+          right={insets.right + 14}
+          {...(portraitAdjustingOutline ? {left: insets.left + 12, maxWidth: window.width * 0.31} : {})} />}
       {isIOS && smartCompositionActive && smartStep === 'tracking' && advisory.length > 0 && countdown === 0 &&
         (!landscapePhoto || !landscapeToolsVisible) && (
           <View pointerEvents="none" style={[styles.compositionAdvisory, {
@@ -2019,6 +2028,7 @@ export function CameraScreen() {
 }
 
 const styles = StyleSheet.create({
+  landscapePanelBackdrop: {backgroundColor: 'rgba(0,0,0,0.36)'},
   videoSavedNotice: {position: 'absolute', alignSelf: 'center', zIndex: 45, flexDirection: 'row',
     alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16,
     backgroundColor: 'rgba(17,19,22,.95)'},
@@ -2033,6 +2043,7 @@ const styles = StyleSheet.create({
   portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 116,
     padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
     borderColor: 'rgba(255,255,255,.18)'},
+  outlineGestureHint: {padding: 5, fontSize: 11, lineHeight: 16, color: '#F7F8F9', textAlign: 'center'},
   outlineAction: {minHeight: 44, paddingHorizontal: 9, borderRadius: 10, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.9)'},
   outlineActionSelected: {backgroundColor: '#47351F', borderColor: '#A5804A'},

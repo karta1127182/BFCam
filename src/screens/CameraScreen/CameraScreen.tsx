@@ -1279,13 +1279,13 @@ export function CameraScreen() {
     setFoodComposition(null);
     setPose(nextPose.id);
     setPoseCoachingRevision(current => current + 1);
+    setSilhouetteLocked(true);
     if ((androidSmartComposition || (iosSelectedPose && smartCompositionActive)) && !targetTemplate) {
       setSmartReferencePose(true);
       setRecommendations([]);
       setRecommendedPosePersonCount(null);
-      setSilhouetteLocked(false);
       clearAutoCountdown();
-      autoCaptureArmedAt.current = Infinity;
+      autoCaptureArmedAt.current = autoCaptureEnabled ? Date.now() : Infinity;
     } else {
       resetSmartComposition();
     }
@@ -1322,7 +1322,6 @@ export function CameraScreen() {
     setTemplateIndex(index);
     setCompositionMirrored(false);
     setGuideVisible(true);
-    setSilhouetteLocked(true);
     setActiveScenarioId(scene.id);
   };
 
@@ -1413,7 +1412,8 @@ export function CameraScreen() {
       <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
       <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>{trialPanel}</View>
       <View style={[styles.viewfinder, landscapePhoto ? styles.landscapeViewfinder :
-        {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8}]}
+        {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8},
+        Platform.OS === 'android' && !landscapePhoto && !videoMode && styles.portraitPhotoViewfinder]}
         onLayout={event => {
           const {width, height} = event.nativeEvent.layout;
           setViewfinderSize(current => current.width === width && current.height === height ? current : {width, height});
@@ -1820,6 +1820,7 @@ const styles = StyleSheet.create({
   },
 
   landscapeViewfinder: {top: 0, left: 0, right: 0, bottom: 0, borderWidth: 0, borderRadius: 0, elevation: 0},
+  portraitPhotoViewfinder: {elevation: 0},
 
   cameraFill: {
     flex: 1,

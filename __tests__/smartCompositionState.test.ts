@@ -2,7 +2,7 @@ import {createSmartCompositionResetState, resetSmartCompositionRuntime, type Sma
 import {createLiveComposition} from '../src/utils/liveComposition';
 
 describe('smart composition state reset', () => {
-  it('clears every rendered smart-composition value', () => {
+  it('clears smart composition and returns the outline to its locked viewing state', () => {
     expect(createSmartCompositionResetState()).toEqual({
       smartCompositionActive: false,
       detectedFaces: [],
@@ -10,7 +10,7 @@ describe('smart composition state reset', () => {
       recommendations: [],
       smartHint: '',
       sceneDetectionNotice: '',
-      silhouetteLocked: false,
+      silhouetteLocked: true,
     });
   });
 

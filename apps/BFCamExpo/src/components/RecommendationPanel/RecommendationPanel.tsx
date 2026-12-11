@@ -1,3 +1,4 @@
+import {CameraPanelTransition} from '../CameraControls/CameraPanelTransition';
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useState} from 'react';
 import {ActivityIndicator, Platform, ScrollView, StyleSheet, Switch} from 'react-native';
@@ -68,7 +69,8 @@ export function RecommendationPanel(props: Props) {
         <Switch accessibilityLabel="自動快門" value={props.autoCapture} onValueChange={props.onToggleAutoCapture}
           trackColor={{false: colors.card, true: colors.primary}} />
       </View>}
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} key={step}>
+      <ScrollView style={styles.scroll} key={step}>
+        <CameraPanelTransition key={step} style={styles.content}>
         {step === 'scene' && <View style={styles.statusRow}>
           {props.analyzing ? <ActivityIndicator color={colors.primary} /> :
             <ScanLine size={20} color={colors.primary} />}
@@ -110,6 +112,7 @@ export function RecommendationPanel(props: Props) {
           <ChevronRight size={18} color={colors.textSecondary} />
         </Pressable>}
 
+        </CameraPanelTransition>
       </ScrollView>
     </View>
   </View>;

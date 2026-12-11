@@ -1,3 +1,4 @@
+import {CameraPanelTransition} from '../CameraControls/CameraPanelTransition';
 import {Pressable, Text, View} from '../../i18n/components';
 import React from 'react';
 import {ActivityIndicator, ScrollView, StyleSheet} from 'react-native';
@@ -25,6 +26,7 @@ export function RecommendationPanel({recommendations, onApply, onDismiss, person
           <Text style={styles.closeText}>×</Text>
         </Pressable>
       </View>
+      <CameraPanelTransition key={showPoses ? 'pose' : analyzing ? 'analysis' : 'composition'}>
       {analyzing && <ActivityIndicator color={colors.primary} />}
       {showPoses && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
       {recommendations.map((recommendation, index) => <Pressable key={`${recommendation.templateIndex}-${recommendation.title}`} accessibilityRole="button" onPress={() => onApply(recommendation)} style={[styles.option, index === 0 && styles.best]}>
@@ -32,6 +34,7 @@ export function RecommendationPanel({recommendations, onApply, onDismiss, person
         <View style={styles.copy}><Text style={styles.optionTitle}>{recommendation.title}{index === 0 ? ' · 最適合' : ''}</Text><Text numberOfLines={2} style={styles.reason}>{recommendation.reason}</Text></View>
         <Text style={styles.apply}>{landscapeFrame ? '選用' : index === 0 ? '已套用' : '改用'}</Text>
       </Pressable>)}
+      </CameraPanelTransition>
     </ScrollView>
   </View>;
 }

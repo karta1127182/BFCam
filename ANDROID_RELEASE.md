@@ -2,6 +2,48 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.1`，versionCode `26`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-10 姿勢圖鑑逐層選擇
+
+- 主要 OVL-004、CAM-006。雙平台 TypeScript 與 256 項 Jest 通過。
+- [測試 APK](artifacts/BFCam-2.0.1-26-pose-navigation-qa-arm64.apk) 通過簽章驗證並安裝於 I2501。
+- 實機確認分類、姿態、場景與結果均可點選下方縮圖，左箭頭可依序返回場景、姿態和分類。未上傳商店。
+
+## 2026-12-10 姿勢圖鑑收藏與最近
+
+- 主要 OVL-004、CAM-006。Android TypeScript 與 256 項 Jest 通過，涵蓋收藏、取消收藏和最近使用。
+- [測試 APK](artifacts/BFCam-2.0.1-26-pose-collection-qa-arm64.apk) 通過簽章驗證並安裝於 I2501。未產出 AAB。
+- 實機確認姿勢圖鑑顯示「收藏」和「最近」入口。
+
+## 2026-12-10 直拍工具箭頭與面板
+
+- 主要 CAM-006／008，相關 CMP-002。展開時圓角底色包住箭頭和文字，四個工具固定在箭頭下方，選取後內容可獨立捲動。
+- Android TypeScript 與 256 項 Jest 通過。[測試 APK](artifacts/BFCam-2.0.1-26-tools-toggle-qa-arm64.apk) 通過簽章驗證並安裝於 I2501。未產出 AAB。
+- 實機確認展開後文字完整落在高亮底色內、可捲到構圖推薦姿勢，並可收合回到純箭頭。
+
+## 2026-12-10 直拍工具列展開
+
+- 主要 CAM-006／008，相關 CAM-001。展開時四個工具依可用寬度均分一列，並置於取景層上方。
+- Android TypeScript 與 256 項 Jest 通過。[測試 APK](artifacts/BFCam-2.0.1-26-portrait-tools-qa-arm64.apk) 通過簽章驗證並安裝於 I2501。裝置停在系統層，實機畫面待驗收。未產出 AAB。
+
+## 2026-12-10 相機工具顯示與姿勢鎖定
+
+- 主要 OVL-001／004、CMP-008，相關 CMP-007、CAM-003／006。選換姿勢更新參考輪廓並保持鎖定，手動點調整才展開工具。
+- CAM-006／008 的 Android 轉場只淡入淡出面板內容及按鈕文字，避免取景區跟著重排。
+- 雙版 TypeScript 與 256 項 Jest 通過。
+- [測試 APK](artifacts/BFCam-2.0.1-26-camera-stable-qa-arm64.apk) 已通過 Release 簽章並安裝於 I2501。未產出 AAB。
+- 實機確認工具面板能切換與收合，手動選姿勢後輪廓保持鎖定，仍可手動調整。偶發破圖尚待目視驗收。
+
+## 2026-12-10 相機面板與轉場
+
+- 主要 CAM-006／008，相關 CMP-001／002／008、OVL-004、EDT-002。統一相機面板標題與收合入口，情境、濾鏡分類與智慧構圖步驟加入轉場。
+- 雙版 TypeScript 與 256 項 Jest 通過。[測試 APK](artifacts/BFCam-2.0.1-26-camera-panel-motion-qa-arm64.apk) 已通過 Release 簽章並安裝、啟動於 I2501。未產出 AAB。
+- Android 實機確認濾鏡、構圖、輪廓及顯示面板可依序切換和收合，情境的姿勢清單能返回總覽。
+
+## 2026-12-10 情境面板
+
+- 主要 CMP-001、CAM-006，相關 CMP-002／008、OVL-004、EDT-002。「依情境挑姿勢」提供縮圖及返回操作，「快速套用」以卡片顯示預設與濾鏡。
+- 雙版 TypeScript 與 254 項 Jest 通過。新 [測試 APK](artifacts/BFCam-2.0.1-26-scenario-panel-qa-arm64.apk) 已通過 Release 簽章並安裝於 I2501。手機鎖定，實機操作待驗收。未產出 AAB。
+
 ## 2026-12-10 簡化錄影返回拍照
 
 - 主要 CAM-009，相關 CAM-003／006、OVL-001。影片停止後，儲存成功或失敗皆回到拍照並短暫提示。錄影期間隱藏拍照模式入口，「調整輪廓」保留文字。

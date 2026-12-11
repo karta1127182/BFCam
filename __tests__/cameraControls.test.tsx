@@ -1,6 +1,7 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
-import {AccessibilityInfo, Animated, BackHandler, Dimensions, FlatList, Platform, StyleSheet} from 'react-native';
+import {AccessibilityInfo, Animated, BackHandler, FlatList, Platform, StyleSheet} from 'react-native';
 import {ChevronDown, ChevronUp} from 'lucide-react-native';
 import {Pressable, Text, View} from '../src/i18n/components';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
@@ -8,7 +9,11 @@ import {CameraControlLabel} from '../src/components/CameraControls/CameraControl
 import {compositionTemplates, getCompositionTemplate} from '../src/templates';
 
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 24, bottom: 16, left: 0, right: 0})}));
-jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'BookOpen', 'Layers', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Eye', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn().mockResolvedValue(null),
+  setItem: jest.fn().mockResolvedValue(undefined),
+}));
+jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'ArrowLeft', 'ArrowRight', 'Coffee', 'Footprints', 'Moon', 'Mountain', 'Package', 'PawPrint', 'Square', 'UserRound', 'Utensils', 'BookOpen', 'Layers', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Eye', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SlidersHorizontal', 'Star', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
 jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
@@ -53,9 +58,8 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('相簿').props.onPress();});
     expect(props.onOpenLibrary).toHaveBeenCalledTimes(1);
     await act(async () => {button('展開工具面板').props.onPress();});
-    const width = Dimensions.get('window').width;
     for (const label of ['情境', '構圖', '姿勢', '顯示']) {
-      expect(StyleSheet.flatten(button(label).props.style({pressed: false})).width).toBe(Math.max(48, (width - 24) / 4));
+      expect(StyleSheet.flatten(button(label).props.style({pressed: false}))).toMatchObject({flex: 1, minWidth: 0});
     }
     await act(async () => {button('構圖').props.onPress();});
     expect(button('左右反轉構圖').props.accessibilityValue.text).toBe('原方向');
@@ -133,24 +137,47 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('全部構圖構圖分類').props.onPress();});
     expect(button('大景小人')).toBeDefined();
     await act(async () => {button('姿勢').props.onPress();});
-    expect(button('全部場景')).toBeDefined();
+    expect(button('全部場景')).toBeUndefined();
+    expect(renderer!.root.findByType(FlatList).props.data.length).toBeGreaterThan(0);
     await act(async () => {button('男輪廓').props.onPress();});
+    expect(button('男輪廓')).toBeUndefined();
     expect(button('全部姿態').props.accessibilityState.selected).toBe(true);
-    await act(async () => {button('咖啡廳').props.onPress();});
-    expect(button('咖啡廳').props.accessibilityState.selected).toBe(true);
+    expect(renderer!.root.findByType(FlatList).props.data.length).toBeGreaterThan(0);
     await act(async () => {button('男 · 坐姿輪廓').props.onPress();});
-    expect(button('咖啡廳').props.accessibilityState.selected).toBe(true);
-    await act(async () => {button('男 · 對鏡拍輪廓').props.onPress();});
-    expect(button('全部場景').props.accessibilityState.selected).toBe(true);
+    expect(button('全部姿態')).toBeUndefined();
+    expect(button('咖啡廳')).toBeDefined();
+    expect(renderer!.root.findByType(FlatList).props.data.length).toBeGreaterThan(0);
+    await act(async () => {button('咖啡廳').props.onPress();});
     expect(button('咖啡廳')).toBeUndefined();
-    await act(async () => {button('清除姿勢篩選').props.onPress();});
-    expect(button('全部輪廓').props.accessibilityState.selected).toBe(true);
+    expect(renderer!.root.findByType(FlatList).props.data.length).toBeGreaterThan(0);
+    await act(async () => {button('返回上一層').props.onPress();});
     expect(button('全部場景').props.accessibilityState.selected).toBe(true);
-    await act(async () => {button('自拍對鏡').props.onPress();});
+    await act(async () => {button('返回上一層').props.onPress();});
+    expect(button('全部姿態').props.accessibilityState.selected).toBe(true);
+    await act(async () => {button('返回上一層').props.onPress();});
+    expect(button('全部輪廓').props.accessibilityState.selected).toBe(true);
     await act(async () => {button('美食輪廓').props.onPress();});
     expect(button('全部場景')).toBeUndefined();
-    expect(button('清除姿勢篩選')).toBeUndefined();
     expect(props.onSelectPose).not.toHaveBeenCalled();
+    await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('男輪廓').props.onPress();});
+    const pose = renderer!.root.findByType(FlatList).props.data[0];
+    await act(async () => {button(pose.name).props.onLongPress();});
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('@bfcam/favorite-poses/v1', JSON.stringify([pose.id]));
+    await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('收藏輪廓').props.onPress();});
+    expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual([pose.id]);
+    await act(async () => {button(pose.name).props.onPress();});
+    expect(props.onSelectPose).toHaveBeenCalledWith(pose.id);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('@bfcam/recent-poses/v1', JSON.stringify([pose.id]));
+    jest.mocked(props.onSelectPose).mockClear();
+    await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('最近輪廓').props.onPress();});
+    expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual([pose.id]);
+    await act(async () => {button(pose.name).props.onLongPress();});
+    await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('收藏輪廓').props.onPress();});
+    expect(renderer!.root.findByType(FlatList).props.data).toEqual([]);
     await act(async () => {button('顯示').props.onPress();});
     expect(button('透明度').props.accessibilityValue.text).toBe('40%');
     await act(async () => {expect(back!()).toBe(true);});
@@ -183,8 +210,14 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('濾鏡').props.accessibilityState.selected).toBe(false);
     expect(button('調整輪廓')).toBeDefined();
     await act(async () => {button('情境').props.onPress();});
+    expect(button('人物')).toBeDefined();
     await act(async () => {button('樓梯').props.onPress();});
+    expect(button('人物')).toBeUndefined();
     expect(props.onApplyGuidedScene).not.toHaveBeenCalled();
+    await act(async () => {button('返回情境').props.onPress();});
+    expect(button('人物')).toBeDefined();
+    expect(button('女生樓梯側坐托臉')).toBeUndefined();
+    await act(async () => {button('樓梯').props.onPress();});
     await act(async () => {button('女生樓梯側坐托臉').props.onPress();});
     expect(props.onApplyGuidedScene).toHaveBeenCalledWith(expect.objectContaining({templateId: 'leading-lines'}), 'ref-photo-stairs-side');
     expect(props.onSelectTemplate).toHaveBeenCalledTimes(1);

@@ -15,15 +15,18 @@ type Props = {
   autoCaptureToggle?: {enabled: boolean; onToggle: () => void};
   top?: number;
   right?: number;
+  left?: number;
+  maxWidth?: number;
 };
 
-export function CompositionScoreBadge({score, jointScore, showPending, compact, trackingHint, autoCaptureThreshold, autoCaptureStatus, autoCaptureToggle, top, right}: Props) {
+export function CompositionScoreBadge({score, jointScore, showPending, compact, trackingHint, autoCaptureThreshold, autoCaptureStatus, autoCaptureToggle, top, right, left, maxWidth}: Props) {
   const value = score?.total ?? jointScore;
   if (value === undefined && !showPending) return null;
   const label = !score && jointScore !== undefined ? '關節辨識' : '構圖';
   const hint = score?.hint ?? (trackingHint || (jointScore === undefined ? '等待人物入鏡' : '依可見關節評估'));
   const primaryHint = trackingHint || hint;
-  return <View pointerEvents={autoCaptureToggle ? 'auto' : 'none'} style={[styles.badge, top !== undefined && {top}, right !== undefined && {right}]}>
+  return <View pointerEvents={autoCaptureToggle ? 'auto' : 'none'} style={[styles.badge, top !== undefined && {top},
+    left !== undefined ? {left, right: undefined} : right !== undefined && {right}, maxWidth !== undefined && {maxWidth}]}>
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
       <Text style={styles.score}>{value ?? '–'}</Text>

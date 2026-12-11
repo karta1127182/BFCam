@@ -25,6 +25,6 @@ export function createSmartCompositionResetState() {
     recommendations: [] as CompositionRecommendation[],
     smartHint: '',
     sceneDetectionNotice: '',
-    silhouetteLocked: false as const,
+    silhouetteLocked: true as const,
   };
 }
