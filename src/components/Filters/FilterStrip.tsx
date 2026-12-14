@@ -154,7 +154,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
 
 const styles = StyleSheet.create({
   list: {flexGrow: 0},
-  strip: {gap: 8, paddingHorizontal: 12, paddingVertical: 4},
+  strip: {flexGrow: 1, justifyContent: 'space-evenly', gap: 8, paddingHorizontal: 12, paddingVertical: 4},
   carousel: {paddingVertical: 4},
   cameraCard: {width: cameraItemWidth, alignItems: 'center', gap: 3, paddingVertical: 2},
   cameraFrame: {borderRadius: radii.medium, padding: 3, borderWidth: 2, borderColor: colors.borderStrong},

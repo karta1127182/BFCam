@@ -169,6 +169,8 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-14 | EDT-001，相關 EDT-002～004、EDT-009、SYS-001 | 兩平台編輯工具列按可用寬度均分圖示。放不下時維持最少 44 點的觸控寬度並允許水平捲動；濾鏡縮圖和底部分頁使用剩餘寬度。 | 驗證見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md) 和 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
+| 2026-12-14 | EDT-001、EDT-009，相關 EDT-002～008、EDT-010、SYS-001 | 兩平台統一照片編輯器的圖示與文字顯示。修容工具列使用單列圖示，點選才顯示操作名稱；底部分頁只在展開時標示作用中分頁，保留語音輔助名稱。 | 驗證見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md) 和 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
 | 2026-12-14 | EDT-004，相關 EDT-001、SYS-001 | iPhone 裁切的比例、旋轉與翻轉採用 Android 圖示。 | 驗證見 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
 | 2026-12-14 | EDT-003，相關 EDT-001、SYS-001 | iPhone 照片調整同步 Android 的七個參數圖示、順序與選取樣式，保留語音輔助名稱和目前參數滑桿。 | 驗證見 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
 | 2026-12-14 | CAM-011，相關 SYS-001 | Android 同步掃描視窗內的安全區提供者，左上角關閉鈕與標題在掃描視窗的安全區內。 | 驗證見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md)。 |

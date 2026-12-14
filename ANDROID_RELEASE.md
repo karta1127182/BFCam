@@ -569,3 +569,15 @@ Set-Location C:\Workspace\BFCam
 - 主要 CAM-011，相關 SYS-001。TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。掃描回歸確認視窗內提供安全區，並可按原有左上關閉鈕退出。
 - 產物：`BFCam-2.0.2-29-scan-safe-area-qa-arm64.apk`。版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `0f992e93863d4059489b7e7d8384273f8bbf208756aee9ef5ccaa8b59cae0a9a`。
 - 已安裝於 Android 手機並確認 App 在前景。新版左上關閉鈕待實機點按驗收。未產出 AAB。
+
+## 2026-12-14 照片編輯工具圖示
+
+- 主要 EDT-001、EDT-009，相關 EDT-002～008、EDT-010、SYS-001。TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。兩版修容圖示對照一致。
+- 產物：`BFCam-2.0.2-29-editor-icons-qa-arm64.apk`。版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `0fdfc3a1165a6a677ca9cea7a24d516c75d548298e49e982bb393ee26e19629f`。
+- 已安裝於 Android 手機並確認 App 在前景。編輯工具名稱實機點按待驗。未產出 AAB。
+
+## 2026-12-14 編輯工具列等寬排列
+
+- 主要 EDT-001，相關 EDT-002～004、EDT-009、SYS-001。TypeScript、47 組共 263 項 Jest 測試及 Release 建置通過。新增窄寬兩種工具列的排列回歸。
+- 產物：`BFCam-2.0.2-29-even-editor-rails-qa-arm64.apk`。版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `17f7b1ddbb4384ec71bfa97560ab809931ef88387ace57d932c3adccd79ab58d`。
+- 已安裝於 Android 手機並確認 App 在前景。編輯工具列實機各方向排列待驗。未產出 AAB。
