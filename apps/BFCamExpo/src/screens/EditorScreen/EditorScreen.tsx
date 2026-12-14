@@ -8,9 +8,9 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, AppState, BackHandler, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {ArrowUpDown, Blend, ChevronDown, ChevronLeft, ChevronUp, Contrast, Crop, Droplets, EllipsisVertical, Moon, Redo2, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
+import {ArrowUpDown, Blend, ChevronDown, ChevronLeft, ChevronUp, Contrast, Crop, Droplets, EllipsisVertical, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {detectFaces} from '../../utils/faceDetection';
-import {darkCircleMatrix, editMatrix, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
+import {cropAspectRatio, darkCircleMatrix, editMatrix, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {faceReshapeEffect, faceReshapeUniformBatches} from '../../filters/faceReshape';
 import {mapOutputPointToReshapeSource, reshapePreviewBounds} from '../../filters/faceReshapeModel';
 import {isSkinBrush, darkCircleLayers, addBrushDabs, appendBrushPoint, BRUSH_FEATHER_LAYERS, cancelDraftBrushForTouches, commitDraftBrush, eraseManualRetouch, featherLayerOpacity, healBlendLayers, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius} from '../../filters/manualRetouch';
@@ -623,7 +623,13 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     onPanResponderTerminate: () => {pinchStart.current.distance = 0; draftBrushRef.current = null; setDraftBrush(null); setBrushCursor(null); draftErasePointsRef.current = []; strokeStart.current = null; draftWarpRef.current = null; setDraftWarp(null);},
     onPanResponderTerminationRequest: () => false,
   }), [maxEditZoom, commit, cropPreview.height, cropPreview.width, edit, healBrushSize, healSource, image, manualBrushSize, manualStrength, pickingHealSource, previewMapping, retouchActive, retouchTool, screenToSource, sourceImageHeight, sourceImageWidth]);
-  const button = (label: string, onPress: () => void, selected = false, disabled = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={onPress} style={[styles.button, selected && styles.selected, disabled && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
+  const button = (label: string, onPress: () => void, selected = false, disabled = false, Icon?: LucideIcon) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}}
+      disabled={disabled} onPress={onPress} style={[styles.button, Icon && styles.iconButton, selected && styles.selected, disabled && styles.disabled]}>
+      {Icon && <Icon size={20} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />}
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+  );
   const cropSlider = (key: 'cropZoom' | 'cropOffsetX' | 'cropOffsetY' | 'perspectiveVertical' | 'perspectiveHorizontal', label: string, value: number) => {
     const ratio = key === 'cropZoom' ? (value - 1) / 2 : (value + 1) / 2;
     const display = key === 'cropZoom' ? `${value.toFixed(2)}×` : `${Math.round(value * 100)}%`;
@@ -1008,22 +1014,37 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     </View> : section === 'stretch' ? <VerticalStretchControls value={verticalStretch}
       onPreview={setStretchDraft} onCommit={commitStretch} /> : <View style={styles.cropTools}>
       <ScrollView horizontal contentContainerStyle={styles.editorOptionRail}>
-        {button('比例', () => setCropMenu('aspect'), cropMenu === 'aspect')}
-        {button('翻轉／旋轉', () => setCropMenu('transform'), cropMenu === 'transform')}
+        {button('比例', () => setCropMenu('aspect'), cropMenu === 'aspect', false, Proportions)}
+        {button('翻轉／旋轉', () => setCropMenu('transform'), cropMenu === 'transform', false, FlipHorizontal2)}
         {button('透視修正', () => setCropMenu('perspective'), cropMenu === 'perspective')}
         {button('自由裁切', () => setCropMenu('position'), cropMenu === 'position')}
       </ScrollView>
       {cropMenu === 'aspect' ? (
         <ScrollView horizontal contentContainerStyle={styles.editorOptionRail}>
-          {(['original', '1:1', '4:3', '3:2', '9:16'] as CropAspect[]).map(aspect => <View key={aspect}>{button(aspect === 'original' ? '原始比例' : aspect, () => commit({...edit, geometry: {...geometry, cropAspect: aspect, cropZoom: 1, cropOffsetX: 0, cropOffsetY: 0}}), geometry.cropAspect === aspect)}</View>)}
+          {(['original', '1:1', '4:3', '3:2', '9:16'] as CropAspect[]).map(aspect => {
+            const selected = aspect === geometry.cropAspect;
+            const sourceAspect = Math.max(1, sourceImageWidth) / Math.max(1, sourceImageHeight);
+            const rotatedAspect = geometry.rotation % 180 === 0 ? sourceAspect : 1 / sourceAspect;
+            const ratio = cropAspectRatio(aspect, rotatedAspect);
+            const label = aspect === 'original' ? '原始比例' : aspect;
+            return <Pressable key={aspect} accessibilityRole="button" accessibilityLabel={label}
+              accessibilityState={{selected}} style={[styles.aspectOption, selected && styles.selected]}
+              onPress={() => commit({...edit, geometry: {...geometry, cropAspect: aspect, cropZoom: 1, cropOffsetX: 0, cropOffsetY: 0}})}>
+              <View style={[styles.aspectIcon, {
+                width: 18 * Math.min(1, ratio), height: 18 / Math.max(1, ratio),
+                borderColor: selected ? colors.primarySoft : colors.textSecondary,
+              }]} />
+              <Text style={styles.buttonText}>{label}</Text>
+            </Pressable>;
+          })}
         </ScrollView>
       ) : (
         <ScrollView key={cropMenu} style={[styles.cropToolsScroll, {maxHeight: Math.min(156, Math.max(64, height * .24))}]} contentContainerStyle={styles.cropControls}
           keyboardShouldPersistTaps="handled">
           {cropMenu === 'transform' ? <>
             <View style={styles.cropButtonRow}>
-              {button('旋轉 90°', () => commit({...edit, geometry: {...geometry, rotation: ((geometry.rotation + 90) % 360) as PhotoGeometry['rotation']}}))}
-              {button('水平翻轉', () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored)}
+              {button('旋轉 90°', () => commit({...edit, geometry: {...geometry, rotation: ((geometry.rotation + 90) % 360) as PhotoGeometry['rotation']}}), false, false, RotateCw)}
+              {button('水平翻轉', () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored, false, FlipHorizontal2)}
             </View>
             <View style={styles.cropSliderRow}>
               <View style={styles.sliderLabelRow}>
@@ -1131,6 +1152,9 @@ const styles = StyleSheet.create({
   cropTools: {flexShrink: 0, paddingBottom: 4},
   cropToolsScroll: {flexGrow: 0},
   cropControls: {paddingHorizontal: 12, gap: 4},
+  iconButton: {flexDirection: 'row', alignItems: 'center', gap: 6},
+  aspectOption: {minWidth: 50, minHeight: 48, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 10, borderWidth: 1, borderColor: 'transparent'},
+  aspectIcon: {borderWidth: 1.5, borderRadius: 2},
   cropButtonRow: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   cropGroupLabel: {width: '100%', color: colors.textSecondary, textAlign: 'center', fontSize: 11, marginTop: 2},
   cropSliderRow: {width: '100%', paddingHorizontal: 8, gap: 2},

@@ -169,6 +169,7 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-14 | EDT-004，相關 EDT-001、SYS-001 | iPhone 裁切的比例、旋轉與翻轉採用 Android 圖示。 | 驗證見 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
 | 2026-12-14 | EDT-003，相關 EDT-001、SYS-001 | iPhone 照片調整同步 Android 的七個參數圖示、順序與選取樣式，保留語音輔助名稱和目前參數滑桿。 | 驗證見 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
 | 2026-12-14 | CAM-011，相關 SYS-001 | Android 同步掃描視窗內的安全區提供者，左上角關閉鈕與標題在掃描視窗的安全區內。 | 驗證見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md)。 |
 | 2026-12-14 | CAM-011，相關 SYS-001 | iPhone 掃描視窗以自己的全螢幕安全區配置左上關閉及標題，修正截圖中重疊系統狀態列的問題。 | iOS 驗證見 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |

@@ -807,3 +807,9 @@ CAM-006、CAM-008、CMP-007，相關 CAM-003、CAM-004、CMP-006。TypeScript �
 - 主要 EDT-003，相關 EDT-001、SYS-001。比對確認 iPhone 與 Android 的七個圖示、順序、尺寸和選取顏色一致。
 - TypeScript、Xcode Release 建置及簽章驗證通過。Expo 回歸 57 項中 51 項通過；6 項構圖與姿勢失敗與提交前乾淨基準完全相同。
 - 開發簽署建置 39 已安裝並啟動於 iPhone。編輯頁各圖示實機點按仍待驗收。
+
+## 2026-12-14 iPhone 裁切圖示
+
+- 主要 EDT-004，相關 EDT-001、SYS-001。iPhone 裁切比例、翻轉、旋轉已同步 Android 的圖示。
+- TypeScript、Xcode Release 建置與簽章驗證通過。Expo 回歸 57 項中 51 項通過；6 項既有構圖與姿勢失敗與原始 GitHub main 基準完全相同。
+- 開發簽署建置 40 已安裝於 iPhone。手機鎖定，系統拒絕從 Mac 啟動。裁切工具實機操作待驗。
