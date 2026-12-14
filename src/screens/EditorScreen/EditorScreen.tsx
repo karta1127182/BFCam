@@ -6,7 +6,7 @@ import {clipBrushToFeature, makeBrushFeaturePath, makeBrushProtectionPaths, make
 import {Alert, Pressable, Text, View} from '../../i18n/components';
 import {oneTapBeautyValues, type BeautyLevel} from '../../utils/oneTapBeauty';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AccessibilityInfo, BackHandler, LayoutAnimation, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {AccessibilityInfo, BackHandler, LayoutAnimation, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowUpDown, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
@@ -18,6 +18,7 @@ import {mapOutputPointToReshapeSource, reshapePreviewBounds} from '../../filters
 import {faceReshapeEffect, faceReshapeUniforms} from '../../filters/faceReshape';
 import {isSkinBrush, addBrushDabs, darkCircleLayers, appendBrushPoint, BRUSH_FEATHER_LAYERS, healBlendLayers, eraseManualRetouch, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius, warpEndFromDrag} from '../../filters/manualRetouch';
 import {automaticSmoothingParameters, skinSmoothingEffect, skinSmoothingUniforms} from '../../filters/skinSmoothing';
+import type {PhotoExportOptions} from '../../filters/saveFilteredPhoto';
 import {colors, radii} from '../../theme';
 import {centerEditorPoint, clampEditorPan, clampEditorZoom, zoomFromPinch} from '../../utils/editorViewport';
 
@@ -31,8 +32,8 @@ type Props = {
   onCancel: () => void;
   onRequestPremium?: () => boolean;
   trialPanel?: React.ReactNode;
-  onSave: (matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, oneTapEnabled: boolean) => void;
-  onShare: (matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, oneTapEnabled: boolean) => void;
+  onSave: (matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: PhotoExportOptions) => void;
+  onShare: (matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: PhotoExportOptions) => void;
 };
 
 type AdjustmentKey = keyof PhotoAdjustments;
@@ -94,8 +95,12 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const [colorDraft, setColorDraft] = useState<{target: 'strength' | AdjustmentKey; value: number} | null>(null);
   const reduceMotion = useRef(false);
   const [moreVisible, setMoreVisible] = useState(false);
+  const [showExportSettings, setShowExportSettings] = useState(false);
+  const [exportQuality, setExportQuality] = useState<PhotoExportOptions['quality']>(95);
+  const [exportMaxDimension, setExportMaxDimension] = useState<PhotoExportOptions['maxDimension']>(null);
+  const exportOptions = {quality: exportQuality, maxDimension: exportMaxDimension};
   const [toolsExpanded, setToolsExpanded] = useState(false);
-  const [cropMenu, setCropMenu] = useState<'aspect' | 'transform' | null>(null);
+  const [cropMenu, setCropMenu] = useState<'aspect' | 'transform' | null>('aspect');
   const retouchActive = toolsExpanded && section === 'retouch';
   const discardPromptOpen = useRef(false);
   const requestDiscard = useCallback(() => {
@@ -120,7 +125,6 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     setColorDraft(null);
     if (!reduceMotion.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMoreVisible(false);
-    setCropMenu(null);
     setToolsExpanded(expanded => !expanded);
   };
   useEffect(() => {
@@ -132,7 +136,6 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     setColorDraft(null);
     if (!reduceMotion.current) LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setMoreVisible(false);
-    if (next !== section) setCropMenu(null);
     updateSection(next);
     setToolsExpanded(true);
   };
@@ -164,26 +167,8 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const faceDetector = useImageFaceDetector(faceDetectorOptions);
   const [category, setCategory] = useState('全部');
   const [comparing, setComparing] = useState(false);
-  const retouchSheetSnaps = useMemo(() => {
-    const maximum = Math.min(540, Math.max(112, height - insets.top - insets.bottom - 252));
-    return [112, Math.min(maximum, 330, Math.max(230, height * .36)), maximum];
-  }, [height, insets.bottom, insets.top]);
-  const [retouchSheetHeight, setRetouchSheetHeight] = useState(retouchSheetSnaps[1]);
-  const visibleRetouchSheetHeight = Math.min(retouchSheetHeight, retouchSheetSnaps[2]);
-  const retouchSheetHeightRef = useRef(visibleRetouchSheetHeight);
-  const retouchSheetDragStart = useRef(retouchSheetHeight);
-  retouchSheetHeightRef.current = visibleRetouchSheetHeight;
-  const retouchSheetPan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 3,
-    onPanResponderGrant: () => {retouchSheetDragStart.current = retouchSheetHeightRef.current;},
-    onPanResponderMove: (_, gesture) => setRetouchSheetHeight(Math.max(retouchSheetSnaps[0], Math.min(retouchSheetSnaps[2], retouchSheetDragStart.current - gesture.dy))),
-    onPanResponderRelease: (_, gesture) => {
-      const projected = retouchSheetHeightRef.current - gesture.vy * 70;
-      setRetouchSheetHeight(retouchSheetSnaps.reduce((nearest, snap) => Math.abs(snap - projected) < Math.abs(nearest - projected) ? snap : nearest));
-    },
-    onPanResponderTerminate: () => setRetouchSheetHeight(retouchSheetSnaps.reduce((nearest, snap) => Math.abs(snap - retouchSheetHeightRef.current) < Math.abs(nearest - retouchSheetHeightRef.current) ? snap : nearest)),
-  }), [retouchSheetSnaps]);
+  const [filterStrengthOpen, setFilterStrengthOpen] = useState(false);
+  const [retouchSettingsOpen, setRetouchSettingsOpen] = useState(false);
   const categories = useMemo(() => ['全部', ...Array.from(new Set(filters.map(filter => filter.category)))], []);
 
   const {filterIndex, strength, adjustments, geometry} = edit;
@@ -195,12 +180,10 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     ? {...adjustments, [colorDraft.target]: colorDraft.value} : adjustments, [adjustments, colorDraft]);
   const matrix = useMemo(() => editMatrix(filterIndex, previewStrength, previewAdjustments), [filterIndex, previewStrength, previewAdjustments]);
   const [previewHeight, setPreviewHeight] = useState(Math.max(120, height - 390 - insets.top - insets.bottom));
-  const [previewTop, setPreviewTop] = useState(0);
-  const [retouchSheetTop, setRetouchSheetTop] = useState<number | null>(null);
   const viewportWidth = Math.max(1, width);
   const sourceAspect = image ? image.width() / image.height() : viewportWidth / previewHeight;
   const rotatedSourceAspect = geometry.rotation % 180 === 0 ? sourceAspect : 1 / sourceAspect;
-  const cropPreview = fitAspectWithin(Math.max(0, viewportWidth - 20), Math.max(0, previewHeight - 12), cropAspectRatio(geometry.cropAspect, rotatedSourceAspect));
+  const cropPreview = fitAspectWithin(Math.max(0, viewportWidth - 8), Math.max(0, previewHeight - 4), cropAspectRatio(geometry.cropAspect, rotatedSourceAspect));
   const outputHeight = useMemo(() => {
     if (!image) return undefined;
     const rotated = geometry.rotation % 180 !== 0;
@@ -331,12 +314,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       x: bounds.x + (bounds.width - previewCanvasWidth) / 2,
       y: bounds.y + (bounds.height - previewCanvasHeight) / 2,
     };
-    const cropTop = previewTop + (previewHeight - cropPreview.height) / 2;
-    const visibleHeight = retouchSheetTop === null
-      ? cropPreview.height
-      : Math.max(0, Math.min(cropPreview.height, retouchSheetTop - cropTop));
-    const targetY = (visibleHeight - cropPreview.height) / 2;
-    setEditPan(centerEditorPoint(offset, cropPreview, pixelZoom, geometry.rotation, geometry.mirrored, 1, targetY));
+    setEditPan(centerEditorPoint(offset, cropPreview, pixelZoom, geometry.rotation, geometry.mirrored));
   };
   const retouchSettings = useMemo<RetouchSettings>(() => ({healSpots: edit.healSpots, brushStrokes: edit.brushStrokes, warpStrokes: edit.warpStrokes, faces: retouchFaces.map((face, index) => {
     const values = edit.oneTapEnabled ? edit.retouchByFace[index] ?? initialRetouch : initialRetouch;
@@ -569,13 +547,24 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const historyAction = (label: string, Icon: LucideIcon, action: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} hitSlop={4} onPress={action} style={({pressed}) => [styles.historyButton, pressed && styles.pressed, disabled && styles.disabled]}><Icon size={19} color={colors.text} strokeWidth={1.8} /></Pressable>;
   const button = (label: string, onPress: () => void, selected = false, disabled = false) => <Pressable accessibilityRole="button" accessibilityState={{selected, disabled}} disabled={disabled} onPress={onPress} style={({pressed}) => [styles.button, selected && styles.selected, pressed && styles.pressed, disabled && styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
   const editorTab = (label: string, Icon: LucideIcon, onPress: () => void, selected = false, disabled = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={onPress} style={[styles.editorTab, disabled && styles.disabled]}><Icon size={20} color={selected ? '#D7B978' : '#AAB2B9'} strokeWidth={1.8} /><Text style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{label}</Text>{selected && <View style={styles.editorIndicator} />}</Pressable>;
-  const retouchToolCard = (tool: RetouchTool, label: string, description: string, enabled = true) => <Pressable accessibilityRole="button" accessibilityState={{selected: retouchTool === tool, disabled: !enabled}} accessibilityHint={enabled ? `選擇${label}工具` : `${label}需要更完整的臉部定位`} disabled={!enabled} onPress={() => setRetouchTool(tool)} style={[styles.retouchToolCard, retouchTool === tool && styles.retouchToolCardActive, !enabled && styles.disabled]}><Text style={[styles.retouchToolName, retouchTool === tool && styles.retouchToolNameActive]}>{label}</Text><Text style={styles.retouchToolDescription}>{enabled ? description : '目前照片不可用'}</Text></Pressable>;
+  const retouchToolButton = (tool: RetouchTool, label: string, hint: string, enabled = Boolean(image)) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{selected: retouchTool === tool, disabled: !enabled}}
+      accessibilityHint={hint}
+      disabled={!enabled}
+      onPress={() => setRetouchTool(tool)}
+      style={[styles.retouchToolCard, retouchTool === tool && styles.retouchToolCardActive, !enabled && styles.disabled]}>
+      <Text style={[styles.retouchToolName, retouchTool === tool && styles.retouchToolNameActive]}>{label}</Text>
+    </Pressable>
+  );
   const historyControls = <View style={styles.historyActions}>
     {historyAction('復原', Undo2, undo, !undoStack.length || !!colorDraft)}
     {historyAction('重做', Redo2, redo, !redoStack.length || !!colorDraft)}
 
   </View>;
-  const moreAction = historyAction(moreVisible ? '收合更多' : '更多編輯選項', Ellipsis, () => setMoreVisible(value => !value));
+  const moreAction = historyAction(moreVisible ? '收合更多' : '更多編輯操作', Ellipsis, () => setMoreVisible(value => !value));
   const activeManualCount = brushTool(retouchTool) ? edit.brushStrokes.filter(stroke => stroke.tool === brushTool(retouchTool)).length : warpTool(retouchTool) ? edit.warpStrokes.filter(stroke => stroke.tool === warpTool(retouchTool)).length : edit.healSpots.length;
   const clearActiveTool = () => {const brush = brushTool(retouchTool); const warp = warpTool(retouchTool); commit({...edit, brushStrokes: brush ? edit.brushStrokes.filter(stroke => stroke.tool !== brush) : edit.brushStrokes, warpStrokes: warp ? edit.warpStrokes.filter(stroke => stroke.tool !== warp) : edit.warpStrokes, healSpots: retouchTool === 'heal' ? [] : edit.healSpots});};
   const updateManualStrength = (locationX: number) => setManualStrength(Math.max(.1, Math.min(1, locationX / manualBarWidth)));
@@ -635,13 +624,12 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       {button(importedPhoto ? '返回相機' : '重拍', requestDiscard, false, saving || sharing)}
       <Text accessibilityRole="header" style={styles.title}>編輯照片</Text>
       <View style={styles.headerActions}>
-        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, edit.oneTapEnabled), false, saving || sharing || !image || !!colorDraft || !!stretchDraft)}
-        {button(saving ? '儲存中…' : importedPhoto ? '另存副本' : '儲存', () => onSave(matrix, geometry, retouchSettings, edit.oneTapEnabled), true, saving || sharing || !image || !!colorDraft || !!stretchDraft)}
+        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, exportOptions), false, saving || sharing || !image || !!colorDraft || !!stretchDraft)}
+        {button(saving ? '儲存中…' : importedPhoto ? '另存副本' : '儲存', () => onSave(matrix, geometry, retouchSettings, exportOptions), true, saving || sharing || !image || !!colorDraft || !!stretchDraft)}
       </View>
     </View>
     {trialPanel}
     <View onLayout={({nativeEvent: {layout}}) => {
-      setPreviewTop(layout.y);
       setPreviewHeight(Math.max(1, layout.height));
     }} style={styles.preview}>
     <View style={[styles.cropPreview, {width: cropPreview.width, height: cropPreview.height}]}>
@@ -694,21 +682,54 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     {image && !stretchToolOpen && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: Math.round(maxEditZoom * 100), now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5), maxEditZoom))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
     </View>
     </View>
+    <View style={styles.historyRow}>
+      {historyControls}
+      {compareOriginal}
+      {moreAction}
+    </View>
+    {moreVisible && <View style={styles.moreActions}>
+      {button('輸出設定', () => {
+        setMoreVisible(false);
+        setShowExportSettings(true);
+      }, false, saving || sharing)}
+      {button('重設全部', resetEdits, false, !!colorDraft)}
+    </View>}
+    <Modal visible={showExportSettings} transparent animationType="fade" onRequestClose={() => setShowExportSettings(false)}>
+      <View style={[styles.exportBackdrop, {paddingBottom: insets.bottom + 16}]}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={() => setShowExportSettings(false)} />
+        <View accessibilityViewIsModal style={styles.exportSettings}>
+          <Text accessibilityRole="header" style={styles.title}>輸出設定</Text>
+          <ScrollView contentContainerStyle={styles.exportOptions}>
+            <Text style={styles.buttonText}>輸出品質</Text>
+            {([85, 95, 100] as const).map(quality => <View key={quality}>
+              {button(quality === 85 ? '省空間' : quality === 95 ? '高品質' : '最高品質', () => setExportQuality(quality), exportQuality === quality)}
+            </View>)}
+            <Text style={styles.buttonText}>輸出尺寸</Text>
+            {([2048, 4096, null] as const).map(dimension => <View key={dimension ?? 'original'}>
+              {button(dimension ? `長邊 ${dimension}px` : '原始尺寸', () => setExportMaxDimension(dimension), exportMaxDimension === dimension)}
+            </View>)}
+          </ScrollView>
+          {button('完成', () => setShowExportSettings(false))}
+        </View>
+      </View>
+    </Modal>
     {toolsToggle}
     {toolsExpanded && <>
-    {section !== 'retouch' && <>
-      <View style={styles.historyRow}>
-        {historyControls}
-        {compareOriginal}
-        {moreAction}
-      </View>
-      {moreVisible && <View style={styles.moreActions}>{button('重設全部', resetEdits, false, !!colorDraft)}</View>}
-    </>}
     {section === 'filters' ? <View style={styles.filterTools}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>{categories.map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected: category === item}} onPress={() => setCategory(item)} style={[styles.category, category === item && styles.selected]}><Text style={styles.buttonText}>{item}</Text></Pressable>)}</ScrollView>
+      <View style={styles.filterHeader}>
+        <ScrollView horizontal style={styles.filterCategoryScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>{categories.map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected: category === item}} onPress={() => setCategory(item)} style={[styles.category, category === item && styles.selected]}><Text style={styles.buttonText}>{item}</Text></Pressable>)}</ScrollView>
+        <Pressable accessibilityRole="button" accessibilityLabel="濾鏡強度"
+          accessibilityState={{expanded: filterStrengthOpen, disabled: filterIndex === 0}}
+          disabled={filterIndex === 0}
+          onPress={() => setFilterStrengthOpen(value => !value)}
+          style={[styles.filterStrengthButton, filterStrengthOpen && filterIndex !== 0 && styles.selected, filterIndex === 0 && styles.disabled]}>
+          <SlidersHorizontal size={16} color={colors.text} />
+          <Text style={styles.buttonText}>{Math.round(previewStrength * 100)}%</Text>
+        </Pressable>
+      </View>
       <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={previewStrength} adjustments={adjustments} disabled={!!colorDraft}
         onSelect={index => {if (index !== filterIndex) commit({...edit, filterIndex: index, strength: index === 0 ? strength : strength || 1});}} />
-      <View style={styles.strengthControl}>
+      {filterStrengthOpen && filterIndex !== 0 && <View style={styles.strengthControl}>
         <View style={styles.sliderLabelRow}>
           <Text style={styles.sliderLabel}>濾鏡強度</Text>
           <Text style={styles.sliderValue}>{Math.round(previewStrength * 100)}%</Text>
@@ -716,53 +737,70 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         <ColorSlider label="濾鏡強度" disabled={filterIndex === 0} value={previewStrength}
           onPreview={value => setColorDraft(value === null ? null : {target: 'strength', value})}
           onCommit={value => {if (value !== strength) commit({...edit, strength: value});}} />
+      </View>}
+    </View> : section === 'retouch' ? <View style={styles.retouchTools}>
+      <View style={styles.retouchToolbar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="修容設定"
+          accessibilityState={{expanded: retouchSettingsOpen}}
+          onPress={() => setRetouchSettingsOpen(value => !value)}
+          style={[styles.retouchToolCard, retouchSettingsOpen && styles.retouchToolCardActive]}>
+          {retouchSettingsOpen ? <ChevronDown size={20} color={colors.primarySoft} /> : <SlidersHorizontal size={20} color={colors.text} />}
+        </Pressable>
+        <ScrollView horizontal style={styles.retouchToolScroll} contentContainerStyle={styles.retouchToolList}>
+          <Pressable accessibilityRole="switch" accessibilityLabel="一鍵美顏所有人臉" accessibilityState={{checked: edit.oneTapEnabled, disabled: faceAnalysis !== 'ready' && !edit.oneTapEnabled}} disabled={faceAnalysis !== 'ready' && !edit.oneTapEnabled} onPress={applyOneTapBeauty}
+            style={[styles.retouchToolCard, edit.oneTapEnabled && styles.retouchToolCardActive,
+              faceAnalysis !== 'ready' && !edit.oneTapEnabled && styles.disabled]}>
+            <Text style={[styles.retouchToolName, edit.oneTapEnabled && styles.retouchToolNameActive]}>一鍵美顏</Text>
+          </Pressable>
+          {retouchToolButton('smooth', '磨皮', '手動畫膚質')}
+          {retouchToolButton('whiten', '美白', '手動提亮')}
+          {retouchToolButton('rosy', '粉嫩', '手動畫紅潤')}
+          {retouchToolButton('brightEyes', '亮眼', '手動畫眼神')}
+          {retouchToolButton('teeth', '白牙', '手動畫笑容')}
+          {retouchToolButton('darkCircle', '黑眼圈', '手動畫淡化')}
+          {retouchToolButton('slimFace', '瘦臉', '手指推拉', Boolean(image && faceReshapeEffect))}
+          {retouchToolButton('chin', '下巴', '手指推拉', Boolean(image && faceReshapeEffect))}
+          {retouchToolButton('largeEyes', '大眼', '點按局部放大', Boolean(image && faceReshapeEffect))}
+          {retouchToolButton('smallNose', '縮鼻', '點按局部縮小', Boolean(image && faceReshapeEffect))}
+          {retouchToolButton('heal', '修復筆', '取樣後點按祛痘')}
+          {retouchToolButton('eraser', '局部橡皮擦', '擦除指定範圍效果')}
+        </ScrollView>
       </View>
-    </View> : section === 'retouch' ? <ScrollView
-      style={[styles.retouchTools, {height: visibleRetouchSheetHeight, bottom: 68 + bottomInset}]}
-      onLayout={event => setRetouchSheetTop(event.nativeEvent.layout.y)}
-      contentContainerStyle={styles.retouchToolsContent}
-      showsVerticalScrollIndicator={false}
-      nestedScrollEnabled
-      keyboardShouldPersistTaps="handled">
-      <View accessibilityRole="adjustable" accessibilityLabel="修容工具面板高度" accessibilityHint="上下拖曳以展開或收合" style={styles.sheetHandleArea} {...retouchSheetPan.panHandlers}>
-        <View style={styles.sheetHandle} />
-      </View>
-      <View style={styles.retouchHeader}>
-        <View style={styles.retouchTitleGroup}>
-          <Text style={styles.retouchTitle} numberOfLines={1}>人像精修</Text>
-          <View style={[styles.faceBadge, faceAnalysis === 'ready' && styles.faceBadgeReady]}>
-            <Text style={styles.faceBadgeText}>{faceAnalysis === 'detecting' ? '分析中' : faceAnalysis === 'ready' ? `${retouchFaces.length} 張臉` : '未定位'}</Text>
-          </View>
-        </View>
-        {historyControls}
-        {moreAction}
-      </View>
-      {moreVisible && <View style={styles.moreActions}>{button('重設全部', resetEdits, false, !!colorDraft)}</View>}
-      <Text style={styles.retouchMessage}>{faceAnalysis === 'detecting' ? '正在分析人臉輪廓與五官位置…' : faceAnalysis === 'ready' ? '手動工具依落點作用，一鍵美顏套用所有已定位人臉' : faceAnalysis === 'empty' ? '未定位人臉，可手動磨皮。請避開五官。' : '人臉分析失敗，仍可手動磨皮。請避開五官。'}</Text>
-      {retouchFaces.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faceSelector}>{retouchFaces.map((_, index) => button(`臉 ${index + 1}`, () => setSelectedFaceIndex(index), selectedFaceIndex === index))}</ScrollView>}
-      {faceAnalysis === 'ready' && <Text style={styles.retouchStatus}>{(skinMaskForFace(retouchFaces[selectedFaceIndex])?.exclusions.length ?? 0) === 6 ? '✓ 臉型與五官定位完成' : '五官定位不完整，一鍵美顏會略過磨皮與膚色提亮。仍可手動磨皮。'}</Text>}
-      <View style={styles.viewportControls}>{compareOriginal}<View style={styles.viewportActions}>{button('1×', () => {setEditZoom(1); setEditPan({x: 0, y: 0});}, editZoom === 1)}{button('2×', () => setEditZoom(2), editZoom === 2)}{canInspectPixels ? button('100%', inspectFacePixels, editZoom === pixelZoom) : button('3×', () => setEditZoom(3), editZoom === 3)}</View></View>
-      <Pressable accessibilityRole="switch" accessibilityLabel="一鍵美顏所有人臉" accessibilityState={{checked: edit.oneTapEnabled, disabled: faceAnalysis !== 'ready' && !edit.oneTapEnabled}} disabled={faceAnalysis !== 'ready' && !edit.oneTapEnabled} onPress={applyOneTapBeauty} style={[styles.oneTapBeauty, faceAnalysis !== 'ready' && !edit.oneTapEnabled && styles.disabled]}><View style={styles.oneTapIcon}><Sparkles size={19} color={colors.primarySoft} strokeWidth={1.9} /></View><View style={styles.oneTapCopy}><Text style={styles.oneTapTitle}>一鍵美顏</Text><Text style={styles.oneTapDescription}>{edit.oneTapEnabled ? '已開啟 · 關閉不影響手動畫筆與推拉' : '磨皮、淡化小瑕疵、提亮膚色與眼神，一次套用所有人臉'}</Text></View><Text style={styles.oneTapAction}>{edit.oneTapEnabled ? '開啟 ●' : '關閉 ○'}</Text></Pressable>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.retouchToolList}>{retouchToolCard('heal', '修復筆', '點按祛痘', Boolean(image))}{retouchToolCard('eraser', '局部橡皮擦', '擦除指定範圍效果', Boolean(image))}{retouchToolCard('smooth', '磨皮', '手動畫膚質', Boolean(image))}{retouchToolCard('whiten', '美白', '手動提亮', Boolean(image))}{retouchToolCard('rosy', '粉嫩', '手動畫紅潤', Boolean(image))}{retouchToolCard('brightEyes', '亮眼', '手動畫眼神', Boolean(image))}{retouchToolCard('teeth', '白牙', '手動畫笑容', Boolean(image))}{retouchToolCard('darkCircle', '黑眼圈', '手動畫淡化', Boolean(image))}{retouchToolCard('slimFace', '瘦臉', '手指推拉', Boolean(image && faceReshapeEffect))}{retouchToolCard('chin', '下巴', '手指推拉', Boolean(image && faceReshapeEffect))}{retouchToolCard('largeEyes', '大眼', '點按局部放大', Boolean(image && faceReshapeEffect))}{retouchToolCard('smallNose', '縮鼻', '點按局部縮小', Boolean(image && faceReshapeEffect))}</ScrollView>
-      {manualToolPanel}
-      {!faceReshapeEffect && <Text accessibilityRole="alert" style={styles.retouchWarning}>此裝置無法建立五官變形效果，其他修容工具仍可正常使用。</Text>}
-      <View style={styles.healActions}>{(['soft', 'natural', 'bright'] as BeautyLevel[]).map(level => button(
+      {retouchTool === 'heal' && !retouchSettingsOpen && (
+        <Pressable accessibilityRole="button" onPress={() => setPickingHealSource(true)} style={styles.healShortcut}>
+          <Text style={styles.retouchToolName}>{!healSource || pickingHealSource ? '先點乾淨皮膚取樣' : '重新取樣'}</Text>
+        </Pressable>
+      )}
+      {retouchSettingsOpen && <ScrollView
+        style={{maxHeight: Math.min(220, Math.max(64, height * .26))}}
+        contentContainerStyle={styles.retouchToolsContent}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled">
+        {manualToolPanel}
+        {!faceReshapeEffect && <Text accessibilityRole="alert" style={styles.retouchWarning}>此裝置無法建立五官變形效果，其他修容工具仍可正常使用。</Text>}
+        <View style={styles.healActions}>{(['soft', 'natural', 'bright'] as BeautyLevel[]).map(level => button(
         level === 'soft' ? '輕柔美顏' : level === 'natural' ? '自然美顏' : '明亮美顏',
         () => setBeautyLevel(level), edit.oneTapEnabled && edit.beautyLevel === level, faceAnalysis !== 'ready',
-      ))}</View>
-      <Text style={styles.retouchHint}>在皮膚上落筆。偵測到五官輪廓時，磨皮會避開已定位的五官。</Text>
-    </ScrollView> : section === 'adjust' ? <View style={styles.adjustmentTools}>
-      <View style={styles.optionRow}>
+        ))}</View>
+        <Text style={styles.retouchMessage}>{faceAnalysis === 'detecting' ? '正在分析人臉輪廓與五官位置…' : faceAnalysis === 'ready' ? '手動工具依落點作用，一鍵美顏套用所有已定位人臉' : faceAnalysis === 'empty' ? '未定位人臉，可手動磨皮。請避開五官。' : '人臉分析失敗，仍可手動磨皮。請避開五官。'}</Text>
+        {retouchFaces.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faceSelector}>{retouchFaces.map((_, index) => button(`臉 ${index + 1}`, () => setSelectedFaceIndex(index), selectedFaceIndex === index))}</ScrollView>}
+        {faceAnalysis === 'ready' && <Text style={styles.retouchStatus}>{(skinMaskForFace(retouchFaces[selectedFaceIndex])?.exclusions.length ?? 0) === 6 ? '✓ 臉型與五官定位完成' : '五官定位不完整，一鍵美顏會略過磨皮與膚色提亮。仍可手動磨皮。'}</Text>}
+        <View style={styles.viewportControls}><View style={styles.viewportActions}>{button('1×', () => {setEditZoom(1); setEditPan({x: 0, y: 0});}, editZoom === 1)}{button('2×', () => setEditZoom(2), editZoom === 2)}{canInspectPixels ? button('100%', inspectFacePixels, editZoom === pixelZoom) : button('3×', () => setEditZoom(3), editZoom === 3)}</View></View>
+      </ScrollView>}
+    </View> : section === 'adjust' ? <View style={styles.adjustmentTools}>
+      <ScrollView horizontal contentContainerStyle={styles.editorOptionRail}>
         {(Object.keys(adjustmentLabels) as AdjustmentKey[]).map(key => {
           const Icon = adjustmentIcons[key];
           const selected = adjustmentTool === key;
           return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={adjustmentLabels[key]}
             accessibilityState={{selected, disabled: !!colorDraft}} disabled={!!colorDraft}
-            onPress={() => setAdjustmentTool(key)} style={[styles.optionIcon, selected && styles.selected]}>
+            onPress={() => setAdjustmentTool(key)} style={[styles.adjustmentOption, selected && styles.selected]}>
             <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />
           </Pressable>;
         })}
-      </View>
+      </ScrollView>
       <View style={styles.strengthControl}>
         <View style={styles.sliderLabelRow}>
           <Text style={styles.sliderLabel}>{adjustmentLabels[adjustmentTool]}</Text>
@@ -781,7 +819,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         {editorTab('比例', Proportions, () => setCropMenu(menu => menu === 'aspect' ? null : 'aspect'), cropMenu === 'aspect')}
         {editorTab('翻轉／旋轉', FlipHorizontal2, () => setCropMenu(menu => menu === 'transform' ? null : 'transform'), cropMenu === 'transform')}
       </View>
-      {cropMenu === 'aspect' && <View style={styles.optionRow}>
+      {cropMenu === 'aspect' && <ScrollView horizontal contentContainerStyle={styles.editorOptionRail}>
         {cropAspects.map(aspect => {
           const selected = geometry.cropAspect === aspect;
           const ratio = cropAspectRatio(aspect, rotatedSourceAspect);
@@ -793,7 +831,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
             <Text style={styles.buttonText}>{label}</Text>
           </Pressable>;
         })}
-      </View>}
+      </ScrollView>}
       {cropMenu === 'transform' && <View style={styles.optionRow}>
         {editorTab('旋轉 90°', RotateCw, () => commit({...edit, geometry: {...geometry, rotation: ((geometry.rotation + 90) % 360) as PhotoGeometry['rotation']}}))}
         {editorTab('水平翻轉', FlipHorizontal2, () => commit({...edit, geometry: {...geometry, mirrored: !geometry.mirrored}}), geometry.mirrored)}
@@ -802,7 +840,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     </>}
     <View style={styles.bottomTabs}>
       {editorTab('濾鏡', WandSparkles, () => setSection('filters'), section === 'filters')}
-      {editorTab('修顏', Sparkles, () => setSection('retouch'), section === 'retouch')}
+      {editorTab('修容', Sparkles, () => setSection('retouch'), section === 'retouch')}
       {editorTab('調整', SlidersHorizontal, () => setSection('adjust'), section === 'adjust')}
       {editorTab('裁切', Crop, () => setSection('crop'), section === 'crop')}
       {editorTab('拉長', ArrowUpDown, openStretch, section === 'stretch')}
@@ -816,7 +854,10 @@ const styles = StyleSheet.create({
   historyRow: {paddingHorizontal: 14, paddingTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   historyActions: {flexDirection: 'row', gap: 6},
   historyButton: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center'},
-  moreActions: {alignItems: 'flex-end', paddingHorizontal: 14},
+  moreActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 14},
+  exportBackdrop: {flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.55)', paddingHorizontal: 16},
+  exportSettings: {maxHeight: '85%', gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.surface},
+  exportOptions: {gap: 8},
   container: {flex: 1, backgroundColor: colors.background},
   preview: {flex: 1, minHeight: 100, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background},
   cropPreview: {overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: radii.large, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: '#000', shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 2},
@@ -828,46 +869,39 @@ const styles = StyleSheet.create({
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
   disabled: {opacity: .4},
   compare: {minHeight: 44, flexShrink: 1, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
-  categories: {gap: 7, paddingHorizontal: 14, paddingVertical: 7},
-  category: {paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: 'transparent'},
-  filterTools: {minHeight: 168},
+  filterHeader: {flexDirection: 'row', alignItems: 'center', paddingRight: 8},
+  filterCategoryScroll: {flex: 1},
+  filterStrengthButton: {minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
+  editorOptionRail: {gap: 6, paddingHorizontal: 10, paddingVertical: 4},
+  categories: {gap: 6, paddingHorizontal: 8, paddingVertical: 3},
+  category: {minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: 'transparent'},
+  filterTools: {flexShrink: 0},
+  adjustmentOption: {minWidth: 48, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10},
   adjustmentTools: {paddingBottom: 10},
   optionRow: {flexDirection: 'row', alignItems: 'stretch', gap: 4, paddingHorizontal: 10, paddingTop: 4},
-  optionIcon: {flex: 1, minWidth: 0, minHeight: 48, borderWidth: 1, borderColor: 'transparent', borderRadius: radii.medium, alignItems: 'center', justifyContent: 'center', gap: 4},
+  optionIcon: {minWidth: 50, paddingHorizontal: 8, minHeight: 48, borderWidth: 1, borderColor: 'transparent', borderRadius: radii.medium, alignItems: 'center', justifyContent: 'center', gap: 4},
   aspectIcon: {borderWidth: 1.5, borderRadius: 2},
   strengthControl: {paddingHorizontal: 18, paddingTop: 6},
   strengthBar: {height: 30, justifyContent: 'center', borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.025)'},
   strengthFill: {position: 'absolute', left: 0, height: 5, borderRadius: 3, backgroundColor: '#D7B978'},
   strengthThumb: {position: 'absolute', marginLeft: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFF0CF', borderWidth: 2, borderColor: '#9A7B42', shadowColor: '#D7B978', shadowOpacity: .5, shadowRadius: 5, elevation: 4},
   cropTools: {paddingBottom: 8},
-  retouchTools: {position: 'absolute', left: 0, right: 0, zIndex: 20, marginHorizontal: 10, flexGrow: 0, borderRadius: 22, backgroundColor: '#181D22', borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', shadowColor: '#000', shadowOpacity: .18, shadowRadius: 12, elevation: 6},
-  retouchToolsContent: {paddingBottom: 22, gap: 8},
-  sheetHandleArea: {height: 30, alignItems: 'center', justifyContent: 'center'},
-  sheetHandle: {width: 42, height: 5, borderRadius: 3, backgroundColor: '#667078'},
-  retouchHeader: {paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 6},
-  retouchTitleGroup: {flex: 1, minWidth: 0, alignItems: 'flex-start'},
-  retouchTitle: {color: '#FFF', fontSize: 18, fontWeight: '800', marginTop: 2},
+  retouchTools: {flexShrink: 0, backgroundColor: colors.surface},
+  retouchToolbar: {flexDirection: 'row', alignItems: 'center', paddingLeft: 8, borderTopWidth: 1, borderColor: colors.border},
+  retouchToolScroll: {flex: 1, minHeight: 56},
+  retouchToolsContent: {paddingVertical: 8, gap: 8},
+  healShortcut: {minHeight: 44, alignItems: 'center', justifyContent: 'center'},
   retouchMessage: {color: '#AAB2B9', fontSize: 12, paddingHorizontal: 16},
-  faceBadge: {paddingHorizontal: 10, paddingVertical: 6, borderRadius: 13, backgroundColor: '#242B31', borderWidth: 1, borderColor: '#343C43'},
-  faceBadgeReady: {backgroundColor: 'rgba(215,185,120,0.12)', borderColor: 'rgba(215,185,120,0.5)'},
-  faceBadgeText: {color: '#FFF0CF', fontSize: 12, fontWeight: '700'},
   retouchOptions: {gap: 8, paddingHorizontal: 14},
   faceSelector: {gap: 8, paddingHorizontal: 14},
   retouchStatus: {color: '#D7B978', fontSize: 12, paddingHorizontal: 16},
   viewportControls: {marginHorizontal: 12, paddingHorizontal: 11, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderRadius: 13, backgroundColor: 'rgba(255,255,255,.035)'},
   viewportActions: {flexDirection: 'row', gap: 6},
-  oneTapBeauty: {marginHorizontal: 12, minHeight: 66, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 17, borderWidth: 1, borderColor: 'rgba(215,185,120,.42)', backgroundColor: colors.primaryMuted},
-  oneTapIcon: {width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(215,185,120,.38)', backgroundColor: 'rgba(215,185,120,.12)'},
-  oneTapCopy: {flex: 1, marginHorizontal: 10},
-  oneTapTitle: {color: colors.primarySoft, fontSize: 14, fontWeight: '900'},
-  oneTapDescription: {color: colors.textSecondary, fontSize: 12, lineHeight: 14, marginTop: 2},
-  oneTapAction: {color: colors.primary, fontSize: 12, fontWeight: '900'},
-  retouchToolList: {gap: 8, paddingHorizontal: 12, paddingVertical: 3},
-  retouchToolCard: {width: 94, minHeight: 58, justifyContent: 'center', paddingHorizontal: 11, paddingVertical: 9, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
+  retouchToolList: {gap: 6, paddingHorizontal: 6, paddingVertical: 6},
+  retouchToolCard: {minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
   retouchToolCardActive: {borderColor: colors.primary, backgroundColor: colors.primaryMuted},
   retouchToolName: {color: colors.text, fontSize: 13, fontWeight: '800'},
   retouchToolNameActive: {color: colors.primarySoft},
-  retouchToolDescription: {color: colors.textMuted, fontSize: 12, marginTop: 3},
   retouchSlider: {marginHorizontal: 12, paddingHorizontal: 12, paddingVertical: 7, gap: 2, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.035)'},
   healPanel: {marginHorizontal: 12, padding: 13, gap: 6, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(215,185,120,.22)', backgroundColor: colors.primaryMuted},
   healActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 3},

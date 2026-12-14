@@ -43,7 +43,7 @@ test('locks capture, stops on background, and retries saving the same video with
   await act(async () => { renderer.unmount(); });
 });
 
-test('leaves recording after a failed save without preventing the next recording', async () => {
+test('preserves a failed recording for retry after leaving recording mode', async () => {
   let finish: ((path: string) => void) | undefined;
   const recorder = {
     startRecording: jest.fn(async callback => { finish = callback; }),
@@ -66,10 +66,16 @@ test('leaves recording after a failed save without preventing the next recording
   try {
     await act(async () => { await recording.start(); });
     await act(async () => { await recording.stop(); });
-    expect(recording.state).toBe('idle');
+    expect(recording.state).toBe('saveFailed');
     expect(onSaved).not.toHaveBeenCalled();
     expect(onSaveFailed).toHaveBeenCalledTimes(1);
     expect(lock.current).toBe(false);
+    await act(async () => { await recording.start(); });
+    expect(createRecorder).toHaveBeenCalledTimes(1);
+    await act(async () => { await recording.save(); });
+    expect(CameraRoll.saveAsset).toHaveBeenLastCalledWith('file:///tmp/unsaved.mp4', {type: 'video', album: 'BFCam'});
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(recording.state).toBe('idle');
     await act(async () => { await recording.start(); });
     expect(createRecorder).toHaveBeenCalledTimes(2);
   } finally {

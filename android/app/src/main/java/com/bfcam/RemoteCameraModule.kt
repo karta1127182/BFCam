@@ -26,12 +26,16 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   private var session: Session? = null
   private val clientQueue = Executors.newSingleThreadExecutor()
   private val zoomQueue = Executors.newSingleThreadExecutor()
+  private val cancelQueue = Executors.newSingleThreadExecutor()
 
   override fun getName() = "BFCamRemoteCamera"
 
@@ -65,7 +69,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
           putString("qrPath", path)
           putInt("qrSize", qr.width)
         }
-        val current = Session(listener, token, sessionId, ::dispatchZoom)
+        val current = Session(listener, token, sessionId, ::dispatchImmediate)
         session = current
         Thread { current.serve() }.apply { isDaemon = true }.start()
         promise.resolve(pairing)
@@ -112,6 +116,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
     stop()
     clientQueue.shutdownNow()
     zoomQueue.shutdownNow()
+    cancelQueue.shutdownNow()
     super.invalidate()
   }
 
@@ -142,7 +147,11 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
 
   @ReactMethod
   fun requestRemote(pairing: String, action: String, promise: Promise) {
-    val queue = if (action.startsWith("zoom/")) zoomQueue else clientQueue
+    val queue = when {
+      isCancelAction(action) -> cancelQueue
+      action.startsWith("zoom/") -> zoomQueue
+      else -> clientQueue
+    }
     queue.execute {
       try {
         val url = URI(pairing)
@@ -201,13 +210,13 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
   }
 
   @Synchronized
-  private fun dispatchZoom(sessionId: String, action: String): Boolean {
+  private fun dispatchImmediate(sessionId: String, action: String): Boolean {
     if (session?.id != sessionId || !reactApplicationContext.hasActiveReactInstance()) return false
     val event = Arguments.createMap().apply {
       putString("sessionId", sessionId)
       putString("action", action)
     }
-    reactApplicationContext.emitDeviceEvent("BFCamRemoteZoom", event)
+    reactApplicationContext.emitDeviceEvent("BFCamRemoteImmediate", event)
     return true
   }
 
@@ -218,42 +227,81 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
     private val listener: ServerSocket,
     private val token: String,
     val id: String,
-    private val dispatchZoom: (String, String) -> Boolean,
+    private val dispatchImmediate: (String, String) -> Boolean,
   ) {
     @Volatile var frame: PreviewFrame? = null
     @Volatile var guides = "[]"
     @Volatile var outline = "null"
     @Volatile var cameraState = "{}"
     @Volatile private var activeClient: Socket? = null
+    private val frameClient = AtomicReference<Socket?>()
+    private val frameWriter = Executors.newSingleThreadExecutor()
+    private val frameTimeouts = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
     val command = AtomicReference<Command?>()
 
     fun close() {
       listener.close()
       activeClient?.close()
+      frameClient.getAndSet(null)?.close()
+      frameWriter.shutdownNow()
+      frameTimeouts.shutdownNow()
     }
 
     fun serve() {
       while (!listener.isClosed) {
         try {
-          listener.accept().use { client ->
-            activeClient = client
-            if (!listener.isClosed) respond(client)
+          val client = listener.accept()
+          activeClient = client
+          var writingFrame = false
+          try {
+            if (!listener.isClosed) writingFrame = respond(client)
+          } finally {
+            activeClient = null
+            if (!writingFrame) client.close()
           }
         } catch (_: java.io.IOException) {
           // A disconnected or malformed client does not end the sharing session.
-        } finally {
-          activeClient = null
         }
       }
     }
 
-    private fun respond(client: Socket) {
+    private fun writeFrameAsync(client: Socket, image: PreviewFrame): Boolean {
+      if (!frameClient.compareAndSet(null, client)) return false
+      val frameGuides = guides
+      val frameOutline = outline
+      val state = cameraState
+      try {
+        // Closing the socket also interrupts a blocked JPEG write.
+        val timeout = frameTimeouts.schedule({ runCatching { client.close() } }, 1, TimeUnit.SECONDS)
+        try {
+          frameWriter.execute {
+            try {
+              client.use { write(it, "200 OK", "image/jpeg", image.jpeg, frameGuides, frameOutline, state, image.zoom) }
+            } catch (_: java.io.IOException) {
+              // The client or frame deadline closed this preview connection.
+            } finally {
+              timeout.cancel(false)
+              frameClient.compareAndSet(client, null)
+            }
+          }
+        } catch (error: RejectedExecutionException) {
+          timeout.cancel(false)
+          throw error
+        }
+        return true
+      } catch (_: RejectedExecutionException) {
+        frameClient.compareAndSet(client, null)
+        return false
+      }
+    }
+
+    private fun respond(client: Socket): Boolean {
       client.soTimeout = 750
       val input = BufferedInputStream(client.getInputStream())
-      val request = readLine(input) ?: return
+      val request = readLine(input) ?: return false
       val headers = mutableMapOf<String, String>()
       repeat(24) {
-        val line = readLine(input) ?: return
+        val line = readLine(input) ?: return false
         if (line.isEmpty()) {
           val authorized = headers["x-bfcam-client"] == "app" && MessageDigest.isEqual(
             (headers["authorization"] ?: "").toByteArray(), "Bearer $token".toByteArray())
@@ -262,11 +310,16 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
             !authorized -> write(client, "403 Forbidden")
             route == "GET /frame" -> {
               val image = frame?.takeIf { it.expiresAt > SystemClock.elapsedRealtime() }
-              if (image == null) write(client, "204 No Content", cameraState = cameraState)
-              else write(client, "200 OK", "image/jpeg", image.jpeg, guides, outline, cameraState, image.zoom)
+              if (image != null && writeFrameAsync(client, image)) return true
+              write(client, "204 No Content", cameraState = cameraState)
+            }
+            route.startsWith("POST /") && isCancelAction(route.removePrefix("POST /")) -> {
+              command.updateAndGet { it?.takeUnless { pending -> pending.name == "auto-shutter-on" } }
+              val sent = dispatchImmediate(id, route.removePrefix("POST /"))
+              write(client, if (sent) "202 Accepted" else "409 Conflict")
             }
             route.startsWith("POST /zoom/") && isAction(route.removePrefix("POST /")) -> {
-              val sent = dispatchZoom(id, route.removePrefix("POST /"))
+              val sent = dispatchImmediate(id, route.removePrefix("POST /"))
               write(client, if (sent) "202 Accepted" else "409 Conflict")
             }
             route.startsWith("POST /") && isAction(route.removePrefix("POST /")) -> {
@@ -275,12 +328,13 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
             }
             else -> write(client, "404 Not Found")
           }
-          return
+          return false
         }
         val delimiter = line.indexOf(':')
-        if (delimiter <= 0) return
+        if (delimiter <= 0) return false
         headers[line.substring(0, delimiter).lowercase()] = line.substring(delimiter + 1).trim()
       }
+      return false
     }
 
     private fun write(client: Socket, status: String, type: String = "text/plain", body: ByteArray = byteArrayOf(), guides: String? = null, outline: String? = null, cameraState: String? = null, frameZoom: Double? = null) {
@@ -297,9 +351,11 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
   }
 
   private companion object {
-    val ACTIONS = setOf("shutter", "video-start", "video-stop", "guides", "outline", "next-guide", "mirror-outline", "flip", "ultrawide", "telephoto", "flash", "smart", "opacity", "follow", "mirror-guide", "reset-outline", "rotate-left", "rotate-right", "delay", "smart-dismiss", "smart-back", "smart-retry")
+    val ACTIONS = setOf("shutter", "auto-shutter-on", "auto-shutter-off", "video-start", "video-stop", "guides", "outline", "next-guide", "mirror-outline", "flip", "ultrawide", "telephoto", "flash", "smart", "opacity", "follow", "mirror-guide", "reset-outline", "rotate-left", "rotate-right", "delay", "smart-dismiss", "smart-back", "smart-retry")
     val PARAMETERIZED_ACTION = Regex("(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|zoom/[0-9]{1,3}(?:\\.[0-9]{1,4})?|focus/[01](?:\\.[0-9]{1,4})?/[01](?:\\.[0-9]{1,4})?|placement/(?:[01](?:\\.[0-9]{1,4})?/){2}[0-2](?:\\.[0-9]{1,4})?)")
-    fun isAction(action: String) = action in ACTIONS || PARAMETERIZED_ACTION.matches(action)
+    val CANCEL_ACTION = Regex("auto-shutter-off(?:/[a-z0-9]{8,40})?")
+    fun isCancelAction(action: String) = CANCEL_ACTION.matches(action)
+    fun isAction(action: String) = action in ACTIONS || isCancelAction(action) || PARAMETERIZED_ACTION.matches(action)
     fun safeHeader(value: String, fallback: String): String =
       value.takeIf { it.length <= 8192 && it.all { character -> character in ' '..'~' } } ?: fallback
 

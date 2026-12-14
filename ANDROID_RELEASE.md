@@ -2,6 +2,21 @@
 
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.2`，versionCode `29`（Release 與 ClosedTesting 共用）。
 
+## 2026-12-14 自動倒數快門與取景分流
+
+- CAM-011、CAM-003，相關 CAM-006。Android TypeScript、262 項 Jest、Release 建置及本機 TCP 回環通過。回環涵蓋 JPEG 回傳停滯時接收取消，以及清除尚未處理的開啟指令。
+- [並存測試 APK](artifacts/BFCam-2.0.2-29-remote-countdown-shutter-qa-arm64.apk) 已簽署並驗證。封裝完成時 Android 手機未出現在 USB 裝置清單，尚未安裝。雙機倒數尾段待實測，本次未產出 AAB。
+
+## 2026-12-14 遙控優先取消自動倒數
+
+- CAM-011、CAM-003，相關 CAM-006。雙平台 TypeScript、262 項 Jest 及 Android Release 建置通過。測試涵蓋一般操作未回應時仍可取消，以及忽略不相符的確認。
+- [並存測試 APK](artifacts/BFCam-2.0.2-29-remote-priority-cancel-qa-arm64.apk) 已驗證簽章並安裝於 I2501。雙機倒數尾段及弱網待實測，未產出 AAB。
+
+## 2026-12-14 遙控自動快門
+
+- CAM-011、CAM-003，相關 CAM-006、CMP-007、OVL-002。Android TypeScript、262 項 Jest、Release 建置、封裝與簽章驗證通過。
+- [並存測試 APK](artifacts/BFCam-2.0.2-29-remote-auto-shutter-qa-arm64.apk) 已安裝並啟動於 I2501。雙機實際構圖觸發待驗收。未產出 AAB。
+
 ## 2026-12-11 Android 正式版 2.0.2（29）
 
 - REL-002、REL-003、CAM-011，相關 CAM-001、CAM-006、CAM-009、EDT-001。Release AAB 建置、bundletool 結構、四種 ABI、Hermes 錄影指令與既有上傳憑證比對通過。[2.0.2（29）正式 AAB](artifacts/BFCam-2.0.2-29-upload.aab)，SHA-256 `354471afeaeabe0e0641bddf395154288c6ad5a9d307363f1f1a09c701c56086`。
@@ -515,3 +530,42 @@ Set-Location C:\Workspace\BFCam
 - 產物驗證：AAB 已簽署，bundletool 驗證通過，含 274 張姿勢素材。SHA-256 `0437c8b7614107e9e651bd5ba7a0346d281d84c8469b9b258fa5f9ce094e70df`。Google Play 尚未上傳，尚未實機驗收。
 
 - Google Play 正式版（2026-12-09）已上傳 2.0.1（25），提交全面推出，目前 Play Console 正在執行快速檢查。尚未確認公開上架。
+
+## 2026-12-14 照片輸出與影片儲存測試版
+
+- 主要 PRO-001、CAM-009、OUT-001。相關 CAM-010／011、EDT-001、OUT-002、PRO-002。
+- 程式檢查：TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。
+- 產物：`BFCam-2.0.2-29-output-recovery-qa-arm64.apk`。已驗證 QA 套件名稱、版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式。SHA-256 `9c914d6d000f8ca0a323dfb8d836bbf913c763a537b0be062c717c11fa8b77f8`。
+- 實機：APK 已安裝並啟動。照片重複匯入計次、影片失敗重試及遙控倒數操作待驗。未產出 AAB。
+
+## 2026-12-14 雙平台操作一致化測試版
+
+- 主要 EDT-001、OUT-001、CAM-009。相關 CAM-007、OUT-002、PRO-001。
+- 程式檢查：TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。
+- 產物：`BFCam-2.0.2-29-platform-parity-qa-arm64.apk`。簽章、版本、16 KB ZIP 對齊、ARM64 和內嵌程式檢查通過。SHA-256 `400b9805347816353da7ef2b884115161fbf34d0b672642b7835d712944d3601`。
+- 已安裝於 Android 測試機並確認 Activity 在前景。實際錄製 1080p／720p、核對儲存與分享檔案尺寸仍待驗。未產出 AAB。
+
+## 2026-12-14 單列修容工具測試版
+
+- 主要 EDT-001、EDT-009。相關 EDT-005～008、EDT-010。
+- 程式檢查：TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。
+- 產物：`BFCam-2.0.2-29-retouch-row-qa-arm64.apk`。版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `1a6befef932862baeb240bbe41b7dff843ddd5eb24c13bc5e02b5bc196850126`。
+- 已安裝於 Android 手機並確認 BFCam 在前景。修容列滑動、窄螢幕預覽及筆刷操作待實機驗收。未產出 AAB。
+
+## 2026-12-14 編輯表單測試版
+
+- 主要 EDT-001～004、EDT-010。TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。
+- 產物：`BFCam-2.0.2-29-editor-panels-qa-arm64.apk`。套件、版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `3d31984a77d52bd40a13561703e11c777c3760bba1485c2b1bc936c51f595d85`。
+- 已安裝於 Android 手機並確認 App 在前景。濾鏡強度、比例表單與拉長重設的實機操作待驗。未產出 AAB。
+
+## 2026-12-14 遠端掃碼畫面測試版
+
+- 主要 CAM-011，相關 CAM-006、SYS-001。TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。掃描回歸涵蓋短橫向取景和四側安全區。
+- 產物：`BFCam-2.0.2-29-scan-layout-qa-arm64.apk`。版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `cc342cc6427e0bc5189bc1392c1600ac5bc6d674ea2e9f5fc9ace92918653643`。
+- 已安裝於 Android 手機並確認 App 在前景。雙機互掃、橫向與系統大字版面待實機驗收。未產出 AAB。
+
+## 2026-12-14 Android 同步掃描視窗安全區
+
+- 主要 CAM-011，相關 SYS-001。TypeScript、46 組共 262 項 Jest 測試及 Release 建置通過。掃描回歸確認視窗內提供安全區，並可按原有左上關閉鈕退出。
+- 產物：`BFCam-2.0.2-29-scan-safe-area-qa-arm64.apk`。版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `0f992e93863d4059489b7e7d8384273f8bbf208756aee9ef5ccaa8b59cae0a9a`。
+- 已安裝於 Android 手機並確認 App 在前景。新版左上關閉鈕待實機點按驗收。未產出 AAB。

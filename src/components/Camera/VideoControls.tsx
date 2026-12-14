@@ -1,12 +1,15 @@
 import React from 'react';
 import {ActivityIndicator, StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
+import type {RecordingResolution} from '../../store/cameraPreferences';
 import {colors} from '../../theme';
 
 type Props = {
   state: 'idle' | 'starting' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
   ready: boolean;
   audio: boolean;
+  resolution: RecordingResolution;
+  onChooseResolution: () => void;
   guides: boolean;
   error: string;
   cameraError: boolean;
@@ -31,6 +34,9 @@ export function VideoControls(props: Props) {
       <Pressable style={styles.action} accessibilityRole="switch" accessibilityState={{checked: props.guides}} onPress={props.onToggleGuides}>
         <Text style={styles.text}>{props.guides ? '錄影引導開' : '錄影引導關'}</Text>
       </Pressable>
+      {!busy && !recording && <Pressable style={styles.action} accessibilityRole="button" accessibilityLabel={`錄影解析度 ${props.resolution}`} onPress={props.onChooseResolution}>
+        <Text style={styles.text}>{props.resolution}</Text>
+      </Pressable>}
       <Pressable style={styles.action} accessibilityRole="button" disabled={busy || recording} onPress={props.onFlip}><Text style={styles.text}>翻轉</Text></Pressable>
     </View>
     <View style={styles.row}>

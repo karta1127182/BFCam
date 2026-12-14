@@ -10,7 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import type {GuidedScene} from '../../scenarios/guidedCapture';
 import {compositionTemplates} from '../../templates';
@@ -104,6 +104,7 @@ type Props = {
    */
   smartCompositionActive: boolean;
   autoCaptureEnabled?: boolean;
+  autoCaptureDisabled?: boolean;
   autoCaptureStatus?: string;
   onToggleAutoCapture?: () => void;
   remoteCameraAction?: React.ReactNode;
@@ -112,6 +113,8 @@ type Props = {
   onVideoMode?: () => void;
   onLongPressShutter?: () => void;
   remoteRecording?: boolean;
+  remoteCancelsCountdown?: boolean;
+  remoteCancelDisabled?: boolean;
   outlineMenuBlocked?: boolean;
   onOpenLibrary?: () => void;
   onShowOnboarding?: () => void;
@@ -816,22 +819,16 @@ export function CameraControls(
             onPressIn={() => animateShutter(true)}
             onPressOut={() => animateShutter(false)}
             accessibilityRole="button"
-            accessibilityLabel={props.remoteRecording ? '停止錄影' : '拍照'}
+            accessibilityLabel={props.remoteRecording ? '停止錄影' : props.remoteCancelsCountdown ? '取消自動快門倒數' : '拍照'}
             accessibilityHint={!landscapePhoto && props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
             onLongPress={landscapePhoto ? undefined : props.onLongPressShutter}
             accessibilityActions={!landscapePhoto && props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
             onAccessibilityAction={event => {
               if (!landscapePhoto && event.nativeEvent.actionName === 'longpress') props.onLongPressShutter?.();
             }}
-            accessibilityState={{
-              disabled:
-                props.isCapturing ||
-                !props.cameraReady,
-            }}
-            disabled={
-              props.isCapturing ||
-              !props.cameraReady
-            }
+            accessibilityState={{disabled: props.remoteCancelsCountdown
+              ? props.remoteCancelDisabled : props.isCapturing || !props.cameraReady}}
+            disabled={props.remoteCancelsCountdown ? props.remoteCancelDisabled : props.isCapturing || !props.cameraReady}
             onPress={
               props.onCapture
             }
@@ -843,15 +840,19 @@ export function CameraControls(
                 !props.cameraReady) &&
                 styles.disabled,
             ]}>
-            <View style={props.remoteRecording ? styles.stopSquare : styles.shutterInner}>{props.isCapturing && <ActivityIndicator color={colors.background} />}</View>
+            <View style={props.remoteRecording ? styles.stopSquare : styles.shutterInner}>
+              {props.remoteCancelsCountdown ? <X size={25} color={colors.background} />
+                : props.isCapturing && <ActivityIndicator color={colors.background} />}
+            </View>
           </Pressable>
           </Animated.View>
   );
+  const autoCaptureDisabled = props.autoCaptureDisabled ?? props.isCapturing;
   const autoCaptureSwitch = props.onToggleAutoCapture && <Pressable
           accessibilityRole="switch"
           accessibilityLabel="自動快門"
-          accessibilityState={{checked: Boolean(props.autoCaptureEnabled), disabled: props.isCapturing}}
-          disabled={props.isCapturing}
+          accessibilityState={{checked: Boolean(props.autoCaptureEnabled), disabled: autoCaptureDisabled}}
+          disabled={autoCaptureDisabled}
           onPress={props.onToggleAutoCapture}
           style={({pressed}) => [styles.autoCaptureSwitch, props.autoCaptureEnabled && styles.cameraShortcutSelected, pressed && styles.pressed]}>
           <Text numberOfLines={1} style={[styles.label, props.autoCaptureEnabled && styles.autoCaptureLabelActive]}>自動快門</Text>

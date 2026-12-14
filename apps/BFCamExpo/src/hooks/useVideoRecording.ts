@@ -5,7 +5,7 @@ import {requestPermissionsAsync} from 'expo-media-library';
 import {saveToLibraryAsync} from 'expo-media-library/legacy';
 import {File} from 'expo-file-system';
 
-type State = 'idle' | 'recording' | 'stopping' | 'saving';
+type State = 'idle' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
 const videoLibrary = requireOptionalNativeModule<{
   prepareVideoForPhotos?: (uri: string) => Promise<string | null>;
   saveVideoToAlbum?: (uri: string) => Promise<boolean>;
@@ -19,8 +19,7 @@ async function saveVideo(uri: string) {
   if (videoLibrary?.saveVideoToAlbum) {
     const permission = await requestPermissionsAsync(false, ['video']);
     if (permission.granted && permission.accessPrivileges !== 'limited') {
-      await videoLibrary.saveVideoToAlbum(uri);
-      return 'album';
+      if (await videoLibrary.saveVideoToAlbum(uri)) return 'album';
     }
   }
   await saveToLibraryAsync(uri);
@@ -62,8 +61,7 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
       removeVideoFile(uri);
       onFinished(savedMessage);
     } catch {
-      pending.current = null;
-      setState('idle');
+      setState('saveFailed');
       onFinished('影片未儲存');
     } finally {
       if (converted && converted !== uri) removeVideoFile(converted);
@@ -104,5 +102,14 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
     stopTimer.current = setInterval(() => recording.current?.stopRecording(), 250);
   }
 
-  return {state, error, start, stop};
+  function discard() {
+    if (!pending.current || saving.current) return;
+    const uri = pending.current;
+    pending.current = null;
+    removeVideoFile(uri);
+    setError('');
+    setState('idle');
+  }
+
+  return {state, error, start, stop, save, discard};
 }

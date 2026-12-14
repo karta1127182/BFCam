@@ -230,11 +230,13 @@ export function CameraScreen() {
     setCameraError('');
   }, []);
   const finishVideoSave = useCallback((notice: string) => {
-    markStopped();
-    recordFromShutter.current = false;
-    setVideoMode(false);
+    if (videoMode) {
+      markStopped();
+      recordFromShutter.current = false;
+      setVideoMode(false);
+    }
     setVideoSavedNotice(notice);
-  }, [markStopped]);
+  }, [markStopped, videoMode]);
   const video = useVideoRecording(cameraRef, captureLock, appActive && videoMode, finishVideoSave);
   useEffect(() => {
     if (!appActive) recordFromShutter.current = false;
@@ -339,6 +341,7 @@ export function CameraScreen() {
   const [smartReady, setSmartReady] = useState(false);
   const [trackingScore, setTrackingScore] = useState<CompositionScore | null>(null);
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
+  const [autoShutterAcknowledgement, setAutoShutterAcknowledgement] = useState<{id: string; cancelled: boolean}>();
   const [captureDelaySeconds, setCaptureDelaySeconds] = useState<0 | 3 | 10>(0);
   const [countdown, setCountdown] = useState(0);
   const [foodAngle, setFoodAngle] = useState<FoodAngle>();
@@ -393,9 +396,9 @@ export function CameraScreen() {
   const exportLock = useRef(false);
   const exportAbort = useRef<AbortController | null>(null);
   const [capturedFilter, setCapturedFilter] = useState<typeof shutterFilter.current>();
-  const openEditor = useCallback(async (uri: string, kind: 'camera' | 'library', captureFilter?: typeof shutterFilter.current) => {
+  const openEditor = useCallback(async (uri: string, kind: 'camera' | 'library', captureFilter?: typeof shutterFilter.current, libraryId?: string) => {
     const prepared = await prepareEditorImage(uri);
-    photoAccess.current = {photoId: prepared.path, usedSmartComposition: kind === 'camera' && photoAccess.current.usedSmartComposition};
+    photoAccess.current = {photoId: libraryId ? `library:asset:${libraryId}` : prepared.path, usedSmartComposition: kind === 'camera' && photoAccess.current.usedSmartComposition};
     setPreparedImage(prepared); setRestoredDraft(null); setSourceKind(kind);
     setLandscapeToolsVisible(false);
     setCapturedFilter(captureFilter);
@@ -1040,7 +1043,9 @@ export function CameraScreen() {
       if (!automatic) {
         if (autoCountdown.current) {
           autoCapturePaused.current = true;
-          setSmartHint('自動拍攝已取消，重新對齊可再啟動。');
+          readyStreak.current = 0;
+          setAutoCaptureEnabled(false);
+          setSmartHint('自動拍攝已取消。');
         }
         clearCountdown();
       }
@@ -1104,7 +1109,8 @@ export function CameraScreen() {
       if (operation === 'save') {
         await saveToBFCamAlbum(output);
         await premium.recordExport(photoId).catch(() => Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再輸出照片。'));
-        await clearEditorDraft(); removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
+        await clearEditorDraft().catch(() => undefined);
+        removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
         setPendingPhotoPath(null); setPreparedImage(null); setRestoredDraft(null);
         Alert.alert('已儲存', '照片已另存至 BFCam 相簿，原始相簿照片保持不變。');
       } else {
@@ -1166,14 +1172,17 @@ export function CameraScreen() {
     setSilhouetteLocked(value => !value);
   };
 
-  const toggleAutoCapture = () => {
-    const enabled = !autoCaptureEnabled;
+  const changeAutoCapture = (enabled: boolean) => {
+    if (!enabled && autoCountdown.current) clearCountdown();
+    if (enabled === autoCaptureEnabled) return;
     if (isIOS) {
       restartSmartTracking();
       if (enabled && !silhouetteLocked) setSilhouetteLocked(true);
     }
     setAutoCaptureEnabled(enabled);
   };
+
+  const toggleAutoCapture = () => changeAutoCapture(!autoCaptureEnabled);
 
   const selectPose = useCallback((value: SilhouetteDefinition['variant']) => {
     const selected = poseCatalog.find(item => item.id === value);
@@ -1431,12 +1440,16 @@ export function CameraScreen() {
           <Text style={styles.link}>從相簿匯入照片</Text>
         </Pressable>
         <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)}
-          onPick={uri => openEditor(uri, 'library')} />
+          onPick={(uri, assetId) => openEditor(uri, 'library', undefined, assetId)} />
       </View>
     );
   }
 
   function changeCaptureMode(recordVideo: boolean, startImmediately = false) {
+    if (recordVideo && video.state === 'saveFailed') {
+      Alert.alert('影片尚未儲存', '請先處理上一段影片。');
+      return;
+    }
     if (captureLock.current || countdownTimer.current || microphoneRequest.current) return;
     recordFromShutter.current = recordVideo && startImmediately;
     markStopped();
@@ -1557,19 +1570,22 @@ export function CameraScreen() {
   const remoteOutlineLocked = remote ? !remote.adjusting : silhouetteLocked;
   const portraitAdjustingOutline = portraitPhoto && (remote ? remote.adjusting : !silhouetteLocked && silhouetteVisible);
   const remoteOutlineDisabled = remote ? !remote.ready || remote.busy : outlineControlDisabled;
+  const showAutoShutter = remote ? typeof remote.camera?.autoShutter === 'boolean' : showTopAutoCapture;
+  const autoShutterOn = remote ? remote.camera?.autoShutter === true : autoCaptureEnabled;
+  const autoShutterDisabled = remote ? !remote.autoShutterReady : modeLocked;
   const photoCaptureActions = (
     (remote || showTopAutoCapture || outlineControlVisible) && <View pointerEvents="box-none"
         style={landscapePhoto
           ? [styles.landscapeAutoCapturePosition, {top: insets.top + 8, left: insets.left, right: insets.right}]
           : styles.portraitCaptureActions}>
-        {!remote && showTopAutoCapture && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
-          accessibilityState={{checked: autoCaptureEnabled, disabled: modeLocked}}
-          disabled={modeLocked} onPress={toggleAutoCapture}
+        {showAutoShutter && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
+          accessibilityState={{checked: autoShutterOn, disabled: autoShutterDisabled}}
+          disabled={autoShutterDisabled} onPress={remote ? () => remote.send(autoShutterOn ? 'auto-shutter-off' : 'auto-shutter-on') : toggleAutoCapture}
           style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction,
-            autoCaptureEnabled && styles.outlineActionSelected, pressed && styles.outlineActionPressed, modeLocked && {opacity: .5}]}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.proLabel, !autoCaptureEnabled && styles.inactiveAutoCaptureLabel]}>自動快門</Text>
+            autoShutterOn && styles.outlineActionSelected, pressed && styles.outlineActionPressed, autoShutterDisabled && {opacity: .5}]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.proLabel, !autoShutterOn && styles.inactiveAutoCaptureLabel]}>自動快門</Text>
           <View pointerEvents="none" style={[styles.landscapeAutoCaptureTrack,
-            autoCaptureEnabled && styles.landscapeAutoCaptureTrackOn]}>
+            autoShutterOn && styles.landscapeAutoCaptureTrackOn]}>
             <View style={styles.landscapeAutoCaptureThumb} />
           </View>
         </Pressable>}
@@ -1885,11 +1901,18 @@ export function CameraScreen() {
         onApply={applySmartRecommendation}
       />}
 
-      <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)} onPick={uri => openEditor(uri, 'library')} />
+      <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)} onPick={(uri, assetId) => openEditor(uri, 'library', undefined, assetId)} />
       <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
       {landscapePhoto && photoCaptureActions}
       {!landscapePhoto && renderCaptureHeader(remoteAction)}
-      {!videoMode && videoSavedNotice.length > 0 && (
+      {video.state === 'saveFailed' && <View style={[styles.videoSavedNotice, {top: photoHintTop + 8, flexWrap: 'wrap', maxWidth: '94%'}]}>
+        <Text style={styles.proLabel} accessibilityLiveRegion="polite">影片尚未儲存</Text>
+        <Pressable accessibilityRole="button" onPress={() => {if (!captureLock.current) void video.save();}}><Text style={styles.proLabel}>重新儲存</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => Alert.alert('捨棄未儲存的影片？', undefined, [
+          {text: '取消', style: 'cancel'}, {text: '捨棄', style: 'destructive', onPress: () => {video.discard(); setVideoSavedNotice('');}},
+        ])}><Text style={styles.proLabel}>捨棄</Text></Pressable>
+      </View>}
+      {!videoMode && video.state !== 'saveFailed' && videoSavedNotice.length > 0 && (
         <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.videoSavedNotice, {top: photoHintTop + 8}]}>
           {videoSavedNotice !== '影片未儲存' && <Check size={17} color="#E8CC94" />}
           <Text style={styles.proLabel}>{videoSavedNotice}</Text>
@@ -2139,8 +2162,12 @@ export function CameraScreen() {
       guides={photoGuidesVisible ? template.guides : []}
       readOutline={readRemoteOutline}
       cameraState={{
+        autoShutter: !videoMode && !remoteCapturePaused ? autoCaptureEnabled : undefined,
+        autoShutterPriority: true,
+        autoShutterAcknowledgement,
+        autoShutterCountdown: autoCountdown.current ? countdown : 0,
         remoteVideo: video.state === 'recording' ? 'recording'
-          : remoteCapturePaused || (videoMode && (!cameraReady || video.state !== 'idle')) ? 'paused' : 'available',
+          : remoteCapturePaused || (videoMode && (!cameraReady || video.state !== 'idle')) ? 'paused' : video.state === 'saveFailed' ? undefined : 'available',
         focusSupported: zoomCapabilities.focusSupported,
         template: baseTemplate.id, templateIds: compositionTemplates.map(option => option.id), zoom: zoomLevel * zoomDisplayFactor,
         zoomOptions: zoomOptions.map(value => value * zoomDisplayFactor),
@@ -2160,6 +2187,12 @@ export function CameraScreen() {
           if (video.state === 'recording') void video.stop();
           return;
         }
+        if (action === 'auto-shutter-off' || action.startsWith('auto-shutter-off/')) {
+          const cancelled = autoCountdown.current && countdownTimer.current !== null;
+          changeAutoCapture(false);
+          if (action !== 'auto-shutter-off') setAutoShutterAcknowledgement({id: action.slice('auto-shutter-off/'.length), cancelled});
+          return;
+        }
         if (remoteCapturePaused) return;
         if (action === 'video-start') {
           if (videoMode) {
@@ -2168,7 +2201,8 @@ export function CameraScreen() {
           return;
         }
         if (videoMode) return;
-        if (action === 'guides') setGuideVisible(value => !value);
+        if (action === 'auto-shutter-on') changeAutoCapture(true);
+        else if (action === 'guides') setGuideVisible(value => !value);
         else if (action === 'outline') setSilhouetteVisible(value => !value);
         else if (action === 'next-guide') selectTemplate((templateIndex + 1) % compositionTemplates.length);
         else if (action === 'mirror-outline' && !foodComposition) setPoseMirrored(value => !value);

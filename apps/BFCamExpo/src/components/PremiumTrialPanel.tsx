@@ -25,12 +25,12 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, bannerV
           <ScrollView contentContainerStyle={styles.content}>
         {(billing.busy || billing.status === 'loading') &&
           <ActivityIndicator color={colors.primary} accessibilityLabel="正在讀取商店方案…" />}
-        <Text style={styles.text}>智慧構圖＋一鍵美顏</Text>
-        <Text style={styles.text}>{label}</Text>
-        {!closedTesting && <Text style={styles.detail}>免費體驗共 20 張。每張照片首次成功儲存或分享時扣一張。重複輸出同一張、預覽與取消不扣次。</Text>}
+        <Text accessibilityRole="header" style={styles.text}>{label}</Text>
+        {!closedTesting && <Text style={styles.detail}>免費體驗共 20 張，所有照片首次成功儲存或分享時計次。同一張重複輸出、預覽或取消不扣次。額度用完後，輸出新照片需要 Pro。</Text>}
         {billing.access.active && <Text style={styles.detail}>{billing.access.expiresAt
           ? `${billing.access.trial ? '試用' : '使用資格'}至 ${new Date(billing.access.expiresAt).toLocaleString()}。${billing.access.willRenew ? '到期自動續訂。' : '已關閉自動續訂，到期前仍可使用。'}`
           : '永久解鎖智慧構圖與一鍵美顏。'}</Text>}
+        <Text style={styles.detail}>Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。</Text>
         {!closedTesting && billing.plans.map(plan => <View key={plan.kind} style={styles.plan}>
           <Text style={styles.text}>{plan.kind === 'monthly' ? '月訂閱' : plan.kind === 'annual' ? '年訂閱' : '永久買斷'}</Text>
           <Text style={styles.text}>{plan.price}{plan.kind === 'monthly' ? '／月' : plan.kind === 'annual' ? '／年' : '，一次付款'}</Text>

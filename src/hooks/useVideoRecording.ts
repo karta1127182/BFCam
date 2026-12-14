@@ -1,9 +1,18 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from 'react';
+import {NativeModules} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
 import type {CameraVideoOutput, Recorder} from 'react-native-vision-camera';
 
 type State = 'idle' | 'starting' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
 type Session = {recorder?: Recorder; started: boolean; stopRequested: boolean; stopping: boolean};
+
+function removeTemporaryVideo(path: string) {
+  try {
+    NativeModules.BFCamPhotoPicker?.removeRecordedVideo?.(path);
+  } catch {
+    // Temporary-file cleanup should not change the gallery save result.
+  }
+}
 
 export function useVideoRecording(output: CameraVideoOutput, lock: RefObject<boolean>, active: boolean, ready: RefObject<boolean>, onSaved: () => void, onSaveFailed?: () => void) {
   const [state, setState] = useState<State>('idle');
@@ -22,17 +31,13 @@ export function useVideoRecording(output: CameraVideoOutput, lock: RefObject<boo
     try {
       await CameraRoll.saveAsset(path.startsWith('file://') ? path : `file://${path}`, {type: 'video', album: 'BFCam'});
       pendingPath.current = null;
+      removeTemporaryVideo(path);
       setState('idle');
       onSaved();
     } catch {
-      if (onSaveFailed) {
-        pendingPath.current = null;
-        setState('idle');
-        onSaveFailed();
-      } else {
-        setError('save');
-        setState('saveFailed');
-      }
+      setError('save');
+      setState('saveFailed');
+      onSaveFailed?.();
     } finally {
       saving.current = false;
       lock.current = false;
@@ -100,5 +105,14 @@ export function useVideoRecording(output: CameraVideoOutput, lock: RefObject<boo
     }
   }, [active, fail, lock, output, ready, save, stop]);
 
-  return {state, error, start, stop, save};
+  const discard = () => {
+    if (!pendingPath.current || saving.current) return;
+    const path = pendingPath.current;
+    pendingPath.current = null;
+    removeTemporaryVideo(path);
+    setError(null);
+    setState('idle');
+  };
+
+  return {state, error, start, stop, save, discard};
 }

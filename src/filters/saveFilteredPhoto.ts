@@ -38,7 +38,12 @@ export async function saveFilteredPhoto(photo: Photo, matrix: number[]) {
   } finally { image?.dispose(); data.dispose(); }
 }
 
-export async function saveEditedPhoto(sourcePath: string, matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings) {
+export type PhotoExportOptions = {
+  quality: 85 | 95 | 100;
+  maxDimension: 2048 | 4096 | null;
+};
+
+export async function saveEditedPhoto(sourcePath: string, matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: PhotoExportOptions) {
   const source = await Images.loadFromFileAsync(sourcePath);
   const owned: Array<typeof source> = [];
   try {
@@ -253,8 +258,18 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           output = renderVerticalStretch(snapshot, geometry.verticalStretch);
           const bytes = output.encodeToBytes(ImageFormat.PNG, 100);
           const result = await Images.loadFromEncodedImageDataAsync({buffer: new Uint8Array(bytes).buffer, width: output.width(), height: output.height(), imageFormat: 'png'});
-          try { return await result.saveToTemporaryFileAsync('jpg', 100); }
-          finally { result.dispose(); }
+          let exportImage = result;
+          try {
+            const longEdge = Math.max(result.width, result.height);
+            if (options.maxDimension && longEdge > options.maxDimension) {
+              const scale = options.maxDimension / longEdge;
+              exportImage = result.resize(Math.max(1, Math.round(result.width * scale)), Math.max(1, Math.round(result.height * scale)));
+            }
+            return await exportImage.saveToTemporaryFileAsync('jpg', options.quality);
+          } finally {
+            if (exportImage !== result) exportImage.dispose();
+            result.dispose();
+          }
         } finally { if (output !== snapshot) output.dispose(); snapshot.dispose(); }
       } finally {
         reshapeLayer?.paint.dispose();

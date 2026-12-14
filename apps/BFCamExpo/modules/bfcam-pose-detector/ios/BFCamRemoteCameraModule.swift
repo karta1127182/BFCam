@@ -12,12 +12,15 @@ public final class BFCamRemoteCameraModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("BFCamRemoteCamera")
+    Events("onAutoShutterCancel")
 
     AsyncFunction("start") { (promise: Promise) in
       self.queue.async {
         do {
           guard self.session == nil else { throw RemoteCameraError.alreadyOpen }
-          let session = try RemoteCameraSession(queue: self.queue)
+          let session = try RemoteCameraSession(queue: self.queue) { [weak self] sessionId, action in
+            self?.sendEvent("onAutoShutterCancel", ["sessionId": sessionId, "action": action])
+          }
           self.session = session
           session.start { result in
             switch result {
@@ -125,10 +128,14 @@ public final class BFCamRemoteCameraModule: Module {
   }
 }
 
-private let remoteActions: Set<String> = ["shutter", "video-start", "video-stop", "guides", "outline", "next-guide", "mirror-outline", "flip", "ultrawide", "telephoto", "flash", "smart", "opacity", "follow", "mirror-guide", "reset-outline", "rotate-left", "rotate-right", "delay", "smart-dismiss", "smart-back", "smart-retry"]
+private let remoteActions: Set<String> = ["shutter", "auto-shutter-on", "auto-shutter-off", "video-start", "video-stop", "guides", "outline", "next-guide", "mirror-outline", "flip", "ultrawide", "telephoto", "flash", "smart", "opacity", "follow", "mirror-guide", "reset-outline", "rotate-left", "rotate-right", "delay", "smart-dismiss", "smart-back", "smart-retry"]
+
+private func isCancelAction(_ action: String) -> Bool {
+  action.range(of: #"^auto-shutter-off(?:/[a-z0-9]{8,40})?$"#, options: .regularExpression) != nil
+}
 
 private func isRemoteAction(_ action: String) -> Bool {
-  remoteActions.contains(action) || action.range(
+  remoteActions.contains(action) || isCancelAction(action) || action.range(
     of: #"^(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|zoom/[0-9]{1,3}(?:\.[0-9]{1,4})?|focus/[01](?:\.[0-9]{1,4})?/[01](?:\.[0-9]{1,4})?|placement/(?:[01](?:\.[0-9]{1,4})?/){2}[0-2](?:\.[0-9]{1,4})?)$"#,
     options: .regularExpression
   ) != nil
@@ -156,11 +163,14 @@ private final class RemoteCameraSession {
   private var outlineData = "null"
   private var cameraStateData = "{}"
   private var frameDeadline: DispatchTime?
+  private let sessionId = UUID().uuidString
+  private let cancelShutter: (String, String) -> Void
   private var pendingCommand: (name: String, expiresAt: DispatchTime)?
   private var peers: [ObjectIdentifier: NWConnection] = [:]
 
-  init(queue: DispatchQueue) throws {
+  init(queue: DispatchQueue, cancelShutter: @escaping (String, String) -> Void) throws {
     self.queue = queue
+    self.cancelShutter = cancelShutter
     address = try Self.wifiAddress()
     token = Data((0..<24).map { _ in UInt8.random(in: .min ... .max) })
       .base64EncodedString()
@@ -181,7 +191,7 @@ private final class RemoteCameraSession {
           guard let port = self.listener.port else { throw RemoteCameraError.listenerUnavailable }
           let url = "bfcam-remote://\(self.address):\(port.rawValue)/#\(self.token)"
           let qr = try Self.qrPNG(for: url)
-          completion(.success(["url": url, "qrImage": qr]))
+          completion(.success(["url": url, "id": self.sessionId, "qrImage": qr]))
         } catch {
           self.stop()
           completion(.failure(error))
@@ -276,6 +286,10 @@ private final class RemoteCameraSession {
       status = currentFrame == nil ? "204 No Content" : "200 OK"
       type = "image/jpeg"
       body = currentFrame ?? Data()
+    case let route? where route.hasPrefix("POST /") && isCancelAction(String(route.dropFirst(6))):
+      if pendingCommand?.name == "auto-shutter-on" { pendingCommand = nil }
+      cancelShutter(sessionId, String(route.dropFirst(6)))
+      status = "202 Accepted"
     case let route? where route.hasPrefix("POST /") && isRemoteAction(String(route.dropFirst(6))):
       if pendingCommand == nil {
         pendingCommand = (String(route.dropFirst(6)), .now() + .milliseconds(1500))

@@ -1,15 +1,19 @@
 import React, {useSyncExternalStore} from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {Image, Modal, PanResponder, StyleSheet, type GestureResponderEvent, type PanResponderCallbacks} from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {RemoteCameraViewer} from '../src/components/RemoteCamera/RemoteCameraViewer';
 import {RemoteOutlineGesture} from '../src/components/RemoteCamera/RemoteOutlineGesture';
-import {Pressable, View} from '../src/i18n/components';
+import {Pressable, Text, View} from '../src/i18n/components';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
 import {compositionTemplates} from '../src/templates';
 import {createRemoteCameraSession, RemotePreviewSlot, RemoteScannerButton, type RemoteCameraSession} from '../src/components/RemoteCamera/RemoteCameraSession';
 import {remoteCameraControlProps} from '../src/components/RemoteCamera/remoteCameraControlProps';
 
-jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'View'}));
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: 'SafeAreaProvider',
+  SafeAreaView: 'View',
+}));
 jest.mock('lucide-react-native', () => Object.fromEntries(['Camera', 'Focus', 'Grid3X3', 'ScanLine', 'SwitchCamera', 'Unplug'].map(name => [name, () => null])));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/CameraControls/CameraControls', () => ({CameraControls: () => null}));
@@ -46,6 +50,14 @@ test('keeps the last decoded scan image visible until its replacement loads', as
     await act(async () => {
       renderer!.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === '連接拍攝手機')!.props.onPress();
     });
+    const scannerProvider = renderer!.root.findByType(Modal).findByType(SafeAreaProvider);
+    const screen = scannerProvider.findAll(node => node.props.edges?.includes('bottom'))[0];
+    expect(screen.props.edges).toEqual(['top', 'bottom', 'left', 'right']);
+    const monitor = screen.findAll(node => typeof node.props.onLayout === 'function')[0];
+    await act(async () => monitor.props.onLayout({nativeEvent: {layout: {width: 600, height: 124}}}));
+    const target = screen.findAll(node => StyleSheet.flatten(node.props.style)?.borderColor === '#ffce70')[0];
+    expect(StyleSheet.flatten(target.props.style)).toMatchObject({width: 108, height: 108});
+
     expect(visibleFrames()).toEqual([]);
     expect(images()[0].props.fadeDuration).toBe(0);
     await act(async () => images()[0].props.onLoad({nativeEvent: {source: {width: 640, height: 960}}}));
@@ -61,6 +73,10 @@ test('keeps the last decoded scan image visible until its replacement loads', as
     await act(async () => images()[1].props.onLoad({nativeEvent: {source: {width: 640, height: 960}}}));
     expect(visibleFrames()).toEqual(['third']);
     expect(transport.scanFrame.mock.calls).toEqual([['first'], ['second'], ['third']]);
+    const closeButton = screen.findAllByType(Pressable)
+      .find(button => button.findAllByType(Text).some(label => label.props.children === '關閉'));
+    await act(async () => {closeButton!.props.onPress();});
+    expect(renderer!.root.findByType(Modal).props.visible).toBe(false);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     jest.useRealTimers();
@@ -228,7 +244,7 @@ test('converts remote drag and pinch into bounded placement on release', async (
   }
 });
 
-test('publishes and applies the host recommendation while no preview frame is available', async () => {
+test('syncs recommendations and auto shutter without a preview frame', async () => {
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
   jest.useFakeTimers();
   const session = createRemoteCameraSession();
@@ -237,11 +253,12 @@ test('publishes and applies the host recommendation while no preview frame is av
     step: 'composition', analyzing: false, personCount: 1, hint: '', revision: 'abcd',
     choices: [{templateIndex: 2, pose: 'full-body', title: '人物靠左', reason: '保留右側空間'}],
   };
-  const cameraState = JSON.stringify({template: 'centered', templateIds: ['centered'], zoom: 1, zoomOptions: [1], recommendation});
+  const cameraState = {template: 'centered', templateIds: ['centered'], zoom: 1, zoomOptions: [1], recommendation, autoShutter: false, autoShutterPriority: true, autoShutterCountdown: 0,
+    autoShutterAcknowledgement: undefined as {id: string; cancelled: boolean} | undefined};
   const transport = {
     scanFrame: jest.fn().mockResolvedValue(pairing),
     requestRemote: jest.fn(async (_pairing: string, action: string) => action === 'frame'
-      ? {status: 204, cameraState} : {status: 202}),
+      ? {status: 204, cameraState: JSON.stringify(cameraState)} : {status: 202}),
   };
   let renderer: ReactTestRenderer | undefined;
   try {
@@ -255,6 +272,68 @@ test('publishes and applies the host recommendation while no preview frame is av
 
     await act(async () => session.getControls()!.send('recommend/abcd/0'));
     expect(transport.requestRemote).toHaveBeenCalledWith(pairing, 'recommend/abcd/0');
+
+    const controls = () => renderer!.root.findByType(CameraControls).props;
+    const showsCountdown = (value: number) => renderer!.root.findAllByType(Text)
+      .some(node => node.props.accessibilityLiveRegion === 'polite' && node.props.children === value);
+    expect(controls().autoCaptureEnabled).toBe(false);
+    expect(controls().autoCaptureDisabled).toBe(false);
+    await act(async () => controls().onToggleAutoCapture());
+    expect(transport.requestRemote).toHaveBeenCalledWith(pairing, 'auto-shutter-on');
+    expect(controls().autoCaptureEnabled).toBe(false);
+
+    cameraState.autoShutter = true;
+    cameraState.autoShutterCountdown = 3;
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(controls().autoCaptureEnabled).toBe(true);
+    expect(showsCountdown(3)).toBe(true);
+    let finishOrdinaryCommand!: (value: {status: number}) => void;
+    transport.requestRemote.mockImplementationOnce(() => new Promise(resolve => {finishOrdinaryCommand = resolve;}));
+    await act(async () => {void session.getControls()!.send('recommend/abcd/0');});
+    expect(controls().isCapturing).toBe(true);
+    expect(controls().autoCaptureDisabled).toBe(false);
+    expect(controls().remoteCancelsCountdown).toBe(true);
+    expect(controls().remoteCancelDisabled).toBe(false);
+    await act(async () => controls().onCapture());
+    await act(async () => finishOrdinaryCommand({status: 202}));
+    const cancelAction = transport.requestRemote.mock.calls.at(-1)?.[1] ?? '';
+    expect(cancelAction).toMatch(/^auto-shutter-off\/[a-z0-9]{8,40}$/);
+    const showsMessage = (value: string) => renderer!.root.findAllByType(Text)
+      .some(node => node.props.accessibilityLiveRegion === 'polite' && node.props.children === value);
+    expect(showsMessage('取消中…')).toBe(true);
+    expect(showsMessage('已取消')).toBe(false);
+
+    cameraState.autoShutter = false;
+    cameraState.autoShutterCountdown = 0;
+    cameraState.autoShutterAcknowledgement = {id: 'previous-request', cancelled: true};
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(showsMessage('已取消')).toBe(false);
+    cameraState.autoShutterAcknowledgement = {id: cancelAction.split('/')[1], cancelled: true};
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(controls().autoCaptureEnabled).toBe(false);
+    expect(showsCountdown(3)).toBe(false);
+    expect(showsMessage('取消中…')).toBe(false);
+    expect(showsMessage('已取消')).toBe(true);
+
+    cameraState.autoShutter = true;
+    cameraState.autoShutterCountdown = 1;
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    await act(async () => controls().onToggleAutoCapture());
+    const lateCancel = transport.requestRemote.mock.calls.at(-1)?.[1] ?? '';
+    cameraState.autoShutter = false;
+    cameraState.autoShutterCountdown = 0;
+    cameraState.autoShutterAcknowledgement = {id: lateCancel.split('/')[1], cancelled: false};
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(showsMessage('已關閉，未確認取消拍攝')).toBe(true);
+    expect(showsMessage('已取消')).toBe(false);
+
+    cameraState.autoShutter = true;
+    cameraState.autoShutterCountdown = 1;
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    await act(async () => controls().onToggleAutoCapture());
+    await act(async () => jest.advanceTimersByTimeAsync(2500));
+    expect(showsMessage('未收到拍攝端取消確認')).toBe(true);
+    expect(showsMessage('已取消')).toBe(false);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     jest.useRealTimers();

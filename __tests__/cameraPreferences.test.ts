@@ -9,6 +9,7 @@ describe('camera preferences', () => {
   it('restores valid saved selections', () => {
     expect(parseCameraPreferences({
       templateId: 'diagonal',
+      recordingResolution: '720p',
       pose: 'side',
       filterName: '電影',
       filterStrength: 0.65,
@@ -17,11 +18,11 @@ describe('camera preferences', () => {
       overlayOpacity: 0.8,
       followZoom: true,
       activeScenarioId: null,
-    })).toMatchObject({templateId: 'diagonal', pose: 'side', filterName: '電影', filterStrength: 0.65, guideVisible: false, overlayOpacity: 0.8, followZoom: true});
+    })).toMatchObject({templateId: 'diagonal', recordingResolution: '720p', pose: 'side', filterName: '電影', filterStrength: 0.65, guideVisible: false, overlayOpacity: 0.8, followZoom: true});
   });
 
   it('falls back safely and clamps numeric values', () => {
-    expect(parseCameraPreferences({templateId: 'missing', pose: 'missing', filterName: 'missing', filterStrength: 4, overlayOpacity: -2})).toEqual({
+    expect(parseCameraPreferences({templateId: 'missing', pose: 'missing', filterName: 'missing', filterStrength: 4, overlayOpacity: -2, recordingResolution: '4k'})).toEqual({
       ...defaultCameraPreferences,
       filterStrength: 1,
       overlayOpacity: 0,

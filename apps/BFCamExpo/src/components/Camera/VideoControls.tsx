@@ -6,7 +6,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import {colors} from '../../theme';
 
 type Props = {
-  state: 'idle' | 'recording' | 'stopping' | 'saving';
+  state: 'idle' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
   ready: boolean;
   audio: boolean;
   changingMicrophone: boolean;

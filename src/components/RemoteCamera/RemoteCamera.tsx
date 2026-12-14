@@ -1,7 +1,8 @@
 import type {RemoteAction, RemoteCameraState, RemoteOutline, RemoteViewerTransport} from './RemoteCameraViewer';
 import type {Guide} from '../../types/composition';
 import React, {useEffect, useRef, useState} from 'react';
-import {AppState, DeviceEventEmitter, Modal, NativeModules, Pressable, ScrollView, StyleSheet} from 'react-native';
+import {AppState, DeviceEventEmitter, Modal, NativeModules, Pressable, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {Radio} from 'lucide-react-native';
 import Svg, {Path} from 'react-native-svg';
 import {Alert, Text, View} from '../../i18n/components';
@@ -63,7 +64,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     let stopped = false;
     const current = generation.current;
     let next: ReturnType<typeof setTimeout>;
-    const zoomEvents = DeviceEventEmitter.addListener('BFCamRemoteZoom', (event: {sessionId: string; action: `zoom/${number}`}) => {
+    const immediateEvents = DeviceEventEmitter.addListener('BFCamRemoteImmediate', (event: {sessionId: string; action: Exclude<RemoteAction, 'shutter'>}) => {
       if (!stopped && current === generation.current && event.sessionId === pairing.id) {
         callbacks.current.onAdjustment(event.action);
       }
@@ -89,10 +90,13 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     return () => {
       stopped = true;
       clearTimeout(next);
-      zoomEvents.remove();
+      immediateEvents.remove();
     };
   }, [active, pairing]);
 
+  const {width, height} = useWindowDimensions();
+  const compactLandscape = width > height && height < 480;
+  const qrSize = Math.floor(Math.max(0, Math.min(200, width - 64, height * .55)));
   if (!active || !remoteCamera) return <>{children(null)}{null}</>;
   const open = () => {
     const current = generation.current;
@@ -130,46 +134,54 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     </>}
   </View>;
 
+
   return <>
     {children(controls)}
     {pairing && (
       <Modal transparent visible={showPairing} supportedOrientations={['portrait', 'landscape-left', 'landscape-right']} onRequestClose={() => setShowPairing(false)}>
-        <ScrollView style={styles.backdrop} contentContainerStyle={styles.backdropContent}>
-          <View style={styles.dialog}>
-            <Text style={styles.title}>掃描配對</Text>
-            <Text style={styles.instructions}>請在同一個 Wi-Fi 的另一支手機上，用 BFCam 的「連接拍攝手機」掃碼。</Text>
-            <View style={styles.qr} accessibilityLabel="遠端拍攝配對 QR code">
-              <Svg width={200} height={200} viewBox={`0 0 ${pairing.qrSize} ${pairing.qrSize}`}>
-                <Path d={pairing.qrPath} fill="#000" />
-              </Svg>
-            </View>
-            <Pressable accessibilityRole="button" onPress={() => {
-              generation.current += 1;
-              remoteCamera.stop();
-              setPairing(undefined);
-              setShowPairing(false);
-            }}><Text style={styles.label}>停止遠端拍攝</Text></Pressable>
+        <SafeAreaView style={styles.backdrop}>
+          <View style={[styles.dialog, compactLandscape && styles.landscapeDialog]}>
+            <Text accessibilityRole="header" style={styles.title}>掃描配對</Text>
+            <ScrollView style={styles.pairingBody} contentContainerStyle={[styles.pairingContent, compactLandscape && styles.landscapeContent]}>
+              <Text style={[styles.instructions, compactLandscape && styles.landscapeInstructions]}>請在同一個 Wi-Fi 的另一支手機上，用 BFCam 的「連接拍攝手機」掃碼。</Text>
+              <View style={styles.qr} accessibilityLabel="遠端拍攝配對 QR code">
+                <Svg width={qrSize} height={qrSize} viewBox={`0 0 ${pairing.qrSize} ${pairing.qrSize}`}>
+                  <Path d={pairing.qrPath} fill="#000" />
+                </Svg>
+              </View>
+            </ScrollView>
             <View style={styles.row}>
-              <Pressable accessibilityRole="button" onPress={() => setShowPairing(false)}>
+              <Pressable accessibilityRole="button" style={styles.dialogButton} onPress={() => {
+                generation.current += 1;
+                remoteCamera.stop();
+                setPairing(undefined);
+                setShowPairing(false);
+              }}><Text style={styles.label}>停止遠端拍攝</Text></Pressable>
+              <Pressable accessibilityRole="button" style={styles.dialogButton} onPress={() => setShowPairing(false)}>
                 <Text style={styles.label}>關閉</Text>
               </Pressable>
             </View>
           </View>
-        </ScrollView>
+        </SafeAreaView>
       </Modal>
     )}
   </>;
 }
 
 const styles = StyleSheet.create({
-  backdrop: {flex: 1, backgroundColor: '#000a'},
-  backdropContent: {flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16},
-  dialog: {backgroundColor: '#1d1d1d', borderRadius: 18, padding: 20, alignItems: 'center', maxWidth: 360, gap: 12},
+  backdrop: {flex: 1, backgroundColor: '#000a', justifyContent: 'center', alignItems: 'center'},
+  pairingBody: {alignSelf: 'stretch', flexShrink: 1, flexGrow: 0},
+  pairingContent: {alignItems: 'center', gap: 8, paddingVertical: 4},
+  dialog: {backgroundColor: '#1d1d1d', borderRadius: 18, padding: 12, alignItems: 'center', width: '92%', maxWidth: 360, maxHeight: '96%', gap: 6},
   title: {color: '#fff', fontWeight: '600', fontSize: 19},
+  landscapeDialog: {maxWidth: 540},
+  landscapeContent: {flexDirection: 'row', justifyContent: 'center', gap: 16},
+  landscapeInstructions: {flex: 1},
   instructions: {color: '#ddd', textAlign: 'center'},
   qr: {backgroundColor: '#fff'},
   actions: {flexDirection: 'row', gap: 4},
   icon: {width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(17,19,22,.94)', alignItems: 'center', justifyContent: 'center'},
-  row: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 16},
-  label: {color: '#ffce70', paddingVertical: 8, paddingHorizontal: 8, fontSize: 14},
+  row: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 8},
+  dialogButton: {minHeight: 44, minWidth: 44, flexShrink: 1, justifyContent: 'center'},
+  label: {color: '#ffce70', paddingVertical: 8, paddingHorizontal: 8, textAlign: 'center', fontSize: 14},
 });

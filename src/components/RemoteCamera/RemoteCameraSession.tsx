@@ -8,6 +8,7 @@ export type RemoteSessionControls = {
   camera?: RemoteCameraState;
   outlineMirrored?: boolean;
   ready: boolean;
+  autoShutterReady?: boolean;
   busy: boolean;
   adjusting: boolean;
   toggleAdjustment: () => void;

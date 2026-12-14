@@ -3,7 +3,7 @@ import type {SilhouettePlacementReader, SilhouettePlacementWriter} from '../../c
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {orientComposition} from '../../utils/compositionMirror';
 import {translate} from '../../i18n';
-import {Alert, Text, View} from '../../i18n/components';
+import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {
   useCallback,
   useEffect,
@@ -16,7 +16,7 @@ import type {PhotoGeometry, RetouchSettings} from '../../filters';
 import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Check} from 'lucide-react-native';
 import {colors, radii} from '../../theme';
-import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
+import {saveEditedPhoto, type PhotoExportOptions} from '../../filters/saveFilteredPhoto';
 import {
   ActivityIndicator, AppState, Linking, NativeModules, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
@@ -64,7 +64,9 @@ import {cameraMaximumZoom, cameraZoomOptions, normalizeRotation} from '../../uti
 import {friendlyCameraError, isCameraTransitionError} from '../../utils/cameraErrors';
 import {filters} from '../../filters';
 import {
+  defaultCameraPreferences,
   loadCameraPreferences,
+  type RecordingResolution,
   saveCameraPreferences,
 } from '../../store/cameraPreferences';
 import {
@@ -97,7 +99,7 @@ export function CameraScreen() {
   const [guideRequested, setGuideRequested] = useState(false);
   const [dockHeight, setDockHeight] = useState(212);
   const [bannerHeight, setBannerHeight] = useState(insets.top + 41);
-  const [saveNotice, setSaveNotice] = useState<'saved' | 'failed' | null>(null);
+  const [saveNotice, setSaveNotice] = useState<'saved' | null>(null);
   useEffect(() => {
     if (!saveNotice) return;
     const timer = setTimeout(() => setSaveNotice(null), 2600);
@@ -118,6 +120,7 @@ export function CameraScreen() {
   const permissionRequestedRef = useRef(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const recordFromShutter = useRef(false);
+  const [recordingResolution, setRecordingResolution] = useState(defaultCameraPreferences.recordingResolution);
   const [videoMode, setVideoMode] = useState<{audio: boolean} | null>(null);
   const landscapePhoto = Platform.OS === 'android' && window.width > window.height && !videoMode;
   const [landscapeToolsVisible, setLandscapeToolsVisible] = useState(false);
@@ -257,6 +260,7 @@ export function CameraScreen() {
   const [recommendedPosePersonCount, setRecommendedPosePersonCount] = useState<number | null>(null);
   const [smartHint, setSmartHint] = useState('');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
+  const [autoShutterAcknowledgement, setAutoShutterAcknowledgement] = useState<{id: string; cancelled: boolean}>();
   const autoCaptureArmedAt = useRef(Infinity);
   const lastAutoCaptureAt = useRef(-Infinity);
   const autoCaptureDeadline = useRef(0);
@@ -290,9 +294,10 @@ export function CameraScreen() {
   const [pendingPhotoPath, setPendingPhotoPath] =
     useState<string | null>(null);
 
+  const importedPhotoIdentity = useRef<{path: string; photoId: string} | null>(null);
   const [importedPhotoPath, setImportedPhotoPath] = useState<string | null>(null);
   const photoPicker = Platform.OS === 'android' ? NativeModules.BFCamPhotoPicker as
-    {pickPhoto(): Promise<string | null>; removePhoto(path: string): void} | undefined : undefined;
+    {pickPhoto(): Promise<{path: string; photoId: string} | string | null>; removePhoto(path: string): void} | undefined : undefined;
   useEffect(() => {
     if (!importedPhotoPath) return;
     return () => photoPicker?.removePhoto(importedPhotoPath);
@@ -302,8 +307,10 @@ export function CameraScreen() {
     captureLock.current = true;
     clearAutoCountdown();
     try {
-      const path = await photoPicker.pickPhoto();
-      if (!path) return;
+      const picked = await photoPicker.pickPhoto();
+      if (!picked) return;
+      const path = typeof picked === 'string' ? picked : picked.path;
+      importedPhotoIdentity.current = typeof picked === 'string' ? null : picked;
       resetSmartComposition();
       setImportedPhotoPath(path);
       setPendingPhotoPath(path);
@@ -364,7 +371,7 @@ export function CameraScreen() {
   const photoOutput = usePhotoOutput({
     qualityPrioritization: 'balanced',
   });
-  const videoOutput = useVideoOutput({targetResolution: CommonResolutions.HD_16_9, enableAudio: videoMode?.audio ?? false, fileType: 'mp4'});
+  const videoOutput = useVideoOutput({targetResolution: recordingResolution === '1080p' ? CommonResolutions.FHD_16_9 : CommonResolutions.HD_16_9, enableAudio: videoMode?.audio ?? false, fileType: 'mp4'});
   const returnToPhotoMode = useCallback(() => {
     markStopped();
     setCameraError('');
@@ -372,13 +379,12 @@ export function CameraScreen() {
     setVideoMode(null);
   }, [markStopped]);
   const finishVideoSave = useCallback(() => {
-    returnToPhotoMode();
+    if (videoMode) returnToPhotoMode();
     setSaveNotice('saved');
-  }, [returnToPhotoMode]);
+  }, [returnToPhotoMode, videoMode]);
   const finishVideoSaveFailure = useCallback(() => {
-    returnToPhotoMode();
-    setSaveNotice('failed');
-  }, [returnToPhotoMode]);
+    if (videoMode) returnToPhotoMode();
+  }, [returnToPhotoMode, videoMode]);
   const video = useVideoRecording(videoOutput, captureLock, appActive && videoMode !== null && cameraReady,
     readyRef, finishVideoSave, finishVideoSaveFailure);
   useEffect(() => {
@@ -393,6 +399,10 @@ export function CameraScreen() {
   }, [videoBusy, videoTrackingAvailable]);
 
   const openVideoMode = async (startImmediately = false) => {
+    if (video.state === 'saveFailed') {
+      Alert.alert('影片尚未儲存', '請先處理上一段影片。');
+      return;
+    }
     if (captureLock.current || !readyRef.current) return;
     captureLock.current = true;
     try {
@@ -474,6 +484,7 @@ export function CameraScreen() {
         setSilhouetteAnchor({x: hydratedTemplate.silhouette.x, y: hydratedTemplate.silhouette.y});
 
         setPose(preferences.pose);
+        setRecordingResolution(preferences.recordingResolution);
 
         setFilterIndex(
           nextFilterIndex >= 0 ? nextFilterIndex : 0,
@@ -519,6 +530,7 @@ export function CameraScreen() {
 
     saveCameraPreferences({
       version: 1,
+      recordingResolution,
 
       templateId:
         compositionTemplates[templateIndex].id,
@@ -545,6 +557,7 @@ export function CameraScreen() {
     overlayOpacity,
     pose,
     preferencesHydrated,
+    recordingResolution,
     silhouetteVisible,
     templateIndex,
   ]);
@@ -832,8 +845,12 @@ export function CameraScreen() {
     }
     lastEligibleAutoFrame.current = now;
     const remaining = autoCaptureCountdownSeconds(autoCaptureDeadline.current, now);
-    setAutoCountdown(remaining);
-    if (remaining > 0) return;
+    if (remaining > 0) {
+      setAutoCountdown(remaining);
+      return;
+    }
+
+    clearAutoCountdown();
 
     lastAutoCaptureAt.current = now;
     autoCaptureArmedAt.current = Infinity;
@@ -865,6 +882,7 @@ export function CameraScreen() {
       edit: number[],
       geometry: PhotoGeometry,
       retouch: RetouchSettings,
+      options: PhotoExportOptions,
     ) => {
       if (
         !pendingPhotoPath ||
@@ -874,7 +892,9 @@ export function CameraScreen() {
         return;
       }
 
-      if (!requireAccess(pendingPhotoPath)) return;
+      const imported = importedPhotoIdentity.current;
+      const photoId = imported?.path === pendingPhotoPath ? imported.photoId : pendingPhotoPath;
+      if (!requireAccess(photoId)) return;
       editExportLock.current = true;
       setIsSavingEdit(true);
 
@@ -890,6 +910,7 @@ export function CameraScreen() {
             edit,
             geometry,
             retouch,
+            options,
           );
 
         await CameraRoll.saveAsset(
@@ -901,7 +922,7 @@ export function CameraScreen() {
         );
 
         let trialRecordFailed = false;
-        try { await recordExport(pendingPhotoPath); }
+        try { await recordExport(photoId); }
         catch { trialRecordFailed = true; }
         setImportedPhotoPath(null);
         setPendingPhotoPath(null);
@@ -913,7 +934,7 @@ export function CameraScreen() {
         Alert.alert(
           '無法儲存',
           friendlyCameraError(error, '請稍後再試。'),
-          [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => {void saveEdit(edit, geometry, retouch);}}],
+          [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => {void saveEdit(edit, geometry, retouch, options);}}],
         );
       } finally {
         editExportLock.current = false;
@@ -931,6 +952,7 @@ export function CameraScreen() {
       edit: number[],
       geometry: PhotoGeometry,
       retouch: RetouchSettings,
+      options: PhotoExportOptions,
     ) => {
       if (
         !pendingPhotoPath ||
@@ -940,7 +962,9 @@ export function CameraScreen() {
         return;
       }
 
-      if (!requireAccess(pendingPhotoPath)) return;
+      const imported = importedPhotoIdentity.current;
+      const photoId = imported?.path === pendingPhotoPath ? imported.photoId : pendingPhotoPath;
+      if (!requireAccess(photoId)) return;
       editExportLock.current = true;
       setIsSharingEdit(true);
 
@@ -951,6 +975,7 @@ export function CameraScreen() {
             edit,
             geometry,
             retouch,
+            options,
           );
 
         const result = await Share.open({
@@ -960,7 +985,7 @@ export function CameraScreen() {
           failOnCancel: false,
         });
         if (result.success && !result.dismissedAction) {
-          try { await recordExport(pendingPhotoPath); }
+          try { await recordExport(photoId); }
           catch { Alert.alert('分享已完成', '體驗紀錄未能保存，請重新讀取紀錄後再輸出照片。'); }
         }
       } catch (error) {
@@ -1374,6 +1399,22 @@ export function CameraScreen() {
     setSilhouetteLocked(locked);
   };
 
+  const changeAutoCapture = (enabled: boolean) => {
+    if (!enabled) clearAutoCountdown();
+    if (enabled === autoCaptureEnabled) return;
+    if (enabled && !silhouetteLocked) changeSilhouetteLock(true, enabled);
+    else autoCaptureArmedAt.current = enabled ? Date.now() : Infinity;
+    setAutoCaptureEnabled(enabled);
+  };
+
+  const requestPhoto = async () => {
+    if (autoCaptureDeadline.current > 0) {
+      changeAutoCapture(false);
+      return;
+    }
+    await capture();
+  };
+
   const applyGuidedScene = (scene: GuidedScene, value: typeof pose) => {
     const index = guidedSceneTemplateIndex(scene);
     if (index < 0) return;
@@ -1400,7 +1441,8 @@ export function CameraScreen() {
         setPendingPhotoPath(null);
       }}
       trialPanel={trialPanel}
-      onRequestPremium={() => requireAccess(pendingPhotoPath)}
+      onRequestPremium={() => requireAccess(importedPhotoIdentity.current?.path === pendingPhotoPath
+        ? importedPhotoIdentity.current.photoId : pendingPhotoPath)}
       onSave={saveEdit}
       onShare={shareEdit}
     />
@@ -1592,7 +1634,7 @@ export function CameraScreen() {
               : 'auto'
           }>
           <CameraPreview
-            key={device.id}
+            key={videoMode ? `${device.id}-video-${recordingResolution}` : device.id}
             previewRef={cameraPreviewRef}
             remoteFocusRef={remoteFocusRef}
             restartRequest={cameraRestartRequest}
@@ -1683,8 +1725,16 @@ export function CameraScreen() {
         </View>
       </View>
 
-      {saveNotice && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}>{saveNotice === 'saved' && <Check size={18} color={colors.success} />}
-        <Text style={styles.saveNoticeText}>{saveNotice === 'failed' ? '影片未儲存' : '已儲存至 BFCam 相簿'}</Text></View>}
+      {!!saveNotice && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}>
+        <Check size={18} color={colors.success} /><Text style={styles.saveNoticeText}>已儲存至 BFCam 相簿</Text>
+      </View>}
+      {video.state === 'saveFailed' && <View style={[styles.saveNotice, {top: bannerHeight + 24, flexWrap: 'wrap', maxWidth: '94%'}]}>
+        <Text style={styles.saveNoticeText} accessibilityLiveRegion="polite">影片尚未儲存</Text>
+        <Pressable accessibilityRole="button" onPress={() => {if (!captureLock.current) void video.save();}}><Text style={styles.saveNoticeText}>重新儲存</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => Alert.alert('捨棄未儲存的影片？', undefined, [
+          {text: '取消', style: 'cancel'}, {text: '捨棄', style: 'destructive', onPress: video.discard},
+        ])}><Text style={styles.saveNoticeText}>捨棄</Text></Pressable>
+      </View>}
       {videoMode && <View pointerEvents="box-none" style={[styles.videoRemoteActions, {top: insets.top + 8, right: insets.right + 8}]}>
         {remoteAction}
       </View>}
@@ -1692,6 +1742,22 @@ export function CameraScreen() {
         state={video.state}
         ready={cameraReady}
         audio={videoMode.audio}
+        resolution={recordingResolution}
+        onChooseResolution={() => {
+          if (captureLock.current) return;
+          const choices: RecordingResolution[] = ['1080p', '720p'];
+          Alert.alert('錄影解析度', undefined, [
+            ...choices.map(resolution => ({
+              text: resolution === recordingResolution ? `✓ ${resolution}` : resolution,
+              onPress: () => {
+                if (captureLock.current || resolution === recordingResolution) return;
+                markStopped();
+                setRecordingResolution(resolution);
+              },
+            })),
+            {text: '取消', style: 'cancel'},
+          ]);
+        }}
         guides={videoGuides}
         error={video.error === 'save' ? '影片儲存失敗' : video.error === 'record' ? '錄影失敗，請再試一次。' : ''}
         cameraError={!!cameraError}
@@ -1798,13 +1864,8 @@ export function CameraScreen() {
         autoCaptureStatus={!autoCaptureEnabled ? undefined : !silhouetteLocked ? '輪廓調整中，自動快門暫停'
           : detectedFaces.length !== 1 ? '等待單張人臉入鏡並穩定'
             : autoCountdown > 0 ? '自動快門倒數中' : '構圖達 80 分開始倒數'}
-        onToggleAutoCapture={!landscapePhoto || androidSmartComposition ? () => {
-          const enabled = !autoCaptureEnabled;
-          if (!enabled) clearAutoCountdown();
-          if (enabled && !silhouetteLocked) changeSilhouetteLock(true, enabled);
-          else autoCaptureArmedAt.current = enabled ? Date.now() : Infinity;
-          setAutoCaptureEnabled(enabled);
-        } : undefined}
+        onToggleAutoCapture={!landscapePhoto || androidSmartComposition
+          ? () => changeAutoCapture(!autoCaptureEnabled) : undefined}
         onDetectComposition={
           detectComposition
         }
@@ -1812,7 +1873,7 @@ export function CameraScreen() {
           clearSmartComposition
         }
 
-        onCapture={capture}
+        onCapture={requestPhoto}
         onVideoMode={() => void openVideoMode()}
         onLongPressShutter={() => {
           if (!isDetecting && autoCountdown === 0) void openVideoMode(true);
@@ -1914,8 +1975,12 @@ export function CameraScreen() {
       guides={guideVisible && !foodComposition ? (smartCompositionActive ? baseTemplate : template).guides : []}
       readOutline={readRemoteOutline}
       cameraState={{
+        autoShutter: !videoMode && !remoteCapturePaused ? autoCaptureEnabled : undefined,
+        autoShutterPriority: true,
+        autoShutterAcknowledgement,
+        autoShutterCountdown: autoCountdown,
         remoteVideo: video.state === 'recording' ? 'recording'
-          : remoteCapturePaused || (videoMode && (!cameraReady || video.state !== 'idle')) ? 'paused' : 'available',
+          : remoteCapturePaused || (videoMode && (!cameraReady || video.state !== 'idle')) ? 'paused' : video.state === 'saveFailed' ? undefined : 'available',
         template: baseTemplate.id, templateIds: compositionTemplates.map(option => option.id), zoom: zoomLevel * zoomDisplayFactor,
         zoomOptions: zoomOptions.map(value => value * zoomDisplayFactor),
         minZoom: minimumZoom * zoomDisplayFactor, maxZoom: maximumZoom * zoomDisplayFactor,
@@ -1935,6 +2000,12 @@ export function CameraScreen() {
           if (video.state === 'recording') void video.stop();
           return;
         }
+        if (action === 'auto-shutter-off' || action.startsWith('auto-shutter-off/')) {
+          const cancelled = autoCaptureDeadline.current > 0;
+          changeAutoCapture(false);
+          if (action !== 'auto-shutter-off') setAutoShutterAcknowledgement({id: action.slice('auto-shutter-off/'.length), cancelled});
+          return;
+        }
         if (remoteCapturePaused) return;
         if (action === 'video-start') {
           if (videoMode) {
@@ -1943,7 +2014,8 @@ export function CameraScreen() {
           return;
         }
         if (videoMode) return;
-        if (action === 'guides') setGuideVisible(value => !value);
+        if (action === 'auto-shutter-on') changeAutoCapture(true);
+        else if (action === 'guides') setGuideVisible(value => !value);
         else if (action === 'outline') setSilhouetteVisible(value => !value);
         else if (action === 'next-guide') selectTemplate((templateIndex + 1) % compositionTemplates.length);
         else if (action === 'mirror-outline' && !foodComposition) setPoseMirrored(value => !value);
@@ -2022,7 +2094,7 @@ export function CameraScreen() {
       }}
       sample={remoteCapturePaused ? samplePausedPreview : sampleRemoteHostPreview}
       capture={async () => {
-        if (!remoteCapturePaused && !videoMode) await capture();
+        if (!remoteCapturePaused && !videoMode) await requestPhoto();
       }}
     >
       {remoteAction => <>

@@ -8,8 +8,11 @@ import type {SilhouetteDefinition} from '../types/composition';
 
 export const CAMERA_PREFERENCES_KEY = '@bfcam/camera-preferences/v1';
 
+export type RecordingResolution = '1080p' | '720p';
+
 export type CameraPreferences = {
   version: 1;
+  recordingResolution: RecordingResolution;
   templateId: string;
   pose: SilhouetteDefinition['variant'];
   filterName: string;
@@ -23,6 +26,7 @@ export type CameraPreferences = {
 
 export const defaultCameraPreferences: CameraPreferences = {
   version: 1,
+  recordingResolution: '1080p',
   templateId: compositionTemplates[0].id,
   pose: compositionTemplates[0].silhouette.variant,
   filterName: filters[0].name,
@@ -59,6 +63,7 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
     && item.templateId === template?.id && item.poseIds.some(id => id === selectedPose?.id));
   return {
     version: 1,
+    recordingResolution: input.recordingResolution === '720p' ? '720p' : defaultCameraPreferences.recordingResolution,
     templateId: template?.id ?? defaultCameraPreferences.templateId,
     pose: selectedPose?.id ?? template?.silhouette.variant ?? defaultCameraPreferences.pose,
     filterName: filter?.name ?? defaultCameraPreferences.filterName,

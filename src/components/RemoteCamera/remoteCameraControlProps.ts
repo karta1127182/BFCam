@@ -5,15 +5,18 @@ import {filters} from '../../filters';
 import type {RemoteSessionControls} from './RemoteCameraSession';
 
 export function remoteCameraControlProps(
-  {camera, outlineMirrored, ready, busy, adjusting, toggleAdjustment, send}: RemoteSessionControls,
+  {camera, outlineMirrored, ready, busy, autoShutterReady, adjusting, toggleAdjustment, send}: RemoteSessionControls,
   onHostOnly: () => void,
 ): Partial<ComponentProps<typeof CameraControls>> {
   const template = getCompositionTemplate(camera?.template ?? 'centered');
   const filterIndex = camera?.filterIndex ?? 0;
   const recording = camera?.remoteVideo === 'recording';
+  const cancellingCountdown = !recording && camera?.autoShutter === true && (camera.autoShutterCountdown ?? 0) > 0;
   const startVideo = camera?.remoteVideo === 'available' ? () => send('video-start') : undefined;
   return {
     remoteRecording: recording,
+    remoteCancelsCountdown: cancellingCountdown,
+    remoteCancelDisabled: !autoShutterReady,
     remoteControl: true,
     cameraReady: ready,
     cameraError: '',
@@ -22,7 +25,11 @@ export function remoteCameraControlProps(
     onShowOnboarding: undefined,
     onVideoMode: startVideo,
     onLongPressShutter: undefined,
-    onToggleAutoCapture: undefined,
+    autoCaptureEnabled: camera?.autoShutter === true,
+    autoCaptureStatus: undefined,
+    autoCaptureDisabled: !autoShutterReady,
+    onToggleAutoCapture: typeof camera?.autoShutter === 'boolean'
+      ? () => send(camera.autoShutter ? 'auto-shutter-off' : 'auto-shutter-on') : undefined,
     sampleFilterPreview: undefined,
     foodComposition: null,
     onFoodComposition: onHostOnly,
@@ -52,7 +59,7 @@ export function remoteCameraControlProps(
     onToggleUltraWide: camera?.ultraWide ? () => send('ultrawide') : undefined,
     template: {...template, silhouette: {...template.silhouette, variant: camera?.pose ?? template.silhouette.variant}},
     smartCompositionActive: !!camera?.smart,
-    onCapture: () => send(recording ? 'video-stop' : 'shutter'),
+    onCapture: () => send(recording ? 'video-stop' : cancellingCountdown ? 'auto-shutter-off' : 'shutter'),
     onDetectComposition: () => send('smart'),
     onClearComposition: () => send('smart'),
     onApplyGuidedScene: onHostOnly,

@@ -10,12 +10,14 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 class PhotoPickerModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
@@ -69,9 +71,31 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
     if (file.parentFile == context.cacheDir && file.name.startsWith(FILE_PREFIX)) file.delete()
   }
 
+  @ReactMethod
+  fun removeRecordedVideo(path: String) {
+    executor.execute {
+      runCatching {
+        val file = File(path.removePrefix("file://")).canonicalFile
+        val tempDir = File(System.getProperty("java.io.tmpdir") ?: context.cacheDir.path).canonicalFile
+        if ((file.parentFile == tempDir || file.parentFile == context.cacheDir.canonicalFile) &&
+            file.name.startsWith("VisionCamera_") && file.extension == "mp4") file.delete()
+      }
+    }
+  }
+
   private fun preparePhoto(uri: Uri, promise: Promise) {
     var output: File? = null
     try {
+      val digest = MessageDigest.getInstance("SHA-256")
+      checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+          val size = input.read(buffer)
+          if (size < 0) break
+          digest.update(buffer, 0, size)
+        }
+      }
+      val photoId = "library:sha256:" + digest.digest().joinToString("") { byte -> "%02x".format(byte) }
       val bitmap = decode(uri)
       try {
         output = File.createTempFile(FILE_PREFIX, ".jpg", context.cacheDir)
@@ -79,7 +103,10 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
       } finally {
         bitmap.recycle()
       }
-      promise.resolve(output.absolutePath)
+      promise.resolve(Arguments.createMap().apply {
+        putString("path", output.absolutePath)
+        putString("photoId", photoId)
+      })
     } catch (error: OutOfMemoryError) {
       output?.delete()
       promise.reject("PHOTO_PICKER_OUT_OF_MEMORY", "Not enough memory to import the photo at its original resolution")

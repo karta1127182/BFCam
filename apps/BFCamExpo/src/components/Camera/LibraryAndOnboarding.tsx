@@ -10,7 +10,7 @@ import {colors, radii} from '../../theme';
 export function LibraryPicker({visible, onClose, onPick}: {
   visible: boolean;
   onClose: () => void;
-  onPick: (uri: string) => Promise<void>;
+  onPick: (uri: string, assetId: string) => Promise<void>;
 }) {
   const [assets, setAssets] = useState<Library.Asset[]>([]);
   const [busy, setBusy] = useState<'loading' | 'importing' | null>(null);
@@ -56,7 +56,7 @@ export function LibraryPicker({visible, onClose, onPick}: {
     setBusy('importing');
     try {
       const info = await Library.getAssetInfoAsync(item, {shouldDownloadFromNetwork: true});
-      await onPick(info.localUri ?? info.uri);
+      await onPick(info.localUri ?? info.uri, item.id);
       onClose();
     } catch (error) {
       Alert.alert('無法匯入', error instanceof Error ? error.message : String(error));

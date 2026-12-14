@@ -1,6 +1,6 @@
 import React, {useRef} from 'react';
 import {StyleSheet} from 'react-native';
-import {Text, View} from '../../i18n/components';
+import {Pressable, Text, View} from '../../i18n/components';
 import {minimumStretchRange, stretchEdges, type StretchEdges, type VerticalStretch} from '../../filters/verticalStretchModel';
 import {colors} from '../../theme';
 import {ColorSlider} from './ColorSlider';
@@ -71,7 +71,15 @@ export function VerticalStretchControls({value, onPreview, onCommit}: StretchCha
   return <View style={styles.controls}>
     <View style={styles.controlRow}>
       <Text style={styles.label}>拉長幅度</Text>
-      <Text style={styles.label}>+{percent}%</Text>
+      <View style={styles.valueActions}>
+        <Text style={styles.label}>+{percent}%</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="重設拉長幅度"
+          disabled={value.amount === 0} accessibilityState={{disabled: value.amount === 0}}
+          style={[styles.reset, value.amount === 0 && styles.disabled]}
+          onPress={() => {onPreview(null); onCommit({...value, amount: 0});}}>
+          <Text style={styles.label}>重設</Text>
+        </Pressable>
+      </View>
     </View>
     <ColorSlider label="拉長幅度" value={value.amount}
       onPreview={amount => onPreview(amount === null ? null : {...value, amount})}
@@ -87,8 +95,11 @@ const styles = StyleSheet.create({
   startHandle: {left: 10},
   endHandle: {right: 10},
   handleText: {fontSize: 11, fontWeight: '700', color: '#FFF0CF', backgroundColor: 'rgba(0,0,0,.72)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 12, overflow: 'hidden'},
-  controls: {paddingHorizontal: 18, paddingTop: 10},
+  controls: {paddingHorizontal: 14, paddingBottom: 4},
   controlRow: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
+  valueActions: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  reset: {minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center'},
+  disabled: {opacity: .4},
   cropHint: {color: colors.text, opacity: .72, fontSize: 12},
   label: {color: colors.text, fontSize: 13, fontWeight: '600'},
 });

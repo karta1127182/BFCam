@@ -126,6 +126,8 @@ type Props = {
   onLongPressShutter?: () => void;
   onStartRemoteVideo?: () => void;
   remoteRecording?: boolean;
+  remoteCancelsCountdown?: boolean;
+  remoteCancelDisabled?: boolean;
   onCycleCaptureDelay: () => void;
 
   /**
@@ -907,9 +909,9 @@ export function CameraControls(
     <Animated.View style={{transform: [{scale: shutterScale}]}}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={props.remoteRecording ? '停止錄影' : '拍照'}
-        accessibilityState={{disabled: shutterDisabled}}
-        disabled={shutterDisabled}
+        accessibilityLabel={props.remoteRecording ? '停止錄影' : props.remoteCancelsCountdown ? '取消自動快門倒數' : '拍照'}
+        accessibilityState={{disabled: props.remoteCancelsCountdown ? props.remoteCancelDisabled : shutterDisabled}}
+        disabled={props.remoteCancelsCountdown ? props.remoteCancelDisabled : shutterDisabled}
         accessibilityHint={props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
         accessibilityActions={props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
         onAccessibilityAction={event => {
@@ -926,7 +928,9 @@ export function CameraControls(
           props.smartCompositionReady && styles.shutterReady,
           shutterDisabled && styles.disabled,
         ]}>
-        <View style={props.remoteRecording ? styles.stopSquare : [styles.shutterInner, props.smartCompositionReady && styles.shutterInnerReady]} />
+        <View style={props.remoteRecording ? styles.stopSquare : [styles.shutterInner, props.smartCompositionReady && styles.shutterInnerReady]}>
+          {props.remoteCancelsCountdown && <X size={25} color={colors.background} />}
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -1450,7 +1454,7 @@ const styles =
 
     recordingShutterOuter: {alignItems: 'center', justifyContent: 'center'},
     stopSquare: {width: 26, height: 26, borderRadius: 6, backgroundColor: '#F45961'},
-    shutterInner: {
+    shutterInner: {alignItems: 'center', justifyContent: 'center',
       flex: 1,
 
       borderRadius: 34,

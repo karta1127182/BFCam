@@ -1,6 +1,6 @@
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {AppState, BackHandler, Image, Modal, PanResponder, StyleSheet, type GestureResponderEvent} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {AppState, BackHandler, Image, Modal, PanResponder, ScrollView, StyleSheet, type GestureResponderEvent} from 'react-native';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Pressable, Text, View} from '../../i18n/components';
 import type {Guide, SilhouetteDefinition} from '../../types/composition';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
@@ -8,7 +8,7 @@ import {RemoteOutlineGesture} from './RemoteOutlineGesture';
 import type {RemoteRecommendations} from './remoteRecommendations';
 import type {RemoteCameraSession} from './RemoteCameraSession';
 
-export type RemoteAction = 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
+export type RemoteAction = 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutter-off/${string}` | 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
   | 'smart-dismiss' | 'smart-back' | 'smart-retry' | `recommend/${string}/${number}`
   | 'flash' | 'smart' | 'opacity' | 'follow' | 'mirror-guide' | 'reset-outline' | 'rotate-left' | 'rotate-right' | 'delay'
   | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}`
@@ -20,6 +20,10 @@ export type RemoteCameraState = {
   templateIds: string[];
   zoom: number;
   fastZoom?: boolean;
+  autoShutter?: boolean;
+  autoShutterPriority?: boolean;
+  autoShutterAcknowledgement?: {id: string; cancelled: boolean};
+  autoShutterCountdown?: number;
   focusSupported?: boolean;
   minZoom: number;
   maxZoom: number;
@@ -220,12 +224,70 @@ export function RemoteCameraViewer({transport, session, sample}: {
   const canSend = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording' && (previewReady || (status === '等候拍攝端取景' && !!camera?.recommendation));
   const canStopVideo = !sending && camera?.remoteVideo === 'recording' &&
     (status === '已連線' || status === '等候拍攝端取景');
-  const sendAllowed = useRef({controls: canSend, stopVideo: canStopVideo});
-  sendAllowed.current = {controls: canSend, stopVideo: canStopVideo};
+  const connected = status === '已連線' || status === '等候拍攝端取景';
+  const [pendingCancel, setPendingCancel] = useState<{id: string; duringCountdown: boolean}>();
+  const [cancelMessage, setCancelMessage] = useState('');
+  const cancelId = useRef<string | undefined>(undefined);
+  const canCancel = connected && camera?.autoShutter === true && camera.autoShutterPriority === true && !pendingCancel;
+  const canSetAutoShutter = canCancel || (!sending && !pendingCancel && connected && typeof camera?.autoShutter === 'boolean');
+  const remaining = camera?.autoShutterCountdown;
+  const autoShutterCountdown = connected && camera?.autoShutter === true && typeof remaining === 'number' &&
+    Number.isInteger(remaining) && remaining > 0 && remaining <= 3 ? remaining : null;
+  const cancelAck = camera?.autoShutterAcknowledgement;
+  useEffect(() => {
+    if (!pendingCancel || cancelAck?.id !== pendingCancel.id || typeof cancelAck.cancelled !== 'boolean') return;
+    cancelId.current = undefined;
+    setPendingCancel(undefined);
+    setCancelMessage(cancelAck.cancelled ? '已取消' : pendingCancel.duringCountdown ? '已關閉，未確認取消拍攝' : '自動快門已關閉');
+  }, [cancelAck, pendingCancel]);
+  useEffect(() => {
+    if (!pendingCancel) return;
+    const timer = setTimeout(() => {
+      if (cancelId.current !== pendingCancel.id) return;
+      cancelId.current = undefined;
+      setPendingCancel(undefined);
+      setCancelMessage('未收到拍攝端取消確認');
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [pendingCancel]);
+  useEffect(() => {
+    if (!cancelMessage) return;
+    const timer = setTimeout(() => setCancelMessage(''), 2200);
+    return () => clearTimeout(timer);
+  }, [cancelMessage]);
+  useEffect(() => {
+    cancelId.current = undefined;
+    setPendingCancel(undefined);
+    setCancelMessage('');
+  }, [pairing]);
+  const cancelRequest = useRef({allowed: canCancel, duringCountdown: autoShutterCountdown !== null});
+  cancelRequest.current = {allowed: canCancel, duringCountdown: autoShutterCountdown !== null};
+  const sendAllowed = useRef({controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter});
+  sendAllowed.current = {controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter};
   const send = useCallback(async (action: RemoteAction) => {
     const activePairing = current.current.pairing;
-    if (!activePairing || !(action === 'video-stop' ? sendAllowed.current.stopVideo : sendAllowed.current.controls)) return;
-    sendAllowed.current = {controls: false, stopVideo: false};
+    if (activePairing && action === 'auto-shutter-off' && cancelRequest.current.allowed && !cancelId.current) {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
+      cancelId.current = id;
+      setPendingCancel({id, duringCountdown: cancelRequest.current.duringCountdown});
+      setCancelMessage('');
+      try {
+        const result = await transport.requestRemote(activePairing, `auto-shutter-off/${id}`);
+        if (result.status !== 202 && current.current.pairing === activePairing && cancelId.current === id) {
+          cancelId.current = undefined;
+          setPendingCancel(undefined);
+          setCancelMessage('拍攝端未接受取消');
+        }
+      } catch {
+        // A response can be lost after delivery. Wait for the host acknowledgement.
+      }
+      return;
+    }
+    if (action === 'auto-shutter-off' && cancelId.current) return;
+    const control = action === 'video-stop' ? 'stopVideo'
+      : action === 'auto-shutter-on' || action === 'auto-shutter-off' ? 'autoShutter' : 'controls';
+    if (!activePairing || !sendAllowed.current[control]) return;
+    sendAllowed.current = {controls: false, stopVideo: false, autoShutter: false};
     setSending(true);
     try {
       const result = await transport.requestRemote(activePairing, action);
@@ -344,6 +406,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
     send(`focus/${Number(x.toFixed(4))}/${Number(y.toFixed(4))}`);
   };
 
+  const scanTargetSize = Math.max(0, Math.min(220, size.width * .62, size.height - 16));
   const monitor = <View {...(pairing ? zoomResponder.panHandlers : {})} style={styles.monitor} onLayout={({nativeEvent: {layout}}) => setSize(previous =>
       previous.width === layout.width && previous.height === layout.height ? previous : layout)}>
   {[preview.visible, preview.pending].map(candidate => candidate &&
@@ -358,7 +421,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
       }}
       onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
         ? {visible: currentPreview.visible} : currentPreview)} />)}
-  {!pairing && <View pointerEvents="none" style={styles.scanTarget} />}
+  {!pairing && <View pointerEvents="none" style={[styles.scanTarget, {width: scanTargetSize, height: scanTargetSize}]} />}
   {!!pairing && !!frame && width > 0 && height > 0 && <View pointerEvents="box-none"
     style={[styles.overlay, {width, height, left: (size.width - width) / 2, top: (size.height - height) / 2}]}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={frame.guides} /></View>
@@ -373,11 +436,17 @@ export function RemoteCameraViewer({transport, session, sample}: {
   useLayoutEffect(() => {
     session.publishControls(pairing ? {
       camera, outlineMirrored: outline?.mirrored, ready: previewReady || canStopVideo,
-      busy: sending, adjusting, toggleAdjustment, send,
+      busy: sending, autoShutterReady: canSetAutoShutter, adjusting, toggleAdjustment, send,
     } : null);
     session.publishPreview(pairing ? <View style={StyleSheet.absoluteFill}>
       {monitor}
-      {status !== '已連線' && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{status}</Text>}
+      {autoShutterCountdown !== null && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoShutterOverlay]}>
+        <Text style={styles.autoShutterCount} accessibilityLiveRegion="polite">{autoShutterCountdown}</Text>
+      </View>}
+      {(pendingCancel || cancelMessage) && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">
+        {pendingCancel ? '取消中…' : cancelMessage}
+      </Text>}
+      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && status !== '已連線' && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{status}</Text>}
     </View> : null);
   });
   useLayoutEffect(() => () => {
@@ -400,29 +469,40 @@ export function RemoteCameraViewer({transport, session, sample}: {
   }), [session, pairing, close]);
 
   return <Modal visible={visible && !pairing} supportedOrientations={['portrait', 'landscape-left', 'landscape-right']} onRequestClose={close}>
-      {visible && !pairing && <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" onPress={close}><Text style={styles.label}>關閉</Text></Pressable>
-          <Text style={styles.title}>掃描拍攝端 QR code</Text>
-        </View>
-        <View style={styles.content}>
-          {monitor}
-          <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
-        </View>
-      </SafeAreaView>}
+      {visible && !pairing && <SafeAreaProvider>
+        <SafeAreaView style={styles.screen} edges={['top', 'bottom', 'left', 'right']}>
+          <View style={styles.header}>
+            <Pressable accessibilityRole="button" style={styles.closeButton} onPress={close}>
+              <Text style={styles.label}>關閉</Text>
+            </Pressable>
+            <Text style={styles.title}>掃描拍攝端 QR code</Text>
+          </View>
+          <View style={styles.content}>
+            {monitor}
+            <ScrollView style={styles.scanStatus} contentContainerStyle={styles.scanStatusContent}>
+              <Text style={styles.status} accessibilityLiveRegion="polite">{status}</Text>
+            </ScrollView>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>}
   </Modal>;
 }
 
 const styles = StyleSheet.create({
   screen: {flex: 1, backgroundColor: '#121212'},
   header: {minHeight: 48, alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: 16},
-  title: {color: '#fff', fontSize: 18, fontWeight: '600'},
-  content: {flex: 1, padding: 8, gap: 8},
-  monitor: {flex: 1, backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
+  closeButton: {minWidth: 44, minHeight: 44, justifyContent: 'center'},
+  title: {flex: 1, color: '#fff', fontSize: 18, fontWeight: '600'},
+  content: {flex: 1, minHeight: 0, padding: 8, gap: 4},
+  scanStatus: {flexGrow: 0, maxHeight: '30%'},
+  scanStatusContent: {alignItems: 'center'},
+  monitor: {flex: 1, minHeight: 0, backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
   overlay: {position: 'absolute', overflow: 'hidden'},
   focusRing: {position: 'absolute', width: 48, height: 48, borderWidth: 2, borderRadius: 8, borderColor: '#ffe49a'},
   preloading: {opacity: 0},
-  scanTarget: {width: '62%', aspectRatio: 1, maxWidth: 220, maxHeight: 220, borderColor: '#ffce70', borderRadius: 18, borderWidth: 2},
+  scanTarget: {borderColor: '#ffce70', borderRadius: 18, borderWidth: 2},
+  autoShutterOverlay: {alignItems: 'center', justifyContent: 'center'},
+  autoShutterCount: {color: '#fff', fontSize: 64, fontWeight: '800', textShadowColor: '#000', textShadowRadius: 8},
   remoteStatus: {position: 'absolute', alignSelf: 'center', bottom: 10, backgroundColor: '#121212', borderRadius: 10},
   status: {color: '#ccc', textAlign: 'center', padding: 8},
   label: {color: '#ffce70', padding: 10, textAlign: 'center'},
