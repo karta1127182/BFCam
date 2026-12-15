@@ -1,5 +1,5 @@
 import React from 'react';
-import type {SkImage} from '@shopify/react-native-skia';
+import {ColorMatrix, type SkImage} from '@shopify/react-native-skia';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {AccessibilityInfo, Animated, BackHandler, FlatList, Platform, StyleSheet} from 'react-native';
@@ -7,6 +7,7 @@ import {ChevronDown, ChevronUp} from 'lucide-react-native';
 import {Pressable, Text, View} from '../src/i18n/components';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
 import {CameraControlLabel} from '../src/components/CameraControls/CameraControlLabel';
+import {FilterStrip} from '../src/components/Filters/FilterStrip';
 import {compositionTemplates, getCompositionTemplate} from '../src/templates';
 
 jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 24, bottom: 16, left: 0, right: 0})}));
@@ -18,9 +19,39 @@ jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'ArrowLef
 jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
-jest.mock('@shopify/react-native-skia', () => ({Canvas: () => null, ColorMatrix: () => null, Image: () => null}));
+jest.mock('@shopify/react-native-skia', () => ({
+  Canvas: ({children}: React.PropsWithChildren) => children,
+  ColorMatrix: () => null,
+  Image: ({children}: React.PropsWithChildren) => children,
+}));
 
 jest.setTimeout(45000);
+
+test('keeps camera thumbnails stable during a strength drag', async () => {
+  jest.useFakeTimers();
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  const props = {
+    category: '全部', selectedIndex: 1, strength: 1,
+    image: {} as SkImage, onSelect: jest.fn(),
+  };
+  let renderer: ReactTestRenderer | undefined;
+  const matrices = () => renderer!.root.findAllByType(ColorMatrix).map(node => node.props.matrix);
+  try {
+    await act(async () => {renderer = create(<FilterStrip {...props} cameraCarousel />);});
+    const initial = matrices();
+    expect(initial.length).toBeGreaterThan(1);
+    for (const strength of [.8, .6, .4]) {
+      await act(async () => renderer!.update(<FilterStrip {...props} strength={strength} cameraCarousel />));
+      await act(async () => jest.advanceTimersByTimeAsync(40));
+      matrices().forEach((matrix, index) => expect(matrix).toBe(initial[index]));
+    }
+    await act(async () => jest.advanceTimersByTimeAsync(80));
+    expect(matrices()).not.toEqual(initial);
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    jest.useRealTimers();
+  }
+});
 
 test('opens filters, preserves advanced outline controls, and dismisses panels with back', async () => {
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
@@ -96,16 +127,30 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(props.onSelectFilter).toHaveBeenCalledWith(2);
     await act(async () => {renderer!.update(<CameraControls {...props} filterIndex={2} />);});
     expect(slider()?.props.accessibilityValue).toMatchObject({min: 0, max: 100, now: 100});
-    await act(async () => {
-      slider()!.props.onLayout({nativeEvent: {layout: {width: 100}}});
-      slider()!.props.onResponderGrant({nativeEvent: {locationX: 0, pageX: 10}});
-      slider()!.props.onResponderMove({nativeEvent: {pageX: 60}});
-      slider()!.props.onResponderMove({nativeEvent: {pageX: 120}});
-      slider()!.props.onResponderRelease();
-    });
-    expect(props.onFilterStrength).toHaveBeenNthCalledWith(1, 0);
-    expect(props.onFilterStrength).toHaveBeenNthCalledWith(2, .5);
-    expect(props.onFilterStrength).toHaveBeenNthCalledWith(3, 1);
+    jest.useFakeTimers();
+    try {
+      await act(async () => {
+        slider()!.props.onLayout({nativeEvent: {layout: {width: 100}}});
+        slider()!.props.onResponderGrant({nativeEvent: {locationX: 0, pageX: 10}});
+        slider()!.props.onResponderMove({nativeEvent: {pageX: 45}});
+        slider()!.props.onResponderMove({nativeEvent: {pageX: 60}});
+      });
+      expect(props.onFilterStrength).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTimeAsync(16));
+      expect(props.onFilterStrength).toHaveBeenCalledTimes(1);
+      expect(props.onFilterStrength).toHaveBeenLastCalledWith(.5);
+
+      await act(async () => {
+        slider()!.props.onResponderMove({nativeEvent: {pageX: 85}});
+        slider()!.props.onResponderMove({nativeEvent: {pageX: 100}});
+        slider()!.props.onResponderRelease();
+        await jest.advanceTimersByTimeAsync(32);
+      });
+      expect(props.onFilterStrength).toHaveBeenCalledTimes(2);
+      expect(props.onFilterStrength).toHaveBeenLastCalledWith(.9);
+    } finally {
+      jest.useRealTimers();
+    }
     await act(async () => {renderer!.update(<CameraControls {...props} />);});
     const carousel = renderer!.root.findAllByType(FlatList).find(node => node.props.snapToInterval)!;
     await act(async () => {carousel.props.onLayout({nativeEvent: {layout: {width: 360}}});});

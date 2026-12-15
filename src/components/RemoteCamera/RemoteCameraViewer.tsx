@@ -251,7 +251,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
   const remaining = camera?.autoShutterCountdown;
   const knownCountdown = camera?.autoShutter === true && typeof remaining === 'number' &&
     Number.isInteger(remaining) && remaining > 0 && remaining <= 3 ? remaining : null;
-  const autoShutterCountdown = connected ? knownCountdown : null;
+  const autoShutterCountdown = connected && !pendingCancel ? knownCountdown : null;
   const cancelAck = camera?.autoShutterAcknowledgement;
   useEffect(() => {
     if (!pendingCancel || cancelAck?.id !== pendingCancel.id || typeof cancelAck.cancelled !== 'boolean') return;

@@ -432,6 +432,7 @@ export function CameraControls(
       </Text>
       <ColorSlider
         label="濾鏡強度"
+        previewPerFrame
         value={props.filterStrength}
         disabled={props.isCapturing}
         onPreview={value => {

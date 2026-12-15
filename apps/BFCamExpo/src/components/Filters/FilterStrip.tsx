@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Canvas, ColorMatrix, Image, type SkImage} from '@shopify/react-native-skia';
 import {FlatList, StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
@@ -19,7 +19,28 @@ type Props = {
   onSelect: (index: number) => void;
 };
 
+type SwatchProps = {image?: SkImage | null; index: number; strength: number; width: number; height: number};
+
+const FilterSwatch = memo(function FilterSwatch({image, index, strength, width, height}: SwatchProps) {
+  const matrix = filterMatrix(index, strength);
+  return <>{image ? <Canvas style={StyleSheet.absoluteFill}>
+      <Image image={image} x={0} y={0} width={width}
+        height={height} fit="cover">
+        <ColorMatrix matrix={matrix} />
+      </Image>
+    </Canvas> : sampleColors.map(([red, green, blue], colorIndex) => {
+      const channels = [0, 5, 10].map(row => Math.round(Math.max(0, Math.min(255,
+        matrix[row] * red + matrix[row + 1] * green + matrix[row + 2] * blue + matrix[row + 4] * 255))));
+      return <View key={colorIndex} style={[styles.color, {backgroundColor: `rgb(${channels.join(',')})`}]} />;
+    })}</>;
+});
+
 export function FilterStrip({category, disabled, image, selectedIndex, strength, onSelect}: Props) {
+  const [thumbnailStrength, setThumbnailStrength] = useState(strength);
+  useEffect(() => {
+    const timer = setTimeout(() => setThumbnailStrength(strength), 120);
+    return () => clearTimeout(timer);
+  }, [strength]);
   const options = useMemo(() => filters.filter(filter =>
     category === '全部' || filter.category === category || filter === filters[0]), [category]);
   const list = useRef<FlatList<(typeof filters)[number]>>(null);
@@ -113,8 +134,8 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     renderItem={({item}) => {
       const index = filters.indexOf(item);
       const selected = index === selectedIndex;
-      const previewStrength = selected ? strength : strength || 1;
-      const matrix = filterMatrix(index, previewStrength);
+      const swatchStrength = thumbnailStrength;
+      const previewStrength = selected ? swatchStrength : swatchStrength || 1;
       return <Pressable
         accessibilityRole="button"
         accessibilityLabel={item.name}
@@ -128,16 +149,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
         style={styles.cameraCard}>
         <View style={[styles.cameraFrame, selected && styles.cameraFrameSelected]}>
           <View style={styles.swatch}>
-            {image ? <Canvas style={StyleSheet.absoluteFill}>
-              <Image image={image} x={0} y={0} width={cameraThumbnailSize}
-                height={cameraThumbnailSize} fit="cover">
-                <ColorMatrix matrix={matrix} />
-              </Image>
-            </Canvas> : sampleColors.map(([red, green, blue], colorIndex) => {
-              const channels = [0, 5, 10].map(row => Math.round(Math.max(0, Math.min(255,
-                matrix[row] * red + matrix[row + 1] * green + matrix[row + 2] * blue + matrix[row + 4] * 255))));
-              return <View key={colorIndex} style={[styles.color, {backgroundColor: `rgb(${channels.join(',')})`}]} />;
-            })}
+            <FilterSwatch image={image} index={index} strength={previewStrength} width={cameraThumbnailSize} height={cameraThumbnailSize} />
           </View>
         </View>
         <Text numberOfLines={1} style={[styles.label, selected && styles.selectedLabel]}>{item.name}</Text>

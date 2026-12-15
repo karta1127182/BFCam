@@ -1,4 +1,4 @@
-import React, {useRef} from 'react';
+import React, {useCallback, useEffect, useRef} from 'react';
 import {StyleSheet} from 'react-native';
 import {View} from '../../i18n/components';
 import {colors} from '../../theme';
@@ -8,14 +8,42 @@ type Props = {
   value: number;
   min?: number;
   disabled?: boolean;
+  previewPerFrame?: boolean;
   formatValue?: (value: number) => string;
   onPreview: (value: number | null) => void;
   onCommit: (value: number) => void;
 };
 
-export function ColorSlider({label, value, min = 0, disabled = false, formatValue, onPreview, onCommit}: Props) {
+export function ColorSlider({label, value, min = 0, disabled = false, previewPerFrame = false, formatValue, onPreview, onCommit}: Props) {
   const width = useRef(0);
   const drag = useRef<{value: number; originX: number} | null>(null);
+  const previewFrame = useRef<number | null>(null);
+  const previewCallback = useRef(onPreview);
+  previewCallback.current = onPreview;
+  const cancelPreviewFrame = useCallback(() => {
+    if (previewFrame.current === null) return;
+    cancelAnimationFrame(previewFrame.current);
+    previewFrame.current = null;
+  }, []);
+  useEffect(() => {
+    if (disabled) {
+      drag.current = null;
+      cancelPreviewFrame();
+    }
+    return cancelPreviewFrame;
+  }, [cancelPreviewFrame, disabled]);
+
+  const updatePreview = (next: number) => {
+    if (!previewPerFrame) {
+      onPreview(next);
+      return;
+    }
+    if (previewFrame.current !== null) return;
+    previewFrame.current = requestAnimationFrame(() => {
+      previewFrame.current = null;
+      if (drag.current) previewCallback.current(drag.current.value);
+    });
+  };
   const progress = (value - min) / (1 - min);
   const baseline = -min / (1 - min);
   const toValue = (position: number) =>
@@ -39,31 +67,35 @@ export function ColorSlider({label, value, min = 0, disabled = false, formatValu
       width.current = nextWidth;
       if (drag.current) {
         drag.current = null;
+        cancelPreviewFrame();
         onPreview(null);
       }
     }}
     onStartShouldSetResponder={() => !disabled && width.current > 0}
     onResponderGrant={event => {
+      if (disabled || width.current <= 0) return;
       const {locationX, pageX} = event.nativeEvent;
       const next = toValue(locationX);
       drag.current = {value: next, originX: pageX - locationX};
-      onPreview(next);
+      updatePreview(next);
     }}
     onResponderMove={event => {
-      if (!drag.current) return;
+      if (disabled || !drag.current) return;
       const next = toValue(event.nativeEvent.pageX - drag.current.originX);
       if (next === drag.current.value) return;
       drag.current.value = next;
-      onPreview(next);
+      updatePreview(next);
     }}
     onResponderRelease={() => {
       const finalValue = drag.current?.value;
       drag.current = null;
+      cancelPreviewFrame();
       onPreview(null);
       if (finalValue !== undefined) onCommit(finalValue);
     }}
     onResponderTerminate={() => {
       drag.current = null;
+      cancelPreviewFrame();
       onPreview(null);
     }}
     style={[styles.target, disabled && styles.disabled]}>

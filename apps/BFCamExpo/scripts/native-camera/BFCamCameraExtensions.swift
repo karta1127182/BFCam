@@ -317,7 +317,7 @@ final class BFCamFilterView: UIView {
     let longestEdge = max(bounds.width, bounds.height)
     guard longestEdge > 0 else { return }
     // The preview can use fewer pixels without reducing the saved photo resolution.
-    let scale = min(nativeScale, 1440 / longestEdge)
+    let scale = min(nativeScale, 1080 / longestEdge)
     metalLayer.contentsScale = scale
     metalLayer.drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
   }
@@ -406,9 +406,9 @@ final class BFCamFilterView: UIView {
     let extent = image.extent
     guard extent.width > 0, extent.height > 0 else { return }
     let scale = max(bounds.width / extent.width, bounds.height / extent.height)
-    let fitted = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-    let centered = fitted.transformed(by: CGAffineTransform(
-      translationX: bounds.midX - fitted.extent.midX, y: bounds.midY - fitted.extent.midY))
+    let centered = image.transformed(by: CGAffineTransform(
+      a: scale, b: 0, c: 0, d: scale,
+      tx: bounds.midX - extent.midX * scale, ty: bounds.midY - extent.midY * scale))
     let filtered = centered.applyingFilter("CIColorMatrix", parameters: colorParameters)
     context.render(filtered, to: drawable.texture, commandBuffer: command, bounds: bounds, colorSpace: colorSpace)
     let frameRevision = revision

@@ -312,6 +312,11 @@ test('syncs recommendations and auto shutter without a preview frame', async () 
       .some(node => node.props.accessibilityLiveRegion === 'polite' && node.props.children === value);
     expect(showsMessage('取消中…')).toBe(true);
     expect(showsMessage('已取消')).toBe(false);
+    expect(showsCountdown(3)).toBe(false);
+    cameraState.autoShutterCountdown = 2;
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(showsCountdown(2)).toBe(false);
+    expect(showsMessage('取消中…')).toBe(true);
 
     cameraState.autoShutter = false;
     cameraState.autoShutterCountdown = 0;
@@ -349,6 +354,7 @@ test('syncs recommendations and auto shutter without a preview frame', async () 
     await act(async () => jest.advanceTimersByTimeAsync(2500));
     expect(showsMessage('未收到拍攝端取消確認')).toBe(true);
     expect(showsMessage('已取消')).toBe(false);
+    expect(showsCountdown(1)).toBe(true);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     jest.useRealTimers();

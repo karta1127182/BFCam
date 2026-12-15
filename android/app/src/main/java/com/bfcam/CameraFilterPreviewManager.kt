@@ -25,20 +25,19 @@ class CameraFilterPreviewManager : ReactViewManager() {
 
   @ReactProp(name = "colorMatrix")
   fun setColorMatrix(view: ReactViewGroup, values: ReadableArray?) {
-    val paint = values?.takeIf { it.size() == 20 }?.let { matrix ->
-      Paint().apply {
-        // Skia uses normalized channel offsets. Android uses offsets in 0..255 units.
-        colorFilter = ColorMatrixColorFilter(FloatArray(20) { index ->
-          val value = matrix.getDouble(index)
-          (if (index % 5 == 4) value * 255 else value).toFloat()
-        })
+    val matrix = values?.takeIf { it.size() == 20 }?.let { colorValues ->
+      // Skia uses normalized channel offsets. Android uses offsets in 0..255 units.
+      FloatArray(20) { index ->
+        val value = colorValues.getDouble(index)
+        (if (index % 5 == 4) value * 255 else value).toFloat()
       }
     }
-    (view as CameraFilterPreviewView).updateFilter(paint)
+    (view as CameraFilterPreviewView).updateFilter(matrix)
   }
 }
 
 private class CameraFilterPreviewView(context: ThemedReactContext) : ReactViewGroup(context) {
+  private var filterMatrix: FloatArray? = null
   private var filterPaint: Paint? = null
   private var filteredTexture: TextureView? = null
   private val previewWatcher = ViewTreeObserver.OnPreDrawListener {
@@ -46,17 +45,23 @@ private class CameraFilterPreviewView(context: ThemedReactContext) : ReactViewGr
     true
   }
 
-  fun updateFilter(paint: Paint?) {
-    filterPaint = paint
+  fun updateFilter(matrix: FloatArray?) {
+    if (filterMatrix.contentEquals(matrix)) return
+    val wasFiltering = filterPaint != null
+    filterMatrix = matrix
+    filterPaint = matrix?.let { Paint().apply { colorFilter = ColorMatrixColorFilter(it) } }
     if (!isAttachedToWindow) return
-    viewTreeObserver.removeOnPreDrawListener(previewWatcher)
     applyPreviewFilter()
-    if (paint != null) viewTreeObserver.addOnPreDrawListener(previewWatcher)
+    if (wasFiltering && filterPaint == null) viewTreeObserver.removeOnPreDrawListener(previewWatcher)
+    if (!wasFiltering && filterPaint != null) viewTreeObserver.addOnPreDrawListener(previewWatcher)
   }
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    if (filterPaint != null) updateFilter(filterPaint)
+    if (filterPaint != null) {
+      applyPreviewFilter()
+      viewTreeObserver.addOnPreDrawListener(previewWatcher)
+    }
   }
 
   override fun onDetachedFromWindow() {
@@ -68,7 +73,8 @@ private class CameraFilterPreviewView(context: ThemedReactContext) : ReactViewGr
 
   private fun applyPreviewFilter() {
     // CameraX compatible mode composites its frames in a TextureView.
-    val texture = if (filterPaint == null) null else findTexture(this)
+    val texture = if (filterPaint == null) null
+      else filteredTexture?.takeIf { it.isAttachedToWindow } ?: findTexture(this)
     if (filteredTexture !== texture) filteredTexture?.setLayerPaint(null)
     filteredTexture = texture
     texture?.setLayerPaint(filterPaint)

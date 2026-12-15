@@ -1,3 +1,4 @@
+import {ColorSlider} from '../Filters/ColorSlider';
 import {PoseCatalogNavigation, type PoseCatalogStep} from './PoseCatalogNavigation';
 import {PoseCatalogCard} from './PoseCatalogCard';
 import {CameraPanelHeader} from './CameraPanelHeader';
@@ -328,10 +329,6 @@ export function CameraControls(
   ];
 
 
-  const filterStrengthWidth = useRef(1);
-  const changeFilterStrength = (value: number) => {
-    if (Number.isFinite(value)) props.onFilterStrength(Math.round(Math.max(0, Math.min(1, value)) * 100) / 100);
-  };
   const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
   useEffect(() => () => {filterPreview?.dispose();}, [filterPreview]);
   const {filterPreviewCameraKey, sampleFilterPreview} = props;
@@ -614,30 +611,18 @@ export function CameraControls(
             {props.filterIndex !== 0 && (
               <View style={styles.filterStrengthRow}>
                 <Text style={styles.label}>{filters[props.filterIndex].name} · {Math.round(props.filterStrength * 100)}%</Text>
-                <View
-                  accessible
-                  accessibilityRole="adjustable"
-                  accessibilityLabel="濾鏡強度"
-                  accessibilityState={{disabled: props.isCapturing}}
-                  accessibilityValue={{min: 0, max: 100, now: Math.round(props.filterStrength * 100)}}
-                  accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
-                  onAccessibilityAction={event => {
-                    if (props.isCapturing) return;
-                    const delta = event.nativeEvent.actionName === 'increment' ? .05 : -.05;
-                    changeFilterStrength(props.filterStrength + delta);
+                <ColorSlider
+                  label="濾鏡強度"
+                  previewPerFrame
+                  value={props.filterStrength}
+                  disabled={props.isCapturing}
+                  onPreview={value => {
+                    if (value !== null && !props.isCapturing) props.onFilterStrength(value);
                   }}
-                  onLayout={event => {filterStrengthWidth.current = event.nativeEvent.layout.width;}}
-                  onStartShouldSetResponder={() => !props.isCapturing}
-                  onResponderGrant={event => changeFilterStrength(event.nativeEvent.locationX / filterStrengthWidth.current)}
-                  onResponderMove={event => {
-                    if (!props.isCapturing) changeFilterStrength(event.nativeEvent.locationX / filterStrengthWidth.current);
+                  onCommit={value => {
+                    if (!props.isCapturing) props.onFilterStrength(value);
                   }}
-                  style={styles.filterStrengthSlider}>
-                  <View pointerEvents="none" style={styles.filterStrengthTrack}>
-                    <View style={[styles.filterStrengthFill, {width: `${props.filterStrength * 100}%`}]} />
-                    <View style={[styles.filterStrengthThumb, {left: `${props.filterStrength * 100}%`}]} />
-                  </View>
-                </View>
+                />
               </View>
             )}
           </View>
@@ -1150,10 +1135,6 @@ const styles =
 
 
     filterStrengthRow: {paddingHorizontal: 24, alignItems: 'stretch'},
-    filterStrengthSlider: {height: 44, justifyContent: 'center'},
-    filterStrengthTrack: {height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, justifyContent: 'center'},
-    filterStrengthFill: {height: 4, borderRadius: 2, backgroundColor: colors.primary},
-    filterStrengthThumb: {position: 'absolute', width: 18, height: 18, marginLeft: -9, borderRadius: 9, backgroundColor: colors.primarySoft},
 
     landscapeEdgeControl: {position: 'absolute', top: 0, bottom: 0, justifyContent: 'center'},
     landscapeFlash: {position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 44, alignItems: 'center'},
