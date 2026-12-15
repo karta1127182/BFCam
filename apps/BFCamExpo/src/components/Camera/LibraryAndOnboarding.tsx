@@ -39,8 +39,16 @@ export function LibraryPicker({visible, onClose, onPick}: {
         mediaType: Library.MediaType.photo,
         sortBy: [Library.SortBy.creationTime],
       });
-      setAssets(previous => reset ? page.assets : [...previous, ...page.assets.filter(asset =>
-        !previous.some(item => item.id === asset.id))]);
+      setAssets(previous => {
+        const retained = reset ? [] : previous;
+        const seen = new Set(retained.map(asset => asset.id));
+        const additions = page.assets.filter(asset => {
+          if (seen.has(asset.id)) return false;
+          seen.add(asset.id);
+          return true;
+        });
+        return [...retained, ...additions];
+      });
       setCursor(page.hasNextPage ? page.endCursor : undefined);
     } catch {
       setProblem('load');

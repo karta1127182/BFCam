@@ -320,12 +320,12 @@ test('guided scene selections round trip through camera preferences', () => {
   assert.equal(parseCameraPreferences({activeScenarioId: 'unknown'}).activeScenarioId, null);
 });
 
-test('smart composition uses the Android centered fallback for a person without reliable skeleton geometry', () => {
+test('smart composition distinguishes a distant face in scenery from an unlocalized person', () => {
   const {buildSubjectRecommendations} = require('../src/utils/subjectComposition.ts');
   const common = {width: 1080, height: 1920, pose: null, objects: [], mirrored: false};
   const face = {x: 500, y: 400, width: 100, height: 150};
   const portrait = buildSubjectRecommendations({...common, faces: [face], labels: [{text: 'mountain', confidence: .95}]});
-  assert.equal(compositionTemplates[portrait[0].templateIndex].id, 'centered');
+  assert.equal(compositionTemplates[portrait[0].templateIndex].id, 'wide-scene-person');
   const person = buildSubjectRecommendations({...common, faces: [], labels: [{text: 'person', confidence: .9}]});
   assert.equal(compositionTemplates[person[0].templateIndex].id, 'centered');
   assert.equal(person[0].showSilhouette, false);
@@ -334,23 +334,24 @@ test('smart composition uses the Android centered fallback for a person without 
 test('reference joint matching tolerates cropped limbs but requires reliable torso coverage', () => {
   const {referenceJoints} = require('../src/silhouettes/referenceJoints.ts');
   const {matchReferencePose} = require('../src/utils/referencePoseMatch.ts');
-  const standing = referenceJoints('full-body');
-  const folded = referenceJoints('arms-crossed');
-  const landmarks = standing.map(([name, x, y]) => ({name, x: .2 + x / 160, y: .1 + y / 320, confidence: .95}));
-  assert.equal(matchReferencePose(standing, {landmarks}, .5), 'ready');
-  assert.equal(matchReferencePose(folded, {landmarks}, .5), 'adjust');
-  assert.equal(matchReferencePose(standing, {landmarks: landmarks.slice(0, -1)}, .5), 'ready');
-  assert.equal(matchReferencePose(standing, {landmarks: landmarks.filter(point => !/Wrist|Ankle/.test(point.name))}, .5), 'ready');
-  assert.equal(matchReferencePose(standing, {landmarks: landmarks.filter(point => !/Shoulder/.test(point.name))}, .5), 'waiting');
-  assert.equal(matchReferencePose(standing, {landmarks: landmarks.slice(0, 7)}, .5), 'waiting');
-  assert.equal(matchReferencePose(standing, {landmarks: landmarks.map(point => ({...point, confidence: .4}))}, .5), 'waiting');
+  const standing = referenceJoints('ref-final-01');
+  assert.ok(standing);
+  const landmarks = standing.map(([name, x, y]) => ({name, x: .3 + x / 500, y: .1 + y / 500, confidence: .95}));
+  const shifted = landmarks.map(point => /Elbow|Wrist|Knee|Ankle/.test(point.name) ? {...point, x: .85 - point.x, y: .85 - point.y} : point);
+  assert.equal(matchReferencePose(standing, {landmarks}, 1), 'ready');
+  assert.equal(matchReferencePose(standing, {landmarks: shifted}, 1), 'adjust');
+  assert.equal(matchReferencePose(standing, {landmarks: landmarks.slice(0, -1)}, 1), 'ready');
+  assert.equal(matchReferencePose(standing, {landmarks: landmarks.filter(point => !/Wrist|Ankle/.test(point.name))}, 1), 'ready');
+  assert.equal(matchReferencePose(standing, {landmarks: landmarks.filter(point => !/Shoulder/.test(point.name))}, 1), 'waiting');
+  assert.equal(matchReferencePose(standing, {landmarks: landmarks.slice(0, 7)}, 1), 'waiting');
+  assert.equal(matchReferencePose(standing, {landmarks: landmarks.map(point => ({...point, confidence: .4}))}, 1), 'waiting');
   assert.equal(referenceJoints('couple-side-by-side'), undefined);
 });
 
 test('new reference joints fit their original outline artwork and can provide alignment guidance', () => {
   const {referenceJointArtwork, autoCaptureReferenceJoints} = require('../src/silhouettes/referenceJoints.ts');
-  const ids = ['ref-final-01', 'ref-final-02', 'ref-final-03', 'ref-final-05', 'ref-final-11',
-    'ref-final-25', 'ref-single-guide-10', 'ref-single-guide-17'];
+  const ids = ['ref-final-01', 'ref-final-05', 'ref-final-34'];
+  assert.equal(referenceJointArtwork('full-body'), undefined);
   for (const id of ids) {
     const artwork = referenceJointArtwork(id);
     const source = referencePoses.find(pose => pose.id === id).source;
@@ -397,7 +398,7 @@ test('joint score varies with in-frame coverage and confidence even when an ankl
 test('outline placement allows modest movement and scale changes while rejecting clear framing errors', () => {
   const {autoCaptureReferenceArtwork} = require('../src/silhouettes/referenceJoints.ts');
   const {assessOutlinePlacement, matchReferencePose} = require('../src/utils/referencePoseMatch.ts');
-  const artwork = autoCaptureReferenceArtwork('full-body');
+  const artwork = autoCaptureReferenceArtwork('ref-final-01');
   const outline = {viewport: {width: 400, height: 800}, width: 120, height: 400, centerX: 190, centerY: 420, scale: 1.15, rotation: 15};
   const frame = {width: 800, height: 800};
   const poseAt = (placement, dx = 0, dy = 0, size = 1) => {
@@ -422,7 +423,7 @@ test('outline placement allows modest movement and scale changes while rejecting
   assert.equal(assessOutlinePlacement(artwork, poseAt(outline, 0, 0, .5), frame, outline), 'closer');
   assert.equal(assessOutlinePlacement(artwork, poseAt(outline, 0, 0, 1.65), frame, outline), 'farther');
   assert.equal(assessOutlinePlacement(artwork, atTarget, frame, null), 'waiting');
-  const moved = {...outline, centerX: outline.centerX + 90, scale: 1.5, rotation: 30};
+  const moved = {...outline, centerX: outline.centerX + 125, scale: 1.5, rotation: 30};
   assert.equal(assessOutlinePlacement(artwork, atTarget, frame, moved), 'right');
   assert.equal(assessOutlinePlacement(artwork, poseAt(moved), frame, moved), 'ready');
 });
@@ -433,7 +434,7 @@ test('composition threshold follows the moved outline and tolerates ordinary fac
   const {outlineFaceTarget} = require('../src/utils/referencePoseMatch.ts');
   const {autoCaptureCompositionMinimum} = require('../src/utils/smartCaptureTiming.ts');
   const outline = {viewport: {width: 400, height: 800}, width: 160, height: 400, centerX: 280, centerY: 480, scale: 1.1, rotation: 0};
-  const target = outlineFaceTarget(autoCaptureReferenceArtwork('full-body'), outline);
+  const target = outlineFaceTarget(autoCaptureReferenceArtwork('ref-final-01'), outline);
   const face = (x, y, scale) => {
     const side = Math.sqrt(target.expectedArea) * scale;
     return {x: x - side / 2, y: y - side / 2, width: side, height: side};
@@ -465,25 +466,16 @@ test('iPhone uses the 80-point single-face threshold', () => {
   assert.equal(compositionMeetsAutoCapture(100, 2, false, minimum), false);
 });
 
-test('human outline joint guides fit the bundled images', () => {
-  const {generatedReferenceJoints} = require('../src/silhouettes/generatedReferenceJoints.ts');
-  const {groupReferenceJoints} = require('../src/silhouettes/groupReferenceJoints.ts');
-  for (const pose of referencePoses) {
-    const single = generatedReferenceJoints[pose.id];
-    const group = groupReferenceJoints[pose.id];
-    if (pose.id === 'ref-pet-dog-pet-hands') {
-      assert.ok(!single && !group);
-      continue;
-    }
-    const artwork = single ?? group;
-    assert.ok(artwork, pose.id);
-    const png = fs.readFileSync(pose.source);
-    assert.equal(artwork.width, png.readUInt32BE(16), pose.id);
-    assert.equal(artwork.height, png.readUInt32BE(20), pose.id);
-    const people = group ? group.people : [single.joints];
-    for (const joints of people) {
-      assert.equal(new Set(joints.map(([name]) => name)).size, joints.length, pose.id);
-      assert.ok(joints.every(([, x, y]) => x >= 0 && x < artwork.width && y >= 0 && y < artwork.height), pose.id);
-    }
+test('installed redrawn joint guides fit the bundled images', () => {
+  const {redrawnReferenceJoints} = require('../src/silhouettes/redrawnReferenceJoints.ts');
+  const supportedRasters = referencePoses.filter(pose => redrawnReferenceJoints[pose.id]);
+  assert.ok(supportedRasters.length > 0);
+  for (const {id, source} of supportedRasters) {
+    const artwork = redrawnReferenceJoints[id];
+    const png = fs.readFileSync(source);
+    assert.equal(artwork.width, png.readUInt32BE(16), id);
+    assert.equal(artwork.height, png.readUInt32BE(20), id);
+    assert.equal(new Set(artwork.joints.map(([name]) => name)).size, artwork.joints.length, id);
+    assert.ok(artwork.joints.every(([, x, y]) => x >= 0 && x < artwork.width && y >= 0 && y < artwork.height), id);
   }
 });

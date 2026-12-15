@@ -5,6 +5,13 @@ export const isSkinBrush = (tool: ManualBrushStroke['tool']) =>
 
 export const MAX_MANUAL_WARPS = 48;
 
+export function batchManualWarps(strokes: ManualWarpStroke[], batchSize = MAX_MANUAL_WARPS) {
+  const safeBatchSize = Math.max(1, Math.floor(Number.isFinite(batchSize) ? batchSize : MAX_MANUAL_WARPS));
+  const batches: ManualWarpStroke[][] = [];
+  for (let index = 0; index < strokes.length; index += safeBatchSize) batches.push(strokes.slice(index, index + safeBatchSize));
+  return batches;
+}
+
 export const distance = (a: RetouchPoint, b: RetouchPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 
 // Several translucent passes make the edge fade without changing the tool's

@@ -1,6 +1,7 @@
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
+import {NativeModules, Platform} from 'react-native';
 import type {CameraVideoOutput, Recorder} from 'react-native-vision-camera';
 import {useVideoRecording} from '../src/hooks/useVideoRecording';
 
@@ -55,7 +56,12 @@ test('preserves a failed recording for retry after leaving recording mode', asyn
   const ready = {current: true};
   const onSaved = jest.fn();
   const onSaveFailed = jest.fn();
-  jest.mocked(CameraRoll.saveAsset).mockRejectedValueOnce(new Error('album unavailable'));
+  const os = jest.replaceProperty(Platform, 'OS', 'android');
+  const version = jest.spyOn(Platform, 'Version', 'get').mockReturnValue(34);
+  const previousPublisher = NativeModules.BFCamPhotoPicker;
+  const saveRecordedVideo = jest.fn().mockRejectedValueOnce(new Error('album unavailable')).mockResolvedValue(undefined);
+  NativeModules.BFCamPhotoPicker = {saveRecordedVideo};
+  jest.mocked(CameraRoll.saveAsset).mockClear();
   let recording!: ReturnType<typeof useVideoRecording>;
   function Probe() {
     recording = useVideoRecording(output, lock, true, ready, onSaved, onSaveFailed);
@@ -73,12 +79,16 @@ test('preserves a failed recording for retry after leaving recording mode', asyn
     await act(async () => { await recording.start(); });
     expect(createRecorder).toHaveBeenCalledTimes(1);
     await act(async () => { await recording.save(); });
-    expect(CameraRoll.saveAsset).toHaveBeenLastCalledWith('file:///tmp/unsaved.mp4', {type: 'video', album: 'BFCam'});
+    expect(saveRecordedVideo.mock.calls).toEqual([['/tmp/unsaved.mp4'], ['/tmp/unsaved.mp4']]);
+    expect(CameraRoll.saveAsset).not.toHaveBeenCalled();
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(recording.state).toBe('idle');
     await act(async () => { await recording.start(); });
     expect(createRecorder).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => { renderer.unmount(); });
+    NativeModules.BFCamPhotoPicker = previousPublisher;
+    version.mockRestore();
+    os.restore();
   }
 });

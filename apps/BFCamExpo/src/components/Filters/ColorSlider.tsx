@@ -8,11 +8,12 @@ type Props = {
   value: number;
   min?: number;
   disabled?: boolean;
+  formatValue?: (value: number) => string;
   onPreview: (value: number | null) => void;
   onCommit: (value: number) => void;
 };
 
-export function ColorSlider({label, value, min = 0, disabled = false, onPreview, onCommit}: Props) {
+export function ColorSlider({label, value, min = 0, disabled = false, formatValue, onPreview, onCommit}: Props) {
   const width = useRef(0);
   const drag = useRef<{value: number; originX: number} | null>(null);
   const progress = (value - min) / (1 - min);
@@ -24,7 +25,7 @@ export function ColorSlider({label, value, min = 0, disabled = false, onPreview,
     accessibilityRole="adjustable"
     accessibilityLabel={label}
     accessibilityState={{disabled}}
-    accessibilityValue={{min: min * 100, max: 100, now: Math.round(value * 100), text: `${Math.round(value * 100)}%`}}
+    accessibilityValue={{min: min * 100, max: 100, now: Math.round(value * 100), text: formatValue?.(value) ?? `${Math.round(value * 100)}%`}}
     accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
     onAccessibilityAction={event => {
       const action = event.nativeEvent.actionName;
@@ -34,7 +35,12 @@ export function ColorSlider({label, value, min = 0, disabled = false, onPreview,
     }}
     onLayout={event => {
       const nextWidth = event.nativeEvent.layout.width;
-      if (nextWidth > 0) width.current = nextWidth;
+      if (nextWidth === width.current) return;
+      width.current = nextWidth;
+      if (drag.current) {
+        drag.current = null;
+        onPreview(null);
+      }
     }}
     onStartShouldSetResponder={() => !disabled && width.current > 0}
     onResponderGrant={event => {

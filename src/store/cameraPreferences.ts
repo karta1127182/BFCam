@@ -76,7 +76,12 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
   };
 }
 
+let pendingPreferences: CameraPreferences | undefined;
+let preferencesTimer: ReturnType<typeof setTimeout> | undefined;
+let preferencesWrite = Promise.resolve();
+
 export async function loadCameraPreferences() {
+  await preferencesWrite;
   const stored = await AsyncStorage.getItem(CAMERA_PREFERENCES_KEY);
   if (!stored) return defaultCameraPreferences;
   try {
@@ -86,6 +91,21 @@ export async function loadCameraPreferences() {
   }
 }
 
-export async function saveCameraPreferences(preferences: CameraPreferences) {
-  await AsyncStorage.setItem(CAMERA_PREFERENCES_KEY, JSON.stringify(parseCameraPreferences(preferences)));
+export function scheduleCameraPreferencesSave(preferences: CameraPreferences) {
+  pendingPreferences = preferences;
+  clearTimeout(preferencesTimer);
+  preferencesTimer = setTimeout(flushCameraPreferencesSave, 180);
+}
+
+export function flushCameraPreferencesSave() {
+  clearTimeout(preferencesTimer);
+  preferencesTimer = undefined;
+  const preferences = pendingPreferences;
+  pendingPreferences = undefined;
+  if (preferences) {
+    preferencesWrite = preferencesWrite.then(async () => {
+      await AsyncStorage.setItem(CAMERA_PREFERENCES_KEY, JSON.stringify(parseCameraPreferences(preferences)));
+    }).catch(() => undefined);
+  }
+  return preferencesWrite;
 }

@@ -14,6 +14,11 @@ export function clampEditorPan(x: number, y: number, zoom: number, width: number
   return {x: Math.max(-maxX, Math.min(maxX, safeX)), y: Math.max(-maxY, Math.min(maxY, safeY))};
 }
 
+export function appendEditorHistory<T>(history: T[], entry: T, limit = 30) {
+  const safeLimit = Math.max(1, Math.floor(Number.isFinite(limit) ? limit : 30));
+  return [...history, entry].slice(-safeLimit);
+}
+
 export function centerEditorPoint(
   offset: {x: number; y: number},
   viewport: {width: number; height: number},

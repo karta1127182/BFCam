@@ -1,5 +1,6 @@
 import {buildFaceReshapeUniforms, mapOutputPointToReshapeSource, MAX_RESHAPE_FACES, reshapePreviewBounds} from '../src/filters/faceReshapeModel';
-import {initialRetouch, type FaceRetouchSettings} from '../src/filters';
+import {batchManualWarps, MAX_MANUAL_WARPS} from '../src/filters/manualRetouch';
+import {initialRetouch, type FaceRetouchSettings, type ManualWarpStroke} from '../src/filters';
 
 const face = (overrides: Partial<FaceRetouchSettings> = {}): FaceRetouchSettings => ({
   region: {x: 10, y: 20, width: 100, height: 140},
@@ -56,4 +57,17 @@ test('maps a brush tap back to the source pixel sampled by an existing push', ()
   expect(mapOutputPointToReshapeSource(visibleCenter, [], [stroke])).toEqual({x: 74, y: 118});
   const background = {x: 260, y: 300};
   expect(mapOutputPointToReshapeSource(background, [], [stroke])).toEqual(background);
+});
+
+test('keeps a later warp batch in the preview touch mapping', () => {
+  const point = {x: 202, y: 200};
+  const early: ManualWarpStroke = {tool: 'largeEyes', x: 0, y: 0, dx: 0, dy: 0, radius: 12, strength: 1};
+  const late = {...early, x: 200, y: 200};
+  const strokes = [...Array.from({length: MAX_MANUAL_WARPS}, () => early), late];
+  const batches = batchManualWarps(strokes);
+
+  expect(batches.map(batch => batch.length)).toEqual([MAX_MANUAL_WARPS, 1]);
+  expect(mapOutputPointToReshapeSource(point, [], batches[0])).toEqual(point);
+  expect(mapOutputPointToReshapeSource(point, [], strokes)).toEqual(mapOutputPointToReshapeSource(point, [], [late]));
+  expect(mapOutputPointToReshapeSource(point, [], strokes).x).toBeLessThan(point.x);
 });

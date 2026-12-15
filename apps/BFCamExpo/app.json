@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "BFCamExpo",
+    "name": "BFCam-男友相機",
     "slug": "BFCamExpo",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bfcamexpo",
@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/images/bfcam-ios-icon.png",
       "bundleIdentifier": "com.bfcam.expo",
-      "buildNumber": "9",
+      "buildNumber": "45",
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "允許 BFCam 將照片與影片儲存到相簿。",
         "ITSAppUsesNonExemptEncryption": false,
@@ -51,8 +51,8 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
+          "backgroundColor": "#000000",
+          "image": "./assets/images/bfcam-ios-icon.png",
           "imageWidth": 76
         }
       ],

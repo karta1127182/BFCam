@@ -216,6 +216,7 @@ export function CameraControls(
     if (landscapePhoto && !landscapeToolsVisible) updatePanel(null);
   }, [landscapePhoto, landscapeToolsVisible]);
   const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
+  useEffect(() => () => {filterPreview?.dispose();}, [filterPreview]);
   const {filterPreviewCameraKey, sampleFilterPreview} = props;
   const filterPanelOpen = panel === 'filters' && (!landscapePhoto || landscapeToolsVisible);
   useEffect(() => {

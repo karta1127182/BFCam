@@ -43,6 +43,12 @@ public final class BFCamRemoteCameraModule: Module {
       self.stopSharing()
     }
 
+    AsyncFunction("hasRecentFrameRequest") { (promise: Promise) in
+      self.queue.async {
+        promise.resolve(self.session?.hasRecentFrameRequest() == true)
+      }
+    }
+
     AsyncFunction("updateFrame") { (jpeg: String?, guides: String, outline: String, cameraState: String, promise: Promise) in
       self.queue.async {
         promise.resolve(self.session?.updateFrame(jpeg, guides: guides, outline: outline, cameraState: cameraState))
@@ -163,6 +169,7 @@ private final class RemoteCameraSession {
   private var outlineData = "null"
   private var cameraStateData = "{}"
   private var frameDeadline: DispatchTime?
+  private var frameDemandUntil: DispatchTime?
   private let sessionId = UUID().uuidString
   private let cancelShutter: (String, String) -> Void
   private var pendingCommand: (name: String, expiresAt: DispatchTime)?
@@ -226,7 +233,12 @@ private final class RemoteCameraSession {
     peers.removeAll()
     frame = nil
     frameDeadline = nil
+    frameDemandUntil = nil
     pendingCommand = nil
+  }
+
+  func hasRecentFrameRequest() -> Bool {
+    frameDemandUntil.map { $0 > .now() } ?? false
   }
 
   func updateFrame(_ jpeg: String?, guides: String, outline: String, cameraState: String) -> String? {
@@ -282,6 +294,7 @@ private final class RemoteCameraSession {
     case _ where !authorized:
       status = "403 Forbidden"
     case "GET /frame":
+      frameDemandUntil = .now() + .milliseconds(1500)
       let currentFrame = frameDeadline.map { $0 > .now() } == true ? frame : nil
       status = currentFrame == nil ? "204 No Content" : "200 OK"
       type = "image/jpeg"

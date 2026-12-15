@@ -26,6 +26,18 @@ test('previews signed color values and commits once after a completed drag', asy
     slider.props.onResponderTerminate();
     expect(onPreview).toHaveBeenLastCalledWith(null);
     expect(onCommit).toHaveBeenCalledTimes(1);
+
+    slider.props.onResponderGrant({nativeEvent: {locationX: 150, pageX: 170}});
+    expect(onPreview).toHaveBeenLastCalledWith(.5);
+    slider.props.onLayout({nativeEvent: {layout: {width: 120}}});
+    slider.props.onResponderMove({nativeEvent: {pageX: 120}});
+    slider.props.onResponderRelease();
+    expect(onPreview).toHaveBeenLastCalledWith(null);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+
+    slider.props.onResponderGrant({nativeEvent: {locationX: 30, pageX: 50}});
+    slider.props.onResponderRelease();
+    expect(onCommit).toHaveBeenLastCalledWith(-.5);
     slider.props.onAccessibilityAction({nativeEvent: {actionName: 'decrement'}});
     expect(onCommit).toHaveBeenLastCalledWith(-.05);
   } finally {

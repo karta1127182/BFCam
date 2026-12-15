@@ -15,6 +15,7 @@ type RemoteCameraModule = RemoteViewerTransport & {
   addListener(event: 'onAutoShutterCancel', listener: (event: {
     sessionId: string; action: 'auto-shutter-off' | `auto-shutter-off/${string}`;
   }) => void): {remove(): void};
+  hasRecentFrameRequest?(): Promise<boolean>;
   updateFrame(jpeg: string | null, guides: string, outline: string, cameraState: string): Promise<RemoteAction | null>;
 };
 
@@ -44,6 +45,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
   const [pairing, setPairing] = useState<Pairing>();
   const [showPairing, setShowPairing] = useState(false);
   const [opening, setOpening] = useState(false);
+  const openAttempt = useRef<{confirmed: boolean} | null>(null);
   const generation = useRef(0);
   const guideData = useRef('[]');
   useEffect(() => {guideData.current = JSON.stringify(guides);}, [guides]);
@@ -58,6 +60,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     }
     return () => {
       generation.current += 1;
+      openAttempt.current = null;
       remoteCamera?.stop().catch(() => undefined);
     };
   }, [active]);
@@ -73,13 +76,25 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
         callbacks.current.onAdjustment(event.action);
       }
     });
+    let lastCameraState: RemoteCameraState | undefined;
+    let cameraStateHeader = '';
+    let sampling = false;
     const update = async () => {
       const started = Date.now();
       try {
-        const frame = await callbacks.current.sample().catch(() => null);
+        const requested = await camera.hasRecentFrameRequest?.() ?? true;
         if (stopped || current !== generation.current) return;
-        const command = await camera.updateFrame(frame, guideData.current, JSON.stringify(callbacks.current.readOutline()), JSON.stringify(callbacks.current.cameraState).replace(/[^\x20-\x7e]/g,
-          character => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')));
+        if (!requested && sampling) callbacks.current.stopSampling();
+        sampling = requested;
+        const frame = requested ? await callbacks.current.sample().catch(() => null) : null;
+        if (stopped || current !== generation.current) return;
+        const state = callbacks.current.cameraState;
+        if (state !== lastCameraState) {
+          cameraStateHeader = JSON.stringify(state).replace(/[^\x20-\x7e]/g,
+            character => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
+          lastCameraState = state;
+        }
+        const command = await camera.updateFrame(frame, guideData.current, JSON.stringify(callbacks.current.readOutline()), cameraStateHeader);
         if (!stopped && current === generation.current && command) {
           if (command === 'shutter') await callbacks.current.capture();
           else callbacks.current.onAdjustment(command);
@@ -104,11 +119,17 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
   const qrSize = Math.floor(Math.max(0, Math.min(200, width - 64, height * .55)));
   if (!active || !remoteCamera) return <>{children(null)}{null}</>;
   const open = () => {
+    if (openAttempt.current) return;
+    const attempt = {confirmed: false};
+    openAttempt.current = attempt;
     const current = generation.current;
     Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。另一支手機可用 BFCam 掃碼觀看取景及拍照，區網傳輸未加密。', [
-      {text: '取消', style: 'cancel'},
+      {text: '取消', style: 'cancel', onPress: () => {
+        if (openAttempt.current === attempt && !attempt.confirmed) openAttempt.current = null;
+      }},
       {text: '開啟', onPress: async () => {
-        if (current !== generation.current) return;
+        if (current !== generation.current || openAttempt.current !== attempt || attempt.confirmed) return;
+        attempt.confirmed = true;
         setOpening(true);
         try {
           const details = await remoteCamera.start();
@@ -118,10 +139,13 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
         } catch {
           if (current === generation.current) Alert.alert('無法開啟遠端拍攝', '請確認這支手機已連上 Wi-Fi。');
         } finally {
-          if (current === generation.current) setOpening(false);
+          if (openAttempt.current === attempt) {
+            openAttempt.current = null;
+            setOpening(false);
+          }
         }
       }},
-    ]);
+    ], {cancelable: false});
   };
 
   const controls = <View style={styles.row}>

@@ -66,7 +66,8 @@ import {
   defaultCameraPreferences,
   type RecordingResolution,
   loadCameraPreferences,
-  saveCameraPreferences,
+  flushCameraPreferencesSave,
+  scheduleCameraPreferencesSave,
 } from '../../store/cameraPreferences';
 import {
   detectGroupPoseFrame, detectPose, detectPoseFrame, isGroupPoseAvailable,
@@ -119,12 +120,17 @@ async function saveToBFCamAlbum(path: string) {
   }
 
   const asset = await Asset.create(toFileUri(path));
-  const targetAlbum = await Album.get('BFCam');
-
-  if (targetAlbum) {
-    await targetAlbum.add(asset);
-  } else {
-    await Album.create('BFCam', [asset], true);
+  try {
+    const targetAlbum = await Album.get('BFCam');
+    if (targetAlbum) {
+      await targetAlbum.add(asset);
+    } else {
+      await Album.create('BFCam', [asset], true);
+    }
+    return true;
+  } catch {
+    // Photos already committed the asset. Retrying the export would create a duplicate.
+    return false;
   }
 }
 
@@ -413,12 +419,23 @@ export function CameraScreen() {
         if (new File(toFileUri(draft.path)).exists) {
           const prepared = await prepareEditorImage(toFileUri(draft.path));
           if (!active) {removeEditorFile(prepared.path);removeEditorFile(prepared.previewPath);return;}
-          // Keep the restored draft and source referring to the same owned file.
-          await saveEditorDraft({...draft, path: prepared.path});
-          setPreparedImage(prepared); setRestoredDraft({...draft, path: prepared.path});
-          photoAccess.current = {photoId: draft.photoId ?? draft.path, usedSmartComposition: draft.usedSmartComposition === true};
-          setSourceKind('draft'); setPendingPhotoPath(prepared.path);
+          const restored = {...draft, path: prepared.path, photoId: draft.photoId ?? draft.path};
+          try {
+            await saveEditorDraft(restored);
+          } catch (error) {
+            removeEditorFile(prepared.path);
+            removeEditorFile(prepared.previewPath);
+            throw error;
+          }
+          // The persisted draft now owns the new source, even if the screen closed while saving.
           removeEditorFile(draft.path);
+          if (!active) {
+            removeEditorFile(prepared.previewPath);
+            return;
+          }
+          setPreparedImage(prepared); setRestoredDraft(restored);
+          photoAccess.current = {photoId: restored.photoId, usedSmartComposition: restored.usedSmartComposition === true};
+          setSourceKind('draft'); setPendingPhotoPath(prepared.path);
           if (recovery?.sourcePath === draft.path) Alert.alert('已恢復編輯', '上次輸出未完成，請重新儲存或分享。');
         } else await clearEditorDraft();
       }
@@ -530,7 +547,7 @@ export function CameraScreen() {
       return;
     }
 
-    saveCameraPreferences({
+    scheduleCameraPreferencesSave({
       version: 1,
       recordingResolution,
 
@@ -550,7 +567,8 @@ export function CameraScreen() {
       followZoom,
       activeScenarioId,
       foodComposition,
-    }).catch(() => undefined);
+    });
+    if (AppState.currentState !== 'active') void flushCameraPreferencesSave();
   }, [
     foodComposition,
     activeScenarioId,
@@ -580,6 +598,16 @@ export function CameraScreen() {
       void askCameraPermission();
     }
   }, [permission, askCameraPermission]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') void flushCameraPreferencesSave();
+    });
+    return () => {
+      subscription.remove();
+      void flushCameraPreferencesSave();
+    };
+  }, []);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -636,6 +664,7 @@ export function CameraScreen() {
   const scoringTemplateIndex = scoringRecommendation?.templateIndex ?? templateIndex;
   const scoringMirrored = scoringRecommendation ? Boolean(scoringRecommendation.mirrorComposition) : compositionMirrored;
   const [advisory, setAdvisory] = useState('');
+  const smartAnalysisInFlight = useRef(false);
   useEffect(() => {
     setAdvisory('');
     const tracking = smartStep === 'tracking' && smartPose !== null;
@@ -672,7 +701,6 @@ export function CameraScreen() {
     } else if (analyzingScene) setIsDetecting(true);
     const camera = cameraRef.current;
     let cancelled = false;
-    let sampling = false;
     let sceneFinished = false;
     let previewWaitStartedAt: number | null = null;
     let advisoryCandidate: string | null = null;
@@ -680,9 +708,9 @@ export function CameraScreen() {
     const reference = smartPose ? autoCaptureReferenceArtwork(smartPose) : undefined;
     const group = smartPose ? groupReferenceJoints[smartPose] : undefined;
     const sample = async () => {
-      if (cancelled || sampling || sceneFinished || !readyRef.current || captureLock.current ||
+      if (cancelled || smartAnalysisInFlight.current || sceneFinished || !readyRef.current || captureLock.current ||
           (countdownTimer.current && !autoCountdown.current)) return;
-      sampling = true;
+      smartAnalysisInFlight.current = true;
       let uri: string | undefined;
       let waitingForPreview = false;
       try {
@@ -853,7 +881,7 @@ export function CameraScreen() {
         advisoryFrames = 0;
       } finally {
         deleteTemporaryPhoto(uri);
-        sampling = false;
+        smartAnalysisInFlight.current = false;
         if (!cancelled && analyzingScene && !waitingForPreview) {
           sceneFinished = true;
           setIsDetecting(false);
@@ -1101,18 +1129,27 @@ export function CameraScreen() {
     exportLock.current = true; exportAbort.current = new AbortController(); setExportProgress(0);
     const setBusy = operation === 'save' ? setIsSavingEdit : setIsSharingEdit;
     setBusy(true); let output: string | null = null;
+    let retryMessage: string | undefined;
     try {
       await markExportStarted(operation, pendingPhotoPath);
       if (!await editorRuntime?.beginExport?.(operation === 'save' ? '正在儲存照片' : '正在準備分享')) throw new Error('無法啟動輸出保護，請更新 App 並在前景重試。');
       output = await saveEditedPhoto(pendingPhotoPath, edit, geometry, retouch, options, {onProgress: setExportProgress, signal: exportAbort.current.signal});
       if (exportAbort.current.signal.aborted) throw new Error('已取消輸出');
       if (operation === 'save') {
-        await saveToBFCamAlbum(output);
-        await premium.recordExport(photoId).catch(() => Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再輸出照片。'));
+        const addedToAlbum = await saveToBFCamAlbum(output);
+        const recorded = await premium.recordExport(photoId).then(() => true, () => false);
         await clearEditorDraft().catch(() => undefined);
         removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
         setPendingPhotoPath(null); setPreparedImage(null); setRestoredDraft(null);
-        Alert.alert('已儲存', '照片已另存至 BFCam 相簿，原始相簿照片保持不變。');
+        if (!addedToAlbum) {
+          const albumMessage = '可在「照片」的最近項目找到這張照片。';
+          Alert.alert('照片已儲存，無法加入 BFCam 相簿', recorded
+            ? albumMessage : `${albumMessage} 請重新讀取體驗紀錄後再輸出照片。`);
+        } else if (recorded) {
+          Alert.alert('已儲存', '照片已另存至 BFCam 相簿，原始相簿照片保持不變。');
+        } else {
+          Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再輸出照片。');
+        }
       } else {
         if (!await Sharing.isAvailableAsync()) throw new Error('這台裝置目前無法開啟分享功能。');
         if (Platform.OS === 'ios') {
@@ -1126,10 +1163,18 @@ export function CameraScreen() {
         }
       }
     } catch (error) {
-      if (!exportAbort.current?.signal.aborted) Alert.alert(operation === 'save' ? '無法儲存' : '無法分享', friendlyCameraError(error, '編輯內容已保留，請再試一次。'), [{text:'稍後再試',style:'cancel'},{text:'立即重試',onPress:()=>{void exportEdit(operation,edit,geometry,retouch,options);}}]);
+      if (!exportAbort.current?.signal.aborted) {
+        retryMessage = friendlyCameraError(error, '編輯內容已保留，請再試一次。');
+      }
     } finally {
       removeEditorFile(output); await editorRuntime?.endExport?.().catch(() => false); await clearExportRecovery().catch(() => undefined);
       exportAbort.current = null; exportLock.current = false; setBusy(false);
+    }
+    if (retryMessage) {
+      Alert.alert(operation === 'save' ? '無法儲存' : '無法分享', retryMessage, [
+        {text: '稍後再試', style: 'cancel'},
+        {text: '立即重試', onPress: () => {void exportEdit(operation, edit, geometry, retouch, options);}},
+      ]);
     }
   }, [pendingPhotoPath, preparedImage, premium.requireAccess, premium.recordExport]);
   const saveEdit = useCallback((edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => exportEdit('save', edit, geometry, retouch, options), [exportEdit]);
@@ -1335,7 +1380,8 @@ export function CameraScreen() {
       }
       if (!uri) return null;
       const data = await Skia.Data.fromURI(toFileUri(uri));
-      return Skia.Image.MakeImageFromEncoded(data);
+      try { return Skia.Image.MakeImageFromEncoded(data); }
+      finally { data.dispose(); }
     } finally {
       deleteTemporaryPhoto(uri);
       if (!smartCompositionActive) void camera.stopPreviewBFCamAsync().catch(() => undefined);
@@ -1391,6 +1437,7 @@ export function CameraScreen() {
       initialFilterIndex={capturedFilter?.index ?? filterIndex}
       initialFilterStrength={capturedFilter?.strength ?? filterStrength}
       onCancel={() => {
+        if (exportLock.current) return;
         void clearEditorDraft(); removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
         setPendingPhotoPath(null); setPreparedImage(null); setRestoredDraft(null);
       }}

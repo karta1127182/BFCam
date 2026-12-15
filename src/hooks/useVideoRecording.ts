@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from 'react';
-import {NativeModules} from 'react-native';
+import {NativeModules, Platform} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
 import type {CameraVideoOutput, Recorder} from 'react-native-vision-camera';
 
@@ -29,7 +29,12 @@ export function useVideoRecording(output: CameraVideoOutput, lock: RefObject<boo
     setState('saving');
     setError(null);
     try {
-      await CameraRoll.saveAsset(path.startsWith('file://') ? path : `file://${path}`, {type: 'video', album: 'BFCam'});
+      const publisher = NativeModules.BFCamPhotoPicker;
+      if (Platform.OS === 'android' && Platform.Version >= 29 && publisher?.saveRecordedVideo) {
+        await publisher.saveRecordedVideo(path);
+      } else {
+        await CameraRoll.saveAsset(path.startsWith('file://') ? path : `file://${path}`, {type: 'video', album: 'BFCam'});
+      }
       pendingPath.current = null;
       removeTemporaryVideo(path);
       setState('idle');

@@ -18,7 +18,6 @@ export type RemoteSessionControls = {
 export function createRemoteCameraSession() {
   let preview: React.ReactNode = null;
   let controls: RemoteSessionControls | null = null;
-  let controlsKey = '';
   let scanner: (() => void) | undefined;
   const previewListeners = new Set<() => void>();
   const controlListeners = new Set<() => void>();
@@ -44,9 +43,7 @@ export function createRemoteCameraSession() {
       previewListeners.forEach(listener => listener());
     },
     publishControls(next: RemoteSessionControls | null) {
-      const key = JSON.stringify(next);
-      if (key === controlsKey) return;
-      controlsKey = key;
+      if (controls === next) return;
       controls = next;
       controlListeners.forEach(listener => listener());
     },

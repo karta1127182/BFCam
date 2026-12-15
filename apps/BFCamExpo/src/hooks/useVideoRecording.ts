@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type RefObject} from 'react';
+import {useCallback, useEffect, useRef, useState, type RefObject} from 'react';
 import type {CameraView} from 'expo-camera';
 import {requireOptionalNativeModule} from 'expo';
 import {requestPermissionsAsync} from 'expo-media-library';
@@ -36,9 +36,18 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
   const pending = useRef<string | null>(null);
   const saving = useRef(false);
 
+  const stop = useCallback(() => {
+    if (!recording.current || stopTimer.current) return;
+    setState('stopping');
+    recording.current.stopRecording();
+    // Expo resolves recordAsync on completion. A tap during native setup may
+    // arrive before the file output starts, so keep the stop request pending.
+    stopTimer.current = setInterval(() => recording.current?.stopRecording(), 250);
+  }, []);
+
   useEffect(() => {
-    if (!active) recording.current?.stopRecording();
-  }, [active]);
+    if (!active) stop();
+  }, [active, stop]);
   useEffect(() => () => {
     recording.current?.stopRecording();
     if (stopTimer.current) clearInterval(stopTimer.current);
@@ -91,15 +100,6 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
       lock.current = false;
     }
     if (pending.current) await save();
-  }
-
-  function stop() {
-    if (!recording.current || stopTimer.current) return;
-    setState('stopping');
-    recording.current.stopRecording();
-    // Expo resolves recordAsync on completion. A tap during native setup may
-    // arrive before the file output starts, so keep the stop request pending.
-    stopTimer.current = setInterval(() => recording.current?.stopRecording(), 250);
   }
 
   function discard() {

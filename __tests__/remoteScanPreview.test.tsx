@@ -1,3 +1,4 @@
+import {bytesToBase64} from '../src/utils/base64';
 import React, {useSyncExternalStore} from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {Image, Modal, PanResponder, StyleSheet, type GestureResponderEvent, type PanResponderCallbacks} from 'react-native';
@@ -118,8 +119,10 @@ test('retains remote preview through an empty response and until a new image dec
     await act(async () => jest.advanceTimersByTimeAsync(85));
     expect(images()).toHaveLength(2);
     expect(visibleFrames()).toEqual(['remote-first']);
+    const publishControls = jest.spyOn(session, 'publishControls');
     await act(async () => load(1));
     expect(visibleFrames()).toEqual(['remote-second']);
+    expect(publishControls).not.toHaveBeenCalled();
 
     await act(async () => jest.advanceTimersByTimeAsync(85));
     expect(images()).toHaveLength(0);
@@ -171,7 +174,14 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
       monitor.props.onLayout({nativeEvent: {layout: {width: 320, height: 600}}});
     });
     const focusButton = () => renderer!.root.findAllByType(Pressable).find(node => node.props.accessible === false);
-    await act(async () => focusButton()!.props.onPress({nativeEvent: {locationX: 80, locationY: 360}}));
+    await act(async () => {
+      const focus = focusButton()!.props;
+      focus.onTouchStart({nativeEvent: {touches: [{}, {}]}});
+      focus.onPress({nativeEvent: {locationX: 80, locationY: 360}});
+      focus.onTouchStart({nativeEvent: {touches: [{}]}});
+      focus.onPress({nativeEvent: {locationX: Number.NaN, locationY: 360}});
+      focus.onPress({nativeEvent: {locationX: 80, locationY: 360}});
+    });
     await act(async () => controls().onFlip());
     await act(async () => controls().onToggleUltraWide());
     await act(async () => controls().onToggleTelephoto());
@@ -318,8 +328,13 @@ test('syncs recommendations and auto shutter without a preview frame', async () 
     cameraState.autoShutter = true;
     cameraState.autoShutterCountdown = 1;
     await act(async () => jest.advanceTimersByTimeAsync(85));
+    transport.requestRemote.mockRejectedValueOnce(new Error('frame timed out'));
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(showsCountdown(1)).toBe(false);
+    expect(controls().autoCaptureDisabled).toBe(false);
     await act(async () => controls().onToggleAutoCapture());
     const lateCancel = transport.requestRemote.mock.calls.at(-1)?.[1] ?? '';
+    expect(lateCancel).toMatch(/^auto-shutter-off\/[a-z0-9]{8,40}$/);
     cameraState.autoShutter = false;
     cameraState.autoShutterCountdown = 0;
     cameraState.autoShutterAcknowledgement = {id: lateCancel.split('/')[1], cancelled: false};
@@ -336,6 +351,137 @@ test('syncs recommendations and auto shutter without a preview frame', async () 
     expect(showsMessage('已取消')).toBe(false);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
+    jest.useRealTimers();
+  }
+});
+
+test('ignores an in-flight QR result when the scanner is closed', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  let finishScan!: (value: string) => void;
+  const firstScan = new Promise<string>(resolve => {finishScan = resolve;});
+  const transport = {scanFrame: jest.fn().mockReturnValueOnce(firstScan).mockResolvedValue(null), requestRemote: jest.fn()};
+  const session = createRemoteCameraSession();
+  const sample = jest.fn().mockResolvedValue('scan');
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(async () => {renderer = create(<OriginalCameraHarness session={session} transport={transport} sample={sample} />);});
+    await act(async () => session.toggleScanner());
+    expect(transport.scanFrame).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      renderer!.root.findByType(Modal).props.onRequestClose();
+      finishScan('bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32));
+    });
+    await act(async () => jest.advanceTimersByTimeAsync(250));
+    expect(transport.requestRemote).not.toHaveBeenCalled();
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(renderer!.root.findByType(Modal).props.visible).toBe(false);
+
+    await act(async () => session.toggleScanner());
+    expect(renderer!.root.findByType(Modal).props.visible).toBe(true);
+    expect(transport.scanFrame).toHaveBeenCalledTimes(2);
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    jest.useRealTimers();
+  }
+});
+
+test('ignores an earlier command response after reconnecting with the same code', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
+  let reply!: (result: {status: number}) => void;
+  const firstCommand = new Promise<{status: number}>(resolve => {reply = resolve;});
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue(pairing),
+    requestRemote: jest.fn(async (_pairing, action) =>
+      action === 'frame' ? {status: 200, jpeg: 'remote'} : firstCommand),
+  };
+  const session = createRemoteCameraSession();
+  let renderer: ReactTestRenderer | undefined;
+  const connect = async () => {
+    await act(async () => session.toggleScanner());
+    await act(async () => renderer!.root.findByType(Image).props.onLoad({nativeEvent: {source: {width: 640, height: 960}}}));
+    expect(session.getControls()?.ready).toBe(true);
+  };
+
+  try {
+    await act(async () => {
+      renderer = create(<OriginalCameraHarness session={session} transport={transport} sample={async () => 'scan'} />);
+    });
+    await connect();
+    await act(async () => {session.getControls()?.send('shutter');});
+    expect(session.getControls()?.busy).toBe(true);
+    await act(async () => session.toggleScanner());
+    await connect();
+    await act(async () => reply({status: 409}));
+    expect(session.getControls()?.ready).toBe(true);
+    expect(renderer!.root.findAllByType(Text).some(node => node.props.children === '拍攝端未接受操作')).toBe(false);
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    jest.useRealTimers();
+  }
+});
+
+test('encodes camera JPEG bytes with standard base64 padding', () => {
+  expect(bytesToBase64(Uint8Array.of())).toBe('');
+  expect(bytesToBase64(Uint8Array.of(255))).toBe('/w==');
+  expect(bytesToBase64(Uint8Array.of(255, 216))).toBe('/9g=');
+  expect(bytesToBase64(Uint8Array.of(255, 216, 255))).toBe('/9j/');
+});
+
+test('does not retry a pinch started on the previous camera facing', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
+  let facing = 'back';
+  let reply!: (result: {status: number}) => void;
+  const zoomResponse = new Promise<{status: number}>(resolve => {reply = resolve;});
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue(pairing),
+    requestRemote: jest.fn(async (_pairing, action) => action === 'frame' ? {
+      status: 200, jpeg: 'remote',
+      cameraState: JSON.stringify({template: 'centered', templateIds: ['centered'], zoom: 1, minZoom: 1, maxZoom: 4, zoomOptions: [1, 2], facing}),
+    } : zoomResponse),
+  };
+  const makeResponder = PanResponder.create;
+  let gesture!: PanResponderCallbacks;
+  const responder = jest.spyOn(PanResponder, 'create').mockImplementation(options => {
+    gesture = options;
+    return makeResponder(options);
+  });
+  const touch = (distance: number) => ({
+    nativeEvent: {touches: [{pageX: 0, pageY: 0}, {pageX: distance, pageY: 0}]},
+  }) as unknown as GestureResponderEvent;
+  type GestureState = Parameters<NonNullable<PanResponderCallbacks['onPanResponderGrant']>>[1];
+  const state = {} as GestureState;
+  const session = createRemoteCameraSession();
+  let renderer: ReactTestRenderer | undefined;
+
+  try {
+    await act(async () => {
+      renderer = create(<OriginalCameraHarness session={session} transport={transport} sample={async () => 'scan'} />);
+    });
+    await act(async () => session.toggleScanner());
+    await act(async () => renderer!.root.findByType(Image).props.onLoad({nativeEvent: {source: {width: 640, height: 960}}}));
+    await act(async () => {
+      gesture.onPanResponderGrant!(touch(100), state);
+      gesture.onPanResponderMove!(touch(200), state);
+    });
+    expect(transport.requestRemote).toHaveBeenCalledWith(pairing, 'zoom/2');
+
+    facing = 'front';
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    await act(async () => {
+      gesture.onPanResponderRelease!(touch(200), state);
+      reply({status: 409});
+      await jest.advanceTimersByTimeAsync(150);
+    });
+    expect(transport.requestRemote.mock.calls.filter(([, action]) => action.startsWith('zoom/'))).toEqual([[pairing, 'zoom/2']]);
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    responder.mockRestore();
     jest.useRealTimers();
   }
 });

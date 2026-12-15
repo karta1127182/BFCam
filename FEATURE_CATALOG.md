@@ -169,6 +169,56 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-15 | SYS-002，相關 REL-003 | iPhone 啟動畫面換成 BFCam 金色圖示，系統顯示名稱對齊 Android。 | iOS prebuild 與 plist 檢查通過，待新建置實機驗收。 |
+| 2026-12-15 | CAM-011 | 雙平台防止快速連點重複開啟配對確認，並防止重複確認啟動多個工作階段。 | 雙平台 TypeScript、Android 275 項及 iOS 57 項測試通過。 |
+| 2026-12-15 | SYS-001，相關 CAM-001、CAM-011、EDT-004、OUT-001 | 同步 27 組新增操作與狀態的英文、日文、韓文。 | 多語系測試與字典生成結果比對通過，實機換行待走查。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-001、CAM-010 | Android 權限畫面對齊 iPhone，處理請求時避免重複開啟系統視窗。 | 權限回呼的重複點按和失敗重試模擬、Android TypeScript 與既有測試通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CMP-003、CAM-001 | iPhone 智慧構圖切換時維持取樣鎖，前一份分析結束後再啟動新取樣。Android 既有分析鎖已核對。 | iOS TypeScript、既有回歸和延遲取樣模擬通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-004、EDT-001 | Android 轉正及透視面板以可捲動區域限制高度，與 iPhone 短橫向配置一致。 | Android TypeScript 與既有回歸通過，實際畫面見 [雙平台優化清單](OPTIMIZATION.md) 的待驗收項目。 |
+| 2026-12-15 | EDT-004，相關 EDT-009、OUT-001 | Android 補齊水平與垂直透視調整，套用於預覽、修容點位與照片輸出。 | Android TypeScript、275 項 Jest 及雙軸座標比對通過，見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-004，相關 EDT-009、OUT-001 | Android 加入 ±15° 細微轉正，同步預覽、觸控位置及照片輸出。 | 雙平台 TypeScript、Android 274 項與 iOS 57 項測試通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-004，相關 EDT-009、EDT-011、OUT-001 | Android 補上自由裁切拖曳、雙指縮放與原圖範圍換算。 | Android TypeScript、273 項 Jest 與偏心裁切座標回歸通過。透視、細微轉正差異及實機待驗收見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-004、EDT-011 | iPhone 自由裁切支援途中加入第二指縮放，只為實際變更的一次手勢新增歷史。Android 入口差異已記錄。 | 手勢模擬、iOS TypeScript 與既有回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011、CAM-001 | 雙平台拍攝端僅在近期有授權取景請求時擷取影格，空閒時維持配對及狀態更新。 | Android Release Kotlin、iOS Swift 語法、雙平台 TypeScript 及回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011，相關 CAM-001 | 拍攝端連續影格沿用同一份相機狀態的序列化結果，操作狀態仍按變化更新。 | 雙平台 TypeScript 與 Android 拍攝端回歸通過，見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-001、CAM-010，相關 EDT-001 | Android 相機權限畫面對齊 iPhone，未授權相機時仍可從系統相簿匯入並編輯照片。 | Android TypeScript 與既有回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-004、CAM-011 | 雙平台遠端切換前後鏡頭時清除舊對焦框、取消待送與待重試的舊變焦。 | 雙平台 TypeScript 與 Android 翻轉鏡頭回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-003，相關 EDT-002、EDT-011 | 雙平台色彩滑桿在寬度變更時取消舊拖曳預覽，避免提交錯誤數值。 | 雙平台 TypeScript 與滑桿寬度變更回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-002、EDT-003、EDT-011 | iPhone 色彩與濾鏡強度滑桿對齊 Android，拖曳只預覽，完成且數值變動才新增歷史。 | iOS TypeScript、既有回歸與兩平台滑桿一致性檢查通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-011，相關 EDT-009 | Android 與 iPhone 對齊編輯歷史，保留最近 30 筆可復原狀態。 | 兩套歷史函式的 36 筆序列回歸及 Android TypeScript 通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011、CAM-004 | iPhone 遙控端的預測取景與實際倍率不同時，忽略可能對到錯誤位置的點按。 | 五種點按情境、iOS TypeScript 與既有測試通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011、CAM-004 | Android 對齊 iPhone 的遠端雙指對焦防誤觸，雙平台忽略無效對焦座標。 | 雙平台 TypeScript 與 Android 遠端對焦回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-009 | iPhone 進背景共用手動停錄的重送流程，Android 錄影啟動期間已保留停錄請求。 | iOS TypeScript、既有回歸與原生延遲啟動模擬通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-009，相關 OUT-001 | Android 10 以上以 MediaStore 正式發布作為錄影儲存成功的依據，失敗可重試同一段錄影。iPhone Photos 寫入步驟已核對。 | Android TypeScript、Jest 與 Release Kotlin 通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-001、EDT-002 | 同步底部編輯分頁的輔助語意和濾鏡強度圖示觸控尺寸，iPhone 原圖比較列可隨文字高度增長。 | 雙平台 TypeScript 與既有回歸通過，裝置輔助操作待驗收。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-004，相關 EDT-001 | iPhone 裁切比例切換對齊 Android，保留縮放與偏移，重選已使用比例不產生復原紀錄。 | 雙平台選項回呼比對、iOS TypeScript 及既有回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011，相關 CAM-001 | Android 掃碼與遠端取景取樣直接輸出一次 JPEG，與 iPhone 原生取樣的編碼次數一致。 | Android TypeScript、270 項 Jest 與 Base64 對照通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-002、CAM-006 | 兩平台濾鏡工具列關閉或更換取樣來源時釋放舊縮圖。 | 雙平台 TypeScript 與 Android 縮圖回歸通過，見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-003、EDT-011、OUT-001 | Android 離開拍後編輯時清理暫存拍攝工作檔。兩平台輸出期間阻擋放棄編輯的刪檔。 | 雙平台 TypeScript 與既有回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-003、CAM-011 | 取景短暫逾時時仍可嘗試優先關閉拍攝端自動快門，取消結果依拍攝端確認回報。 | Android 倒數逾時回歸與雙平台 TypeScript 通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-001、EDT-002 | iPhone 固定濾鏡取景重用 Core Image 參數，Android 的濾鏡 Paint 既有重用流程已核對。 | Swift 語法與 Core Image 係數比對通過，實機量測待執行。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-010，相關 PRO-001 | iPhone 相簿分頁以照片識別合併，排除同頁與跨頁重複項目。雙平台計次識別差異已檢視。 | iOS TypeScript、57 項既有測試與三種分頁模擬通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CMP-003、POS-002 | Android 構圖及姿勢分析結束後清理暫存取樣 JPEG，與 iPhone 對應流程一致。 | Android TypeScript 與既有測試通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-001、OUT-001，相關 PRO-001 | iPhone 草稿復原保存既有照片識別，寫入草稿索引失敗時清理新副本並保留原資料。 | iOS TypeScript 與既有測試通過。平台差異及待驗收見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | OUT-001，相關 EDT-012 | Android 輸出小尺寸照片時在 Skia 先縮圖，再交給編碼流程。iOS 既有目標尺寸渲染已核對。 | Android TypeScript、269 項 Jest 通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-009、OUT-001 | 雙平台分批變形輸出時立即釋放暫用建構器，任一批建立失敗會清理已建立的渲染物件。 | 故障注入、雙平台 TypeScript 與既有回歸通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-009，相關 EDT-010、OUT-001 | Android 局部變形對齊 iPhone 分批方式，預覽、觸控位置和輸出均使用超過單批上限的筆畫。 | Android TypeScript、268 項 Jest 通過。跨批次實機預覽及照片輸出待驗收，見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-009、EDT-010 | iPhone 與 Android 對齊第二指落下即取消未完成的修容操作。雙平台局部變形的筆數差異已記錄。 | 雙平台 TypeScript 與既有測試通過，實機手勢待驗收。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011，相關 CAM-003、CAM-004 | 連線關閉或配對失效時，兩平台清除取消等待並忽略舊操作回覆和變焦重試，包含掃回同組 QR 的情況。 | 雙平台 TypeScript 與 Android 重連回歸通過，實機待驗收。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-002，相關 CAM-006 | 雙平台濾鏡列寬度變更時取消舊停靠事件，依新尺寸定位目前的濾鏡。 | 雙平台 TypeScript、Android 濾鏡列回歸及 iOS 既有測試通過。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-003、EDT-002，相關 OUT-001 | Android 對齊 iPhone，快門開始時固定該張照片的濾鏡及強度，進入編輯時沿用。 | Android TypeScript 與既有回歸通過，雙機驗收見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-007，相關 EDT-002 | 兩平台合併短時間內連續變動的偏好設定，離開相機或進入背景時送出最後一筆。 | 雙平台 TypeScript 與測試通過，實機回復及幀率待驗收。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CMP-003、CMP-007、POS-002，相關 OVL-004 | 更新現行輪廓的姿勢匹配回歸，補齊雙平台大景小人與無定位置中案例。 | iOS 完整回歸 57 項通過，見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | OUT-001，相關 PRO-001 | Android 10 以上以 MediaStore 發布完成作為照片儲存成功的依據；Android 9 以下同步拍攝與匯入照片的寫入權限流程。 | Android TypeScript、265 項 Jest、Release Kotlin 編譯通過。實機驗收見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | OUT-001，相關 PRO-001 | iPhone 照片已建立但無法加入 BFCam 相簿時，以已儲存結束並照常計次，避免重試新增相同照片。已核對 Android 相簿路徑於建立媒體項目時設定。 | 五種 iOS 模擬儲存結果、TypeScript 與既有回歸通過，見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | OUT-001，相關 OUT-002、CAM-010 | Android 相簿寫入結束後清理本次輸出的暫存 JPEG，與 iOS 完成儲存後的暫存清理一致。 | 見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | OUT-001，相關 PRO-001 | iOS 輸出失敗完成清理後才提供重試，照片已儲存但計次失敗時只顯示一則結果。Android 對應流程已核對。 | iOS TypeScript 與既有測試通過，實機故障重試待驗收。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | EDT-009、EDT-010，相關 EDT-001 | iPhone 編輯器離開原圖模式後立即使用預覽，忽略過期的原圖載入。Android 單來源流程已核對。 | 雙平台 TypeScript 與既有回歸通過，實機操作待驗收。見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011，相關 CAM-006 | 雙平台將遠端取景與工具列狀態分開更新，影格解碼時省去重複的工具列序列化。 | Android 取景回歸及雙平台 TypeScript 通過。實機驗收見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | CAM-011 | iOS、Android 關閉掃描時立即停止該輪輪詢，忽略仍在處理的 QR 結果。 | 程式檢查見 [雙平台優化清單](OPTIMIZATION.md)。 |
+| 2026-12-15 | REL-003、EDT-002，相關 EDT-001／003／004／009、CAM-001／003／008／011 | iOS 1.0.1（44）包含濾鏡效能、編輯工具排列及遠端拍攝更新。 | 正式封存及簽章通過；App Store Connect 已接收並顯示等待審查，核准後自動發佈。實機安裝待驗。 |
+| 2026-12-14 | EDT-002、CAM-001，相關 CAM-008、OUT-001 | Android 濾鏡列滑動停靠後才套用選中的濾鏡。iPhone 即時濾鏡的 Metal 預覽限制繪製尺寸和未完成工作量，編輯器按可視範圍建立濾鏡縮圖。 | 驗證見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md) 和 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
+| 2026-12-14 | REL-002、REL-003，相關 CAM-003／009／011、EDT-001～004／009、OUT-001、PRO-001 | Android 正式版升為 2.0.3（30），完成 AAB 驗證並上傳正式版草稿。iOS 既有 iOS 1.0 送審維持原狀。 | Android 已按 100% 全面推出提交，Google 正進行快速檢查；App Store Connect 顯示 iOS 1.0 等待審查。見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md)。 |
 | 2026-12-14 | EDT-001，相關 EDT-002～004、EDT-009、SYS-001 | 兩平台編輯工具列按可用寬度均分圖示。放不下時維持最少 44 點的觸控寬度並允許水平捲動；濾鏡縮圖和底部分頁使用剩餘寬度。 | 驗證見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md) 和 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
 | 2026-12-14 | EDT-001、EDT-009，相關 EDT-002～008、EDT-010、SYS-001 | 兩平台統一照片編輯器的圖示與文字顯示。修容工具列使用單列圖示，點選才顯示操作名稱；底部分頁只在展開時標示作用中分頁，保留語音輔助名稱。 | 驗證見 [ANDROID_RELEASE.md](ANDROID_RELEASE.md) 和 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |
 | 2026-12-14 | EDT-004，相關 EDT-001、SYS-001 | iPhone 裁切的比例、旋轉與翻轉採用 Android 圖示。 | 驗證見 [IOS_VALIDATION.md](apps/BFCamExpo/IOS_VALIDATION.md)。 |

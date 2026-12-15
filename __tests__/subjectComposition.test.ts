@@ -28,6 +28,20 @@ test('double portraits retain a centered group target without choosing a referen
   expect(recommendations.every(item => !getReferencePose(item.pose))).toBe(true);
 });
 
+test('distinguishes a distant face in scenery from an unlocalized person', () => {
+  const frame = {...input, width: 1080, height: 1920};
+  const distant = buildSubjectRecommendations({
+    ...frame, faces: [{x: 500, y: 400, width: 100, height: 150}],
+    labels: [{text: 'mountain', confidence: .95}],
+  })[0];
+  const unlocalized = buildSubjectRecommendations({
+    ...frame, faces: [], labels: [{text: 'person', confidence: .9}],
+  })[0];
+  expect(compositionTemplates[distant.templateIndex].id).toBe('wide-scene-person');
+  expect(compositionTemplates[unlocalized.templateIndex].id).toBe('centered');
+  expect(unlocalized.showSilhouette).toBe(false);
+});
+
 test('composition target never depends on the detected person position', () => {
   const target = buildCompositionTarget([{text: 'Building', confidence: .9}]);
   const left = analyzeSubject({...input, mirrored: false})!;

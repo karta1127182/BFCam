@@ -62,7 +62,7 @@
 | PRO-003 | 體驗提醒與通知 | [src/services/trialNotifications.ts](src/services/trialNotifications.ts) | 以 Expo 自訂原生模組提供 iOS UserNotifications、Android AlarmManager；系統權限與送達未驗收。 |
 | PRO-004 | 測試存取與版本資格 | [src/store/testingAccess.ts](src/store/testingAccess.ts) | 以原生編譯旗標決定不限張數；預設與 production 為 false；closedTesting profile 明確啟用。 |
 | SYS-001 | 多語系與文字元件 | [src/i18n/index.ts](src/i18n/index.ts) | 同步繁中／英／日／韓字典與顯示邊界；不翻譯儲存 ID。 |
-| SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts)<br>[app.json](app.json) | 保留 Expo 共用主題，新功能沿用其配色。iOS 主畫面使用既有 BFCam 金色 B 相機圖示。 |
+| SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts)<br>[app.json](app.json) | 保留 Expo 共用主題，新功能沿用其配色。iOS 主畫面與啟動畫面使用 BFCam 金色 B 相機圖示，系統顯示名稱為「BFCam-男友相機」。 |
 | REL-001 | Android APK 建置 | [android/app/build.gradle](android/app/build.gradle) | 本次 Android Kotlin 編譯受全域 Gradle lock 寫入權限阻擋；未產新 APK。 |
 | REL-002 | Google Play AAB 與版本 | [android/app/build.gradle](android/app/build.gradle) | 保留 EAS production，新增 closedTesting；本次未產 AAB、未上傳／送審。 |
 | REL-003 | 簽章與安裝相容性 | [android/app/build.gradle](android/app/build.gradle) | 保留 com.bfcam.expo 測試識別與既有簽章；未更換金鑰或卸載 App。 |
@@ -454,3 +454,11 @@ CAM-011、CAM-003，相關 CAM-006、CMP-007、OVL-002。遙控端沿用相機�
 ### 2026-12-14 編輯工具列等寬排列
 
 主要 EDT-001，相關 EDT-002～004、EDT-009、SYS-001。修容、色彩調整及裁切的圖示按可用寬度等分；空間不足時允許水平滑動並維持 44 點寬度。濾鏡縮圖和底部分頁使用剩餘寬度。
+
+### 2026-12-14 濾鏡預覽效能
+
+主要 EDT-002、CAM-001，相關 CAM-008、OUT-001。即時濾鏡以最長邊 1440 像素繪製預覽，最多保留一個待 GPU 完成的工作。濾鏡縮圖按可視範圍載入。照片輸出仍用現有尺寸與濾鏡矩陣。
+
+### 2026-12-15 關閉掃碼即停止輪詢
+
+主要 CAM-011。關閉掃描時立即使當輪輪詢失效，忽略稍後返回的配對結果。見 [雙平台優化清單](../../OPTIMIZATION.md)。

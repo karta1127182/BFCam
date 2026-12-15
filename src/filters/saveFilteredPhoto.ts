@@ -1,11 +1,12 @@
+import {perspectiveMatrix} from '../utils/perspective';
 import {mapSkinMask} from './skinMask';
 import {renderVerticalStretch} from './verticalStretch';
 import {clipBrushToFeature, drawWithSkinFeather, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from './skinMaskPath';
-import {ClipOp, ImageFormat, Skia} from '@shopify/react-native-skia';
+import {ClipOp, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage} from '@shopify/react-native-skia';
 import {Images} from 'react-native-nitro-image';
 import type {Photo} from 'react-native-vision-camera';
-import {darkCircleMatrix, centerCropRect, localizedBrightnessMatrix, localizedRosyMatrix, type FaceRegion, type PhotoGeometry, type RetouchSettings} from './index';
-import {makeFaceReshapeLayer} from './faceReshape';
+import {darkCircleMatrix, orientedCropRect, localizedBrightnessMatrix, localizedRosyMatrix, outputDimensions, straightenCoverScale, type FaceRegion, type PhotoGeometry, type RetouchSettings} from './index';
+import {makeFaceReshapeLayers} from './faceReshape';
 import {isSkinBrush, addBrushDabs, clipRetouchRegion, darkCircleLayers, BRUSH_FEATHER_LAYERS, healBlendLayers, smoothingBlurRadius} from './manualRetouch';
 import {automaticSmoothingParameters, makeSkinSmoothingShader} from './skinSmoothing';
 
@@ -43,6 +44,26 @@ export type PhotoExportOptions = {
   maxDimension: 2048 | 4096 | null;
 };
 
+function resizeForExport(image: SkImage, maxDimension: PhotoExportOptions['maxDimension']) {
+  const width = image.width();
+  const height = image.height();
+  const target = outputDimensions(width, height, maxDimension);
+  if (target.width === width && target.height === height) return image;
+
+  const surface = Skia.Surface.MakeOffscreen(target.width, target.height);
+  if (!surface) throw new Error('無法建立指定尺寸的照片');
+  try {
+    surface.getCanvas().drawImageRectOptions(
+      image, Skia.XYWHRect(0, 0, width, height),
+      Skia.XYWHRect(0, 0, target.width, target.height), FilterMode.Linear, MipmapMode.None,
+    );
+    surface.flush();
+    return surface.makeImageSnapshot();
+  } finally {
+    surface.dispose();
+  }
+}
+
 export async function saveEditedPhoto(sourcePath: string, matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: PhotoExportOptions) {
   const source = await Images.loadFromFileAsync(sourcePath);
   const owned: Array<typeof source> = [];
@@ -79,9 +100,7 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
       warpStrokes = warpStrokes.map(stroke => ({...stroke, x: regionWidth - stroke.x, dx: -stroke.dx}));
     }
     // Keep pixels outside the final crop available to heal, smoothing and reshape.
-    const crop = geometry.cropAspect === 'original'
-      ? undefined
-      : centerCropRect(transformed.width, transformed.height, geometry.cropAspect);
+    const crop = orientedCropRect(source.width, source.height, geometry);
     const encoded = await transformed.toEncodedImageDataAsync('png');
     const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
     const image = Skia.Image.MakeImageFromEncoded(data);
@@ -91,12 +110,12 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
       if (!surface) throw new Error('無法建立修圖影像');
       const paint = Skia.Paint();
       const colorFilter = Skia.ColorFilter.MakeMatrix(matrix);
-      let reshapeLayer: ReturnType<typeof makeFaceReshapeLayer> = null;
+      let reshapeLayers: ReturnType<typeof makeFaceReshapeLayers> = [];
       try {
         paint.setColorFilter(colorFilter);
         const canvas = surface.getCanvas();
-        reshapeLayer = makeFaceReshapeLayer(faces, warpStrokes);
-        if (reshapeLayer) canvas.saveLayer(reshapeLayer.paint);
+        reshapeLayers = makeFaceReshapeLayers(faces, warpStrokes);
+        reshapeLayers.forEach(layer => canvas.saveLayer(layer.paint));
         canvas.drawImage(image, 0, 0, paint);
         for (const face of faces) {
           const region = face.region;
@@ -244,36 +263,72 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
             }
           } finally { healPaint.dispose(); healColorFilter.dispose(); }
         }
-        if (reshapeLayer) {
-          canvas.restore();
-          reshapeLayer.paint.dispose();
-          reshapeLayer.filter.dispose();
-          reshapeLayer = null;
-        }
+        reshapeLayers.forEach(() => canvas.restore());
+        reshapeLayers.forEach(layer => {layer.paint.dispose(); layer.filter.dispose();});
+        reshapeLayers = [];
         surface.flush();
-        const cropBounds = crop && Skia.XYWHRect(crop.startX, crop.startY, crop.endX - crop.startX, crop.endY - crop.startY);
-        const snapshot = surface.makeImageSnapshot(cropBounds);
-        let output = snapshot;
-        try {
-          output = renderVerticalStretch(snapshot, geometry.verticalStretch);
-          const bytes = output.encodeToBytes(ImageFormat.PNG, 100);
-          const result = await Images.loadFromEncodedImageDataAsync({buffer: new Uint8Array(bytes).buffer, width: output.width(), height: output.height(), imageFormat: 'png'});
-          let exportImage = result;
+        const cropWidth = crop.endX - crop.startX;
+        const cropHeight = crop.endY - crop.startY;
+        const degrees = geometry.straighten ?? 0;
+        const vertical = geometry.perspectiveVertical ?? 0;
+        const horizontal = geometry.perspectiveHorizontal ?? 0;
+        const hasPerspective = Math.abs(vertical) >= 1e-6 || Math.abs(horizontal) >= 1e-6;
+        const snapshot = (() => {
+          if (degrees === 0 && !hasPerspective) return surface.makeImageSnapshot(Skia.XYWHRect(crop.startX, crop.startY, cropWidth, cropHeight));
+          const edited = surface.makeImageSnapshot();
           try {
-            const longEdge = Math.max(result.width, result.height);
-            if (options.maxDimension && longEdge > options.maxDimension) {
-              const scale = options.maxDimension / longEdge;
-              exportImage = result.resize(Math.max(1, Math.round(result.width * scale)), Math.max(1, Math.round(result.height * scale)));
+            const target = Skia.Surface.MakeOffscreen(Math.max(1, Math.round(cropWidth)), Math.max(1, Math.round(cropHeight)));
+            if (!target) throw new Error('無法建立校正後的照片');
+            try {
+              const targetCanvas = target.getCanvas();
+              targetCanvas.translate(target.width() / 2, target.height() / 2);
+              const scale = straightenCoverScale(cropWidth, cropHeight, degrees);
+              targetCanvas.scale(scale * target.width() / cropWidth, scale * target.height() / cropHeight);
+              targetCanvas.rotate(geometry.mirrored ? -degrees : degrees, 0, 0);
+              if (hasPerspective) {
+                const rotated = geometry.rotation === 90 || geometry.rotation === 270;
+                const sourceWidth = rotated ? cropHeight : cropWidth;
+                const sourceHeight = rotated ? cropWidth : cropHeight;
+                // Evaluate perspective in the original photo axes, before rotation and mirroring.
+                if (geometry.mirrored) targetCanvas.scale(-1, 1);
+                targetCanvas.rotate(geometry.rotation, 0, 0);
+                targetCanvas.translate(-sourceWidth / 2, -sourceHeight / 2);
+                targetCanvas.concat(perspectiveMatrix(sourceWidth, sourceHeight, vertical, horizontal));
+                targetCanvas.translate(sourceWidth / 2, sourceHeight / 2);
+                targetCanvas.rotate(-geometry.rotation, 0, 0);
+                if (geometry.mirrored) targetCanvas.scale(-1, 1);
+              }
+              targetCanvas.translate(-(crop.startX + cropWidth / 2), -(crop.startY + cropHeight / 2));
+              targetCanvas.drawImageOptions(edited, 0, 0, FilterMode.Linear, MipmapMode.None);
+              target.flush();
+              return target.makeImageSnapshot();
+            } finally {
+              target.dispose();
             }
-            return await exportImage.saveToTemporaryFileAsync('jpg', options.quality);
           } finally {
-            if (exportImage !== result) exportImage.dispose();
-            result.dispose();
+            edited.dispose();
           }
-        } finally { if (output !== snapshot) output.dispose(); snapshot.dispose(); }
+        })();
+        let stretched = snapshot;
+        let resized = snapshot;
+        let encoded: {buffer: ArrayBuffer; width: number; height: number; imageFormat: 'png'};
+        try {
+          stretched = renderVerticalStretch(snapshot, geometry.verticalStretch);
+          resized = resizeForExport(stretched, options.maxDimension);
+          encoded = {
+            buffer: new Uint8Array(resized.encodeToBytes(ImageFormat.PNG, 100)).buffer,
+            width: resized.width(), height: resized.height(), imageFormat: 'png',
+          };
+        } finally {
+          if (resized !== snapshot && resized !== stretched) resized.dispose();
+          if (stretched !== snapshot) stretched.dispose();
+          snapshot.dispose();
+        }
+        const result = await Images.loadFromEncodedImageDataAsync(encoded);
+        try { return await result.saveToTemporaryFileAsync('jpg', options.quality); }
+        finally { result.dispose(); }
       } finally {
-        reshapeLayer?.paint.dispose();
-        reshapeLayer?.filter.dispose();
+        reshapeLayers.forEach(layer => {layer.paint.dispose(); layer.filter.dispose();});
         paint.dispose(); colorFilter.dispose(); surface.dispose();
       }
     } finally {

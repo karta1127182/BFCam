@@ -97,7 +97,7 @@ export function filterMatrix(index: number, strength: number) {
 
 export type PhotoAdjustments = {exposure: number; contrast: number; saturation: number; temperature: number; highlights: number; shadows: number; fade: number};
 export type CropAspect = 'original' | '1:1' | '4:3' | '3:2' | '9:16';
-export type PhotoGeometry = {verticalStretch?: VerticalStretch; rotation: 0 | 90 | 180 | 270; cropAspect: CropAspect; mirrored: boolean};
+export type PhotoGeometry = {verticalStretch?: VerticalStretch; rotation: 0 | 90 | 180 | 270; cropAspect: CropAspect; mirrored: boolean; straighten?: number; perspectiveVertical?: number; perspectiveHorizontal?: number; cropZoom?: number; cropOffsetX?: number; cropOffsetY?: number};
 export type FaceRegion = {x: number; y: number; width: number; height: number};
 export type RetouchPoint = {x: number; y: number};
 export type SkinMask = {outer: RetouchPoint[]; exclusions: RetouchPoint[][]; eyeExclusions?: RetouchPoint[][]; eyeContours?: RetouchPoint[][]; mouthInterior?: RetouchPoint[]};
@@ -108,8 +108,23 @@ export type ManualBrushStroke = {tool: ManualBrushTool; points: RetouchPoint[]; 
 export type ManualWarpStroke = {tool: ManualWarpTool; x: number; y: number; dx: number; dy: number; radius: number; strength: number};
 export type FaceRetouchSettings = {region: FaceRegion; skinMask?: SkinMask; eyes: FaceRegion[]; nose?: FaceRegion; mouth?: FaceRegion; underEyes: FaceRegion[]; smoothing: number; whitening: number; rosy: number; brightEyes: number; teethWhitening: number; darkCircle: number; slimFace: number; chin: number; largeEyes: number; smallNose: number};
 export type RetouchSettings = {faces: FaceRetouchSettings[]; healSpots: HealSpot[]; brushStrokes: ManualBrushStroke[]; warpStrokes: ManualWarpStroke[]};
+export function outputDimensions(width: number, height: number, maxDimension: 2048 | 4096 | null) {
+  const safeWidth = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
+  const safeHeight = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));
+  if (!maxDimension || Math.max(safeWidth, safeHeight) <= maxDimension) return {width: safeWidth, height: safeHeight};
+  const scale = maxDimension / Math.max(safeWidth, safeHeight);
+  return {width: Math.max(1, Math.round(safeWidth * scale)), height: Math.max(1, Math.round(safeHeight * scale))};
+}
 export const initialRetouch = {smoothing: 0, whitening: 0, rosy: 0, brightEyes: 0, teethWhitening: 0, darkCircle: 0, slimFace: 0, chin: 0, largeEyes: 0, smallNose: 0};
-export const initialGeometry: PhotoGeometry = {rotation: 0, cropAspect: 'original', mirrored: false};
+export const initialGeometry: PhotoGeometry = {rotation: 0, cropAspect: 'original', mirrored: false, straighten: 0, perspectiveVertical: 0, perspectiveHorizontal: 0, cropZoom: 1, cropOffsetX: 0, cropOffsetY: 0};
+export function straightenCoverScale(width: number, height: number, degrees: number) {
+  const safeWidth = Math.max(1, Math.abs(width));
+  const safeHeight = Math.max(1, Math.abs(height));
+  const radians = Math.abs(degrees) * Math.PI / 180;
+  const cosine = Math.abs(Math.cos(radians));
+  const sine = Math.abs(Math.sin(radians));
+  return Math.max((safeWidth * cosine + safeHeight * sine) / safeWidth, (safeWidth * sine + safeHeight * cosine) / safeHeight);
+}
 export function cropAspectRatio(cropAspect: CropAspect, originalAspect: number) {
   if (cropAspect === 'original') return Number.isFinite(originalAspect) && originalAspect > 0 ? originalAspect : 1;
   return cropAspect === '1:1' ? 1 : cropAspect === '4:3' ? 4 / 3 : cropAspect === '3:2' ? 3 / 2 : 9 / 16;
@@ -187,4 +202,52 @@ export function darkCircleMatrix(base: number[], amount: number) {
   const value = Math.max(0, Math.min(1, Number.isFinite(amount) ? amount : 0));
   const r=value*.16, g=value*.125, b=value*.105;
   return multiplyMatrices([1-r,0,0,0,r, 0,1-g,0,0,g, 0,0,1-b,0,b, 0,0,0,1,0], base);
+}
+
+export function positionedCropRect(width: number, height: number, cropAspect: CropAspect, rotation: PhotoGeometry['rotation'], zoom = 1, offsetX = 0, offsetY = 0) {
+  const displayedAspect = cropAspectRatio(cropAspect, rotation % 180 === 0 ? width / height : height / width);
+  const sourceAspect = rotation % 180 === 0 ? displayedAspect : 1 / displayedAspect;
+  let baseWidth: number;
+  let baseHeight: number;
+  if (width / height > sourceAspect) {baseHeight = height; baseWidth = height * sourceAspect;}
+  else {baseWidth = width; baseHeight = width / sourceAspect;}
+  const safeZoom = Math.max(1, Math.min(3, Number.isFinite(zoom) ? zoom : 1));
+  const cropWidth = baseWidth / safeZoom;
+  const cropHeight = baseHeight / safeZoom;
+  const normalizedX = Math.max(-1, Math.min(1, Number.isFinite(offsetX) ? offsetX : 0));
+  const normalizedY = Math.max(-1, Math.min(1, Number.isFinite(offsetY) ? offsetY : 0));
+  const startX = (width - cropWidth) * (normalizedX + 1) / 2;
+  const startY = (height - cropHeight) * (normalizedY + 1) / 2;
+  return {startX, startY, endX: startX + cropWidth, endY: startY + cropHeight};
+}
+
+export function repositionCropFromDisplayDrag(geometry: PhotoGeometry, imageWidth: number, imageHeight: number, displayDx: number, displayDy: number, previewScale: number) {
+  const angle = -(geometry.rotation + (geometry.straighten ?? 0)) * Math.PI / 180;
+  const dx = geometry.mirrored ? -displayDx : displayDx;
+  const sourceDx = (dx * Math.cos(angle) - displayDy * Math.sin(angle)) / Math.max(.0001, previewScale);
+  const sourceDy = (dx * Math.sin(angle) + displayDy * Math.cos(angle)) / Math.max(.0001, previewScale);
+  const rect = positionedCropRect(imageWidth, imageHeight, geometry.cropAspect, geometry.rotation, geometry.cropZoom, geometry.cropOffsetX, geometry.cropOffsetY);
+  const horizontalTravel = Math.max(0, imageWidth - (rect.endX - rect.startX));
+  const verticalTravel = Math.max(0, imageHeight - (rect.endY - rect.startY));
+  return {
+    cropOffsetX: horizontalTravel ? Math.max(-1, Math.min(1, (geometry.cropOffsetX ?? 0) - sourceDx * 2 / horizontalTravel)) : geometry.cropOffsetX,
+    cropOffsetY: verticalTravel ? Math.max(-1, Math.min(1, (geometry.cropOffsetY ?? 0) - sourceDy * 2 / verticalTravel)) : geometry.cropOffsetY,
+  };
+}
+
+export function orientedCropRect(width: number, height: number, geometry: PhotoGeometry) {
+  const {startX, startY, endX, endY} = positionedCropRect(width, height, geometry.cropAspect,
+    geometry.rotation, geometry.cropZoom, geometry.cropOffsetX, geometry.cropOffsetY);
+  const rotated = geometry.rotation === 90 || geometry.rotation === 270;
+  const orientedWidth = rotated ? height : width;
+  const bounds = geometry.rotation === 90
+    ? {startX: height - endY, startY: startX, endX: height - startY, endY: endX}
+    : geometry.rotation === 180
+      ? {startX: width - endX, startY: height - endY, endX: width - startX, endY: height - startY}
+      : geometry.rotation === 270
+        ? {startX: startY, startY: width - endX, endX: endY, endY: width - startX}
+        : {startX, startY, endX, endY};
+  return geometry.mirrored
+    ? {...bounds, startX: orientedWidth - bounds.endX, endX: orientedWidth - bounds.startX}
+    : bounds;
 }

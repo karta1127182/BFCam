@@ -27,7 +27,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     category === '全部' || filter.category === category || filter === filters[0]), [category]);
   const list = useRef<FlatList<(typeof filters)[number]>>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
-  const gesture = useRef({active: false, released: false, x: 0, index: -1});
+  const gesture = useRef({active: false, released: false, x: 0, target: undefined as number | undefined});
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leftAligned = Platform.OS === 'android';
   const sidePadding = leftAligned ? 4 : Math.max(0, (viewportWidth - cameraItemWidth) / 2);
@@ -58,19 +58,18 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     const position = reachedEnd ? options.length - 1
       : Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
     const index = filters.indexOf(options[position]);
-    if (disabled || index < 0 || index === gesture.current.index) return;
-    gesture.current.index = index;
+    if (disabled || index < 0 || index === selectedIndex) return;
     onSelect(index);
   };
   const finishScroll = (offset: number) => {
     clearSettleTimer();
     if (!gesture.current.active || !gesture.current.released) return;
-    selectAtOffset(offset);
     gesture.current.active = false;
+    selectAtOffset(offset);
   };
   const scheduleSelection = () => {
     clearSettleTimer();
-    settleTimer.current = setTimeout(() => finishScroll(gesture.current.x), 120);
+    settleTimer.current = setTimeout(() => finishScroll(gesture.current.target ?? gesture.current.x), 120);
   };
 
   return <FlatList
@@ -85,7 +84,13 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     keyExtractor={filter => filter.name}
     contentContainerStyle={cameraCarousel ? [styles.carousel, {paddingHorizontal: sidePadding}] : styles.strip}
     {...(cameraCarousel ? {
-      onLayout: event => setViewportWidth(event.nativeEvent.layout.width),
+      onLayout: event => {
+        const width = event.nativeEvent.layout.width;
+        if (width === viewportWidth) return;
+        clearSettleTimer();
+        gesture.current.active = false;
+        setViewportWidth(width);
+      },
       decelerationRate: 'fast' as const,
       snapToInterval: cameraItemWidth,
       scrollEnabled: !disabled,
@@ -100,17 +105,17 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
         clearSettleTimer();
         gesture.current.active = true;
         gesture.current.released = false;
-        gesture.current.index = selectedIndex;
+        gesture.current.target = undefined;
       },
       onScroll: event => {
         if (!gesture.current.active) return;
         gesture.current.x = event.nativeEvent.contentOffset.x;
-        selectAtOffset(gesture.current.x);
         if (gesture.current.released) scheduleSelection();
       },
       onScrollEndDrag: event => {
         if (!gesture.current.active) return;
         gesture.current.x = event.nativeEvent.contentOffset.x;
+        gesture.current.target = event.nativeEvent.targetContentOffset?.x;
         gesture.current.released = true;
         scheduleSelection();
       },

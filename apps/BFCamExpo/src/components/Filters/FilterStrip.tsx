@@ -73,7 +73,13 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     data={options}
     keyExtractor={filter => filter.name}
     contentContainerStyle={styles.carousel}
-    onLayout={event => setViewportWidth(event.nativeEvent.layout.width)}
+    onLayout={event => {
+      const width = event.nativeEvent.layout.width;
+      if (width === viewportWidth) return;
+      clearSettleTimer();
+      gesture.current.active = false;
+      setViewportWidth(width);
+    }}
     showsHorizontalScrollIndicator={false}
     decelerationRate="fast"
     snapToInterval={cameraItemWidth}

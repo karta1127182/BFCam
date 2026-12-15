@@ -1,4 +1,6 @@
-import {centerCropRect, cropAspectRatio, editMatrix, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments} from '../src/filters';
+import {centerCropRect, cropAspectRatio, editMatrix, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, orientedCropRect, outputDimensions, straightenCoverScale} from '../src/filters';
+import {invertPerspectiveMatrix, perspectiveMatrix, projectPerspectivePoint} from '../src/utils/perspective';
+import {perspectiveMatrix as iosPerspectiveMatrix} from '../apps/BFCamExpo/src/utils/perspective';
 
 test('all filters preserve alpha and have valid matrices at every strength', () => {
   filters.forEach((_, index) => {
@@ -61,4 +63,43 @@ test('fits the real crop aspect inside the available editor preview', () => {
   expect(fitAspectWithin(400, 300, 4 / 3)).toEqual({width: 400, height: 300});
   expect(cropAspectRatio('original', 3 / 2)).toBe(3 / 2);
   expect(cropAspectRatio('9:16', 3 / 2)).toBe(9 / 16);
+});
+
+test('keeps small photos at source size and caps either orientation of a larger photo', () => {
+  expect(outputDimensions(8000, 6000, 2048)).toEqual({width: 2048, height: 1536});
+  expect(outputDimensions(6000, 8000, 4096)).toEqual({width: 3072, height: 4096});
+  expect(outputDimensions(1200, 800, 2048)).toEqual({width: 1200, height: 800});
+  expect(outputDimensions(6000, 8000, null)).toEqual({width: 6000, height: 8000});
+});
+
+test('free crop follows the source region after rotation and mirroring', () => {
+  const geometry = {...initialGeometry, cropAspect: '1:1' as const, cropZoom: 2, cropOffsetX: 1, cropOffsetY: -1};
+  expect(orientedCropRect(120, 80, geometry)).toEqual({startX: 80, startY: 0, endX: 120, endY: 40});
+  expect(orientedCropRect(120, 80, {...geometry, rotation: 90})).toEqual({
+    startX: 40, startY: 80, endX: 80, endY: 120,
+  });
+  expect(orientedCropRect(120, 80, {...geometry, rotation: 90, mirrored: true})).toEqual({
+    startX: 0, startY: 80, endX: 40, endY: 120,
+  });
+  expect(orientedCropRect(120, 80, {...initialGeometry, rotation: 270})).toEqual({
+    startX: 0, startY: 0, endX: 80, endY: 120,
+  });
+});
+
+test('straightening covers the output equally for either rotation direction', () => {
+  expect(straightenCoverScale(600, 400, 0)).toBe(1);
+  expect(straightenCoverScale(600, 400, 15)).toBeGreaterThan(1);
+  expect(straightenCoverScale(600, 400, 15)).toBeCloseTo(straightenCoverScale(400, 600, -15), 12);
+});
+
+test('combined horizontal and vertical perspective matches iPhone and reverses touch coordinates', () => {
+  for (const [vertical, horizontal] of [[-.75, .4], [.6, -.8], [1, 1]]) {
+    const matrix = perspectiveMatrix(120, 160, vertical, horizontal);
+    expect(matrix).toEqual(iosPerspectiveMatrix(120, 160, vertical, horizontal));
+    const source = {x: 47, y: 95};
+    const position = projectPerspectivePoint(matrix, source);
+    const recovered = projectPerspectivePoint(invertPerspectiveMatrix(matrix), position);
+    expect(recovered.x).toBeCloseTo(source.x, 8);
+    expect(recovered.y).toBeCloseTo(source.y, 8);
+  }
 });

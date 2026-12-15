@@ -129,6 +129,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
 }) {
   const [adjusting, setAdjusting] = useState(false);
   const [visible, setVisible] = useState(false);
+  const stopUpdates = useRef<(() => void) | undefined>(undefined);
   const [pairing, setPairing] = useState<string>();
   const [preview, setPreview] = useState<Preview>({});
   const frameId = useRef(0);
@@ -140,7 +141,20 @@ export function RemoteCameraViewer({transport, session, sample}: {
   const current = useRef({sample, pairing});
   current.current = {sample, pairing};
 
+  const [pendingCancel, setPendingCancel] = useState<{id: string; duringCountdown: boolean}>();
+  const [cancelMessage, setCancelMessage] = useState('');
+  const cancelId = useRef<string | undefined>(undefined);
+  const connectionEpoch = useRef(0);
+  const invalidateCommands = useCallback(() => {
+    connectionEpoch.current++;
+    cancelId.current = undefined;
+    setPendingCancel(undefined);
+    setCancelMessage('');
+    setSending(false);
+  }, []);
+
   const close = useCallback(() => {
+    stopUpdates.current?.();
     current.current.pairing = undefined;
     setVisible(false);
     setPairing(undefined);
@@ -148,9 +162,9 @@ export function RemoteCameraViewer({transport, session, sample}: {
     cameraStateRaw.current = undefined;
     setPreview({});
     setStatus('');
-    setSending(false);
+    invalidateCommands();
     setAdjusting(false);
-  }, []);
+  }, [invalidateCommands]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -163,11 +177,17 @@ export function RemoteCameraViewer({transport, session, sample}: {
     if (!visible) return;
     let stopped = false;
     let next: ReturnType<typeof setTimeout>;
+    const stop = () => {
+      stopped = true;
+      clearTimeout(next);
+    };
+    stopUpdates.current = stop;
     const queueFrame = (frame: Frame) => {
       const pending = {...frame, id: ++frameId.current};
       setPreview(currentPreview => currentPreview.pending ? currentPreview : {...currentPreview, pending});
     };
     const update = async () => {
+      if (stopped) return;
       const start = Date.now();
       try {
         if (!pairing) {
@@ -194,6 +214,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
             queueFrame(readFrame(response.jpeg, response.guides, response.outline));
             setStatus('已連線');
           } else if (response.status === 403) {
+            invalidateCommands();
             setPreview({});
             setCamera(undefined);
             cameraStateRaw.current = undefined;
@@ -215,24 +236,22 @@ export function RemoteCameraViewer({transport, session, sample}: {
     };
     update();
     return () => {
-      stopped = true;
-      clearTimeout(next);
+      stop();
+      if (stopUpdates.current === stop) stopUpdates.current = undefined;
     };
-  }, [visible, pairing, transport]);
+  }, [visible, pairing, transport, invalidateCommands]);
 
   const previewReady = !!preview.visible && status === '已連線';
   const canSend = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording' && (previewReady || (status === '等候拍攝端取景' && !!camera?.recommendation));
   const canStopVideo = !sending && camera?.remoteVideo === 'recording' &&
     (status === '已連線' || status === '等候拍攝端取景');
   const connected = status === '已連線' || status === '等候拍攝端取景';
-  const [pendingCancel, setPendingCancel] = useState<{id: string; duringCountdown: boolean}>();
-  const [cancelMessage, setCancelMessage] = useState('');
-  const cancelId = useRef<string | undefined>(undefined);
-  const canCancel = connected && camera?.autoShutter === true && camera.autoShutterPriority === true && !pendingCancel;
+  const canCancel = !!pairing && camera?.autoShutter === true && camera.autoShutterPriority === true && !pendingCancel;
   const canSetAutoShutter = canCancel || (!sending && !pendingCancel && connected && typeof camera?.autoShutter === 'boolean');
   const remaining = camera?.autoShutterCountdown;
-  const autoShutterCountdown = connected && camera?.autoShutter === true && typeof remaining === 'number' &&
+  const knownCountdown = camera?.autoShutter === true && typeof remaining === 'number' &&
     Number.isInteger(remaining) && remaining > 0 && remaining <= 3 ? remaining : null;
+  const autoShutterCountdown = connected ? knownCountdown : null;
   const cancelAck = camera?.autoShutterAcknowledgement;
   useEffect(() => {
     if (!pendingCancel || cancelAck?.id !== pendingCancel.id || typeof cancelAck.cancelled !== 'boolean') return;
@@ -255,17 +274,13 @@ export function RemoteCameraViewer({transport, session, sample}: {
     const timer = setTimeout(() => setCancelMessage(''), 2200);
     return () => clearTimeout(timer);
   }, [cancelMessage]);
-  useEffect(() => {
-    cancelId.current = undefined;
-    setPendingCancel(undefined);
-    setCancelMessage('');
-  }, [pairing]);
-  const cancelRequest = useRef({allowed: canCancel, duringCountdown: autoShutterCountdown !== null});
-  cancelRequest.current = {allowed: canCancel, duringCountdown: autoShutterCountdown !== null};
+  const cancelRequest = useRef({allowed: canCancel, duringCountdown: knownCountdown !== null});
+  cancelRequest.current = {allowed: canCancel, duringCountdown: knownCountdown !== null};
   const sendAllowed = useRef({controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter});
   sendAllowed.current = {controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter};
   const send = useCallback(async (action: RemoteAction) => {
     const activePairing = current.current.pairing;
+    const epoch = connectionEpoch.current;
     if (activePairing && action === 'auto-shutter-off' && cancelRequest.current.allowed && !cancelId.current) {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2);
       cancelId.current = id;
@@ -273,7 +288,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
       setCancelMessage('');
       try {
         const result = await transport.requestRemote(activePairing, `auto-shutter-off/${id}`);
-        if (result.status !== 202 && current.current.pairing === activePairing && cancelId.current === id) {
+        if (result.status !== 202 && connectionEpoch.current === epoch && cancelId.current === id) {
           cancelId.current = undefined;
           setPendingCancel(undefined);
           setCancelMessage('拍攝端未接受取消');
@@ -291,11 +306,11 @@ export function RemoteCameraViewer({transport, session, sample}: {
     setSending(true);
     try {
       const result = await transport.requestRemote(activePairing, action);
-      if (current.current.pairing === activePairing && result.status !== 202) setStatus('拍攝端未接受操作');
+      if (connectionEpoch.current === epoch && result.status !== 202) setStatus('拍攝端未接受操作');
     } catch {
-      if (current.current.pairing === activePairing) setStatus('操作未送達');
+      if (connectionEpoch.current === epoch) setStatus('操作未送達');
     } finally {
-      if (current.current.pairing === activePairing) setSending(false);
+      if (connectionEpoch.current === epoch) setSending(false);
     }
   }, [transport]);
 
@@ -319,18 +334,24 @@ export function RemoteCameraViewer({transport, session, sample}: {
   const zoomGesture = useRef({camera, enabled: false});
   zoomGesture.current = {camera, enabled: !!pairing && !adjusting && previewReady};
   const zoomStart = useRef<{
-    pairing: string; distance: number; factor: number; latest: number; target: number; minimum: number; maximum: number;
+    pairing: string; epoch: number; zoomEpoch: number; distance: number; factor: number; latest: number; target: number; minimum: number; maximum: number;
   } | null>(null);
-  const queuedZoom = useRef<{pairing: string; factor: number; attempts: number} | null>(null);
+  const queuedZoom = useRef<{pairing: string; epoch: number; zoomEpoch: number; factor: number; attempts: number} | null>(null);
   const zoomSending = useRef(false);
+  const zoomEpoch = useRef(0);
+  useLayoutEffect(() => {
+    zoomEpoch.current++;
+    zoomStart.current = null;
+    queuedZoom.current = null;
+  }, [camera?.facing]);
   const lastZoomDispatchAt = useRef(0);
   const sendPinchZoom = useCallback(async (factor: number, final: boolean) => {
     const start = zoomStart.current;
-    if (!start || current.current.pairing !== start.pairing) return;
+    if (!start || connectionEpoch.current !== start.epoch || zoomEpoch.current !== start.zoomEpoch) return;
     if (!final && Math.abs(factor - start.latest) < 0.01) return;
     if (final && start.latest === start.factor && factor === start.factor) return;
     start.latest = factor;
-    queuedZoom.current = {pairing: start.pairing, factor, attempts: 0};
+    queuedZoom.current = {pairing: start.pairing, epoch: start.epoch, zoomEpoch: start.zoomEpoch, factor, attempts: 0};
     if (zoomSending.current) return;
 
     zoomSending.current = true;
@@ -340,7 +361,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
         if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
         const target: typeof queuedZoom.current = queuedZoom.current;
         queuedZoom.current = null;
-        if (!target || current.current.pairing !== target.pairing) continue;
+        if (!target || connectionEpoch.current !== target.epoch || zoomEpoch.current !== target.zoomEpoch) continue;
         lastZoomDispatchAt.current = Date.now();
         const action = `zoom/${Number(target.factor.toFixed(4))}` as const;
         let retry = false;
@@ -350,7 +371,8 @@ export function RemoteCameraViewer({transport, session, sample}: {
         } catch {
           retry = true;
         }
-        if (retry && !queuedZoom.current && target.attempts < 2 && current.current.pairing === target.pairing) {
+        if (retry && !queuedZoom.current && target.attempts < 2 && connectionEpoch.current === target.epoch &&
+            zoomEpoch.current === target.zoomEpoch) {
           queuedZoom.current = {...target, attempts: target.attempts + 1};
         }
       }
@@ -368,7 +390,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
       zoomStart.current = state && activePairing && distance > 0 &&
         [state.zoom, state.minZoom, state.maxZoom].every(Number.isFinite) &&
         state.minZoom > 0 && state.maxZoom >= state.minZoom
-        ? {pairing: activePairing, distance, factor: state.zoom, latest: state.zoom, target: state.zoom,
+        ? {pairing: activePairing, epoch: connectionEpoch.current, zoomEpoch: zoomEpoch.current, distance, factor: state.zoom, latest: state.zoom, target: state.zoom,
           minimum: state.minZoom, maximum: state.maxZoom}
         : null;
     },
@@ -394,12 +416,13 @@ export function RemoteCameraViewer({transport, session, sample}: {
   useEffect(() => {
     setFocusPoint(null);
     return () => clearTimeout(focusTimer.current);
-  }, [pairing, adjusting]);
+  }, [pairing, adjusting, camera?.facing]);
+  const multipleFocusTouches = useRef(false);
   const focusOnPress = ({nativeEvent}: GestureResponderEvent) => {
-    if (!sendAllowed.current.controls || width <= 0 || height <= 0) return;
+    if (multipleFocusTouches.current || !sendAllowed.current.controls || width <= 0 || height <= 0) return;
     const x = nativeEvent.locationX / width;
     const y = nativeEvent.locationY / height;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) return;
     clearTimeout(focusTimer.current);
     setFocusPoint({x, y});
     focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
@@ -425,7 +448,9 @@ export function RemoteCameraViewer({transport, session, sample}: {
   {!!pairing && !!frame && width > 0 && height > 0 && <View pointerEvents="box-none"
     style={[styles.overlay, {width, height, left: (size.width - width) / 2, top: (size.height - height) / 2}]}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={frame.guides} /></View>
-    {focusEnabled && <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={focusOnPress} />}
+    {focusEnabled && <Pressable accessible={false} style={StyleSheet.absoluteFill}
+      onTouchStart={event => {multipleFocusTouches.current = event.nativeEvent.touches.length > 1;}}
+      onPress={focusOnPress} />}
     {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x * width - 24, top: focusPoint.y * height - 24}]} />}
     {outline && <RemoteOutlineGesture key={outline.variant} outline={outline} width={width} height={height}
       enabled={adjusting && previewReady && canSend}
@@ -433,11 +458,16 @@ export function RemoteCameraViewer({transport, session, sample}: {
   </View>}
 </View>;
 
+  const outlineMirrored = outline?.mirrored;
+  const controlsReady = previewReady || canStopVideo;
   useLayoutEffect(() => {
     session.publishControls(pairing ? {
-      camera, outlineMirrored: outline?.mirrored, ready: previewReady || canStopVideo,
+      camera, outlineMirrored, ready: controlsReady,
       busy: sending, autoShutterReady: canSetAutoShutter, adjusting, toggleAdjustment, send,
     } : null);
+  }, [session, pairing, camera, outlineMirrored, controlsReady, sending, canSetAutoShutter, adjusting, toggleAdjustment, send]);
+
+  useLayoutEffect(() => {
     session.publishPreview(pairing ? <View style={StyleSheet.absoluteFill}>
       {monitor}
       {autoShutterCountdown !== null && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoShutterOverlay]}>

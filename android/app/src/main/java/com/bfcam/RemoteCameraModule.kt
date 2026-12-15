@@ -92,6 +92,12 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
 
   @Synchronized
   @ReactMethod
+  fun hasRecentFrameRequest(promise: Promise) {
+    promise.resolve(session?.hasRecentFrameRequest() == true)
+  }
+
+  @Synchronized
+  @ReactMethod
   fun updateFrame(jpeg: String?, frameZoom: Double?, guides: String, outline: String, cameraState: String, promise: Promise) {
     val current = session
     if (current == null) {
@@ -230,6 +236,10 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
     private val dispatchImmediate: (String, String) -> Boolean,
   ) {
     @Volatile var frame: PreviewFrame? = null
+    @Volatile private var frameDemandUntil = 0L
+
+    fun hasRecentFrameRequest() = frameDemandUntil > SystemClock.elapsedRealtime()
+
     @Volatile var guides = "[]"
     @Volatile var outline = "null"
     @Volatile var cameraState = "{}"
@@ -309,6 +319,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
           when {
             !authorized -> write(client, "403 Forbidden")
             route == "GET /frame" -> {
+              frameDemandUntil = SystemClock.elapsedRealtime() + 1500
               val image = frame?.takeIf { it.expiresAt > SystemClock.elapsedRealtime() }
               if (image != null && writeFrameAsync(client, image)) return true
               write(client, "204 No Content", cameraState = cameraState)

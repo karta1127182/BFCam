@@ -1,7 +1,7 @@
 import {Skia, type SkImageFilter, type SkPaint, type Uniforms} from '@shopify/react-native-skia';
 import type {FaceRetouchSettings, ManualWarpStroke} from './index';
 import {buildFaceReshapeUniforms, MAX_RESHAPE_FACES} from './faceReshapeModel';
-import {manualWarpUniforms, MAX_MANUAL_WARPS} from './manualRetouch';
+import {batchManualWarps, manualWarpUniforms, MAX_MANUAL_WARPS} from './manualRetouch';
 
 // The shader works as an inverse warp: each output pixel looks up the matching
 // source coordinate. Smooth elliptical falloffs keep every edit local and avoid
@@ -86,21 +86,52 @@ export function faceReshapeUniforms(faces: FaceRetouchSettings[], pixelScale = 1
   return {...buildFaceReshapeUniforms(faces, pixelScale), ...manualWarpUniforms(warpStrokes)} as Uniforms;
 }
 
-export function makeFaceReshapeLayer(faces: FaceRetouchSettings[], warpStrokes: ManualWarpStroke[] = []): {paint: SkPaint; filter: SkImageFilter} | null {
-  if (!faceReshapeEffect) return null;
-  const uniforms = faceReshapeUniforms(faces, 1, warpStrokes);
-  if (uniforms.faceCount === 0 && uniforms.manualWarpCount === 0) return null;
-  const builder = Skia.RuntimeShaderBuilder(faceReshapeEffect);
-  for (let index = 0; index < faceReshapeEffect.getUniformCount(); index++) {
-    const name = faceReshapeEffect.getUniformName(index);
-    const value = uniforms[name];
-    const flattened: number[] = [];
-    const visit = (entry: unknown) => {if (typeof entry === 'number') flattened.push(entry); else if (Array.isArray(entry) || entry instanceof Float32Array) Array.from(entry).forEach(visit);};
-    visit(value);
-    builder.setUniform(name, flattened);
+export function faceReshapeUniformBatches(faces: FaceRetouchSettings[], pixelScale = 1, warpStrokes: ManualWarpStroke[] = []): Uniforms[] {
+  const batches = batchManualWarps(warpStrokes);
+  if (!batches.length) return [faceReshapeUniforms(faces, pixelScale)];
+  return batches.map((batch, index) => faceReshapeUniforms(index === 0 ? faces : [], pixelScale, batch));
+}
+
+export function makeFaceReshapeLayers(faces: FaceRetouchSettings[], warpStrokes: ManualWarpStroke[] = []) {
+  const effect = faceReshapeEffect;
+  const layers: {paint: SkPaint; filter: SkImageFilter}[] = [];
+  if (!effect) return layers;
+
+  try {
+    for (const uniforms of faceReshapeUniformBatches(faces, 1, warpStrokes)) {
+      if (uniforms.faceCount === 0 && uniforms.manualWarpCount === 0) continue;
+      const builder = Skia.RuntimeShaderBuilder(effect);
+      let filter: SkImageFilter | undefined;
+      let paint: SkPaint | undefined;
+      try {
+        for (let index = 0; index < effect.getUniformCount(); index++) {
+          const name = effect.getUniformName(index);
+          const flattened: number[] = [];
+          const visit = (entry: unknown) => {
+            if (typeof entry === 'number') flattened.push(entry);
+            else if (Array.isArray(entry) || entry instanceof Float32Array) Array.from(entry).forEach(visit);
+          };
+          visit(uniforms[name]);
+          builder.setUniform(name, flattened);
+        }
+        filter = Skia.ImageFilter.MakeRuntimeShader(builder, 'image', null);
+        paint = Skia.Paint();
+        paint.setImageFilter(filter);
+        layers.push({paint, filter});
+      } catch (error) {
+        paint?.dispose();
+        filter?.dispose();
+        throw error;
+      } finally {
+        builder.dispose();
+      }
+    }
+    return layers;
+  } catch (error) {
+    layers.forEach(layer => {
+      layer.paint.dispose();
+      layer.filter.dispose();
+    });
+    throw error;
   }
-  const filter = Skia.ImageFilter.MakeRuntimeShader(builder, 'image', null);
-  const paint = Skia.Paint();
-  paint.setImageFilter(filter);
-  return {paint, filter};
 }

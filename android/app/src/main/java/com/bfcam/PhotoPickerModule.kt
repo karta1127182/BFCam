@@ -1,6 +1,7 @@
 package com.bfcam
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,6 +10,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
@@ -73,12 +75,64 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
 
   @ReactMethod
   fun removeRecordedVideo(path: String) {
+    removeTemporaryFile(path, "VisionCamera_", "mp4")
+  }
+
+  @ReactMethod
+  fun removeExportedPhoto(path: String) {
+    removeTemporaryFile(path, "nitro_image_", "jpg")
+  }
+
+  @ReactMethod
+  fun saveExportedPhoto(path: String, promise: Promise) {
+    publishToAlbum(path, "image/jpeg", MediaStore.Images.Media.EXTERNAL_CONTENT_URI, promise)
+  }
+
+  @ReactMethod
+  fun saveRecordedVideo(path: String, promise: Promise) {
+    publishToAlbum(path, "video/mp4", MediaStore.Video.Media.EXTERNAL_CONTENT_URI, promise)
+  }
+
+  private fun publishToAlbum(path: String, mimeType: String, collection: Uri, promise: Promise) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      promise.reject("MEDIA_SAVE_UNSUPPORTED", "MediaStore publishing requires Android 10")
+      return
+    }
+    executor.execute {
+      val resolver = context.contentResolver
+      var pendingUri: Uri? = null
+      try {
+        val source = File(path.removePrefix("file://"))
+        val values = ContentValues().apply {
+          put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+          put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+          put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/BFCam")
+          put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = checkNotNull(resolver.insert(collection, values))
+        pendingUri = uri
+        checkNotNull(resolver.openOutputStream(uri)).use { output ->
+          source.inputStream().use { input -> input.copyTo(output) }
+        }
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        check(resolver.update(uri, values, null, null) == 1)
+      } catch (error: Exception) {
+        pendingUri?.let { uri -> runCatching { resolver.delete(uri, null, null) } }
+        promise.reject("MEDIA_SAVE_FAILED", error)
+        return@execute
+      }
+      promise.resolve(null)
+    }
+  }
+
+  private fun removeTemporaryFile(path: String, prefix: String, extension: String) {
     executor.execute {
       runCatching {
         val file = File(path.removePrefix("file://")).canonicalFile
         val tempDir = File(System.getProperty("java.io.tmpdir") ?: context.cacheDir.path).canonicalFile
         if ((file.parentFile == tempDir || file.parentFile == context.cacheDir.canonicalFile) &&
-            file.name.startsWith("VisionCamera_") && file.extension == "mp4") file.delete()
+            file.name.startsWith(prefix) && file.extension == extension) file.delete()
       }
     }
   }

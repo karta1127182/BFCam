@@ -276,8 +276,10 @@ final class BFCamFilterView: UIView {
   override class var layerClass: AnyClass { CAMetalLayer.self }
   private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
   private var matrix: [Double] = []
+  private var colorParameters: [String: Any]?
   private let context: CIContext
   private let commands: MTLCommandQueue
+  private let availableRenderSlot = DispatchSemaphore(value: 1)
   private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
   private let frameLock = NSLock()
   private var pending: CVPixelBuffer?
@@ -311,15 +313,33 @@ final class BFCamFilterView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    let scale = window?.screen.scale ?? contentScaleFactor
+    let nativeScale = window?.screen.scale ?? contentScaleFactor
+    let longestEdge = max(bounds.width, bounds.height)
+    guard longestEdge > 0 else { return }
+    // The preview can use fewer pixels without reducing the saved photo resolution.
+    let scale = min(nativeScale, 1440 / longestEdge)
     metalLayer.contentsScale = scale
-    metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+    metalLayer.drawableSize = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
   }
 
   func updateMatrix(_ value: [Double]) -> Int {
     if matrix != value {
       revision += 1
       matrix = value
+      if value.count == 20 {
+        func channels(_ start: Int) -> CIVector {
+          CIVector(x: value[start], y: value[start + 1], z: value[start + 2], w: value[start + 3])
+        }
+        colorParameters = [
+          "inputRVector": channels(0),
+          "inputGVector": channels(5),
+          "inputBVector": channels(10),
+          "inputAVector": channels(15),
+          "inputBiasVector": CIVector(x: value[4], y: value[9], z: value[14], w: value[19])
+        ]
+      } else {
+        colorParameters = nil
+      }
       finishFirstFrame(false)
     }
     return revision
@@ -348,7 +368,7 @@ final class BFCamFilterView: UIView {
   func submit(_ buffer: CVPixelBuffer) {
     frameLock.lock()
     let now = CACurrentMediaTime()
-    guard !drawScheduled, now - lastSubmitted >= 1.0 / 30 else { frameLock.unlock(); return }
+    guard !drawScheduled, now - lastSubmitted >= 1.0 / 30 - 0.004 else { frameLock.unlock(); return }
     lastSubmitted = now
     pending = buffer
     drawScheduled = true
@@ -362,6 +382,7 @@ final class BFCamFilterView: UIView {
     frameLock.unlock()
     revision += 1
     matrix = []
+    colorParameters = nil
     submittedRevision = nil
     presentedRevision = nil
     finishFirstFrame(false)
@@ -373,8 +394,11 @@ final class BFCamFilterView: UIView {
     pending = nil
     drawScheduled = false
     frameLock.unlock()
-    guard !isHidden, window != nil, matrix.count == 20, let buffer else { return }
-    layoutIfNeeded()
+    guard !isHidden, window != nil, let colorParameters, let buffer else { return }
+    // Skip frames under GPU load instead of waiting for a drawable on the UI thread.
+    guard availableRenderSlot.wait(timeout: .now()) == .success else { return }
+    var committed = false
+    defer { if !committed { availableRenderSlot.signal() } }
     guard metalLayer.drawableSize.width > 0, metalLayer.drawableSize.height > 0,
       let drawable = metalLayer.nextDrawable(), let command = commands.makeCommandBuffer() else { return }
     let image = CIImage(cvPixelBuffer: buffer)
@@ -385,14 +409,7 @@ final class BFCamFilterView: UIView {
     let fitted = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
     let centered = fitted.transformed(by: CGAffineTransform(
       translationX: bounds.midX - fitted.extent.midX, y: bounds.midY - fitted.extent.midY))
-    func vector(_ start: Int) -> CIVector {
-      CIVector(x: matrix[start], y: matrix[start + 1], z: matrix[start + 2], w: matrix[start + 3])
-    }
-    let filtered = centered.applyingFilter("CIColorMatrix", parameters: [
-      "inputRVector": vector(0), "inputGVector": vector(5),
-      "inputBVector": vector(10), "inputAVector": vector(15),
-      "inputBiasVector": CIVector(x: matrix[4], y: matrix[9], z: matrix[14], w: matrix[19])
-    ])
+    let filtered = centered.applyingFilter("CIColorMatrix", parameters: colorParameters)
     context.render(filtered, to: drawable.texture, commandBuffer: command, bounds: bounds, colorSpace: colorSpace)
     let frameRevision = revision
     if presentedRevision != frameRevision && submittedRevision != frameRevision {
@@ -424,7 +441,9 @@ final class BFCamFilterView: UIView {
         }
       }
     }
+    command.addCompletedHandler { [availableRenderSlot] _ in availableRenderSlot.signal() }
     command.present(drawable)
+    committed = true
     command.commit()
   }
 }

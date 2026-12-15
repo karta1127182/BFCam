@@ -1,5 +1,4 @@
 import type {FaceRegion, FaceRetouchSettings, ManualWarpStroke, RetouchPoint} from './index';
-import {MAX_MANUAL_WARPS} from './manualRetouch';
 
 export const MAX_RESHAPE_FACES = 8;
 export type FaceReshapeUniformData = Record<string, number | number[][]>;
@@ -39,8 +38,7 @@ const ellipseFalloff = (point: RetouchPoint, center: RetouchPoint, radius: Retou
 /** Mirrors the RuntimeShader's inverse lookup so a touch on the deformed
  * preview is stored at the source pixel that is actually visible there. */
 export function mapOutputPointToReshapeSource(point: RetouchPoint, faces: FaceRetouchSettings[], warpStrokes: ManualWarpStroke[]): RetouchPoint {
-  const activeWarps = warpStrokes.slice(0, MAX_MANUAL_WARPS);
-  if (!activeWarps.length && !faces.some(face => face.slimFace > 0 || face.chin > 0 || face.largeEyes > 0 || face.smallNose > 0)) return point;
+  if (!warpStrokes.length && !faces.some(face => face.slimFace > 0 || face.chin > 0 || face.largeEyes > 0 || face.smallNose > 0)) return point;
   let mapped = {...point};
   const uniforms = buildFaceReshapeUniforms(faces);
   const count = Number(uniforms.faceCount);
@@ -73,7 +71,7 @@ export function mapOutputPointToReshapeSource(point: RetouchPoint, faces: FaceRe
     feature(rightEyes[index], amount[2], true);
     feature(noses[index], amount[3], false);
   }
-  for (const stroke of activeWarps) {
+  for (const stroke of warpStrokes) {
     const center = stroke.tool === 'slimFace' || stroke.tool === 'chin'
       ? {x: stroke.x + stroke.dx * .5 * stroke.strength, y: stroke.y + stroke.dy * .5 * stroke.strength}
       : {x: stroke.x, y: stroke.y};

@@ -1,4 +1,5 @@
-import {centerEditorPoint, clampEditorPan, clampEditorZoom, zoomFromPinch} from '../src/utils/editorViewport';
+import {appendEditorHistory, centerEditorPoint, clampEditorPan, clampEditorZoom, zoomFromPinch} from '../src/utils/editorViewport';
+import {appendEditorHistory as appendIOSHistory} from '../apps/BFCamExpo/src/utils/editorViewport';
 
 test('pinch zoom supports a second finger added after the gesture starts', () => {
   expect(zoomFromPinch(1, 100, 200)).toBe(2);
@@ -34,4 +35,10 @@ test('centers the selected face with rotation and mirroring while keeping the cr
   expect(rotated.y).toBeCloseTo(-40);
   expect(centerEditorPoint({x: 20, y: -40}, viewport, 2, 0, false, 1, -40)).toEqual({x: -40, y: 40});
   expect(centerEditorPoint({x: 500, y: -500}, viewport, 2, 0, false)).toEqual({x: -150, y: 200});
+});
+
+test('both editors keep only their 30 most recent history entries, in order', () => {
+  const edits = Array.from({length: 36}, (_, index) => index + 1);
+  expect(edits.reduce((history, edit) => appendEditorHistory(history, edit), [] as number[])).toEqual(edits.slice(-30));
+  expect(edits.reduce((history, edit) => appendIOSHistory(history, edit), [] as number[])).toEqual(edits.slice(-30));
 });

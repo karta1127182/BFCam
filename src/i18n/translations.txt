@@ -753,3 +753,30 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 錄影解析度 {0}|Video resolution {0}|録画解像度 {0}|동영상 해상도 {0}
 更多編輯操作|More editing actions|その他の編集操作|편집 옵션 더 보기
 修容設定|Retouch settings|レタッチ設定|보정 설정
+正在確認相機權限…|Checking camera permission…|カメラの権限を確認中…|카메라 권한 확인 중…
+顯示系統相機權限視窗|Show the system camera permission prompt|システムのカメラ権限ダイアログを表示|시스템 카메라 권한 창 열기
+無法確認相機權限|Could not check camera permission|カメラの権限を確認できませんでした|카메라 권한을 확인하지 못했습니다
+從相簿匯入照片|Import a photo from your library|写真ライブラリから読み込む|사진 보관함에서 가져오기
+無法開啟設定|Could not open Settings|設定を開けませんでした|설정을 열지 못했습니다
+自由裁切|Free crop|自由に切り抜く|자유 자르기
+自由裁切，單指拖曳位置，雙指縮放|Free crop. Drag with one finger to move, or pinch to zoom.|自由切り抜き。1本指で移動し、2本指で拡大・縮小します。|자유 자르기. 한 손가락으로 이동하고 두 손가락으로 확대하거나 축소합니다.
+單指拖曳位置 · 雙指縮放|Drag to move · Pinch to zoom|ドラッグで移動・ピンチで拡大縮小|드래그하여 이동 · 두 손가락으로 확대 및 축소
+轉正|Straighten|傾き補正|기울기 보정
+透視修正|Perspective correction|遠近補正|원근 보정
+垂直透視|Vertical perspective|垂直方向の遠近補正|세로 원근
+水平透視|Horizontal perspective|水平方向の遠近補正|가로 원근
+等待拍攝端取景|Waiting for the camera phone’s viewfinder|撮影側のプレビューを待機中|촬영 기기의 미리보기 대기 중
+等候拍攝端取景|Waiting for the camera phone’s viewfinder|撮影側のプレビューを待機中|촬영 기기의 미리보기 대기 중
+配對已失效，請關閉後重新掃碼|Pairing expired. Close the session and scan again.|ペアリングの有効期限が切れました。接続を閉じて再度スキャンしてください。|페어링이 만료되었습니다. 연결을 닫고 다시 스캔하세요.
+拍攝端未接受取消|The camera phone did not accept the cancellation|撮影側がキャンセルを受け付けませんでした|촬영 기기가 취소 요청을 받지 않았습니다
+已關閉，未確認取消拍攝|Auto shutter is off. Capture cancellation was not confirmed.|自動シャッターはオフです。撮影の取り消しは確認できませんでした。|자동 셔터가 꺼졌습니다. 촬영 취소는 확인되지 않았습니다.
+未收到拍攝端取消確認|No cancellation confirmation from the camera phone|撮影側からキャンセルの確認が届きませんでした|촬영 기기에서 취소 확인을 받지 못했습니다
+照片已儲存，無法加入 BFCam 相簿|Photo saved. Could not add it to the BFCam album.|写真を保存しましたが、BFCamアルバムには追加できませんでした。|사진을 저장했지만 BFCam 앨범에는 추가하지 못했습니다.
+可在「照片」的最近項目找到這張照片。|You can find the photo in Recents in the Photos app.|「写真」アプリの最近の項目で確認できます。|사진 앱의 최근 항목에서 이 사진을 찾을 수 있습니다.
+照片已儲存，體驗紀錄未完成|Photo saved. Trial usage could not be recorded.|写真を保存しましたが、体験版の利用記録は更新できませんでした。|사진을 저장했지만 체험 사용 횟수를 기록하지 못했습니다.
+請重新讀取體驗紀錄後再輸出照片。|Reload your trial usage before exporting another photo.|写真を再度書き出す前に、体験版の利用記録を読み直してください。|다른 사진을 내보내기 전에 체험 사용 기록을 다시 불러오세요.
+取消中…|Cancelling…|キャンセル中…|취소 중…
+已取消|Cancelled|キャンセルしました|취소됨
+自動快門已關閉|Auto shutter is off|自動シャッターはオフです|자동 셔터가 꺼졌습니다
+連線中斷，正在重試…|Connection lost. Reconnecting…|接続が切れました。再接続中…|연결이 끊겼습니다. 다시 연결하는 중…
+拍攝端暫時無法提供取景|The camera phone’s viewfinder is temporarily unavailable|撮影側のプレビューは一時的に利用できません|촬영 기기의 미리보기를 잠시 사용할 수 없습니다

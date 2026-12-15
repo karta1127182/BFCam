@@ -3,6 +3,7 @@ import type {SilhouettePlacementReader, SilhouettePlacementWriter} from '../../c
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {orientComposition} from '../../utils/compositionMirror';
 import {translate} from '../../i18n';
+import {bytesToBase64} from '../../utils/base64';
 import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {
   useCallback,
@@ -20,7 +21,7 @@ import {saveEditedPhoto, type PhotoExportOptions} from '../../filters/saveFilter
 import {
   ActivityIndicator, AppState, Linking, NativeModules, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
-import {ImageFormat, Skia} from '@shopify/react-native-skia';
+import {Skia} from '@shopify/react-native-skia';
 import Share from 'react-native-share';
 import {
   useCameraDevice,
@@ -67,7 +68,8 @@ import {
   defaultCameraPreferences,
   loadCameraPreferences,
   type RecordingResolution,
-  saveCameraPreferences,
+  flushCameraPreferencesSave,
+  scheduleCameraPreferencesSave,
 } from '../../store/cameraPreferences';
 import {
   detectImageLabels,
@@ -195,6 +197,11 @@ export function CameraScreen() {
     useState<string | null>(null);
 
   const [filterStrength, setFilterStrength] = useState(1);
+  const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
+  const [capturedFilter, setCapturedFilter] = useState<typeof shutterFilter.current>();
+  useEffect(() => {
+    shutterFilter.current = {index: filterIndex, strength: filterStrength};
+  }, [filterIndex, filterStrength]);
   const [position, setPosition] =
     useState<'back' | 'front'>('back');
 
@@ -297,11 +304,22 @@ export function CameraScreen() {
   const importedPhotoIdentity = useRef<{path: string; photoId: string} | null>(null);
   const [importedPhotoPath, setImportedPhotoPath] = useState<string | null>(null);
   const photoPicker = Platform.OS === 'android' ? NativeModules.BFCamPhotoPicker as
-    {pickPhoto(): Promise<{path: string; photoId: string} | string | null>; removePhoto(path: string): void} | undefined : undefined;
+    {pickPhoto(): Promise<{path: string; photoId: string} | string | null>; removePhoto(path: string): void;
+      removeExportedPhoto?(path: string): void; saveExportedPhoto?(path: string): Promise<void>} | undefined : undefined;
+  const removeTemporaryJpeg = useCallback((path: string) => {
+    try { photoPicker?.removeExportedPhoto?.(path); }
+    catch { /* Cache cleanup must not change the operation result. */ }
+  }, [photoPicker]);
   useEffect(() => {
     if (!importedPhotoPath) return;
     return () => photoPicker?.removePhoto(importedPhotoPath);
   }, [importedPhotoPath, photoPicker]);
+  const closePhotoEditor = useCallback(() => {
+    if (pendingPhotoPath && !importedPhotoPath) removeTemporaryJpeg(pendingPhotoPath);
+    importedPhotoIdentity.current = null;
+    setImportedPhotoPath(null);
+    setPendingPhotoPath(null);
+  }, [importedPhotoPath, pendingPhotoPath, removeTemporaryJpeg]);
   const openPhotoLibrary = async () => {
     if (!photoPicker || captureLock.current || isDetecting) return;
     captureLock.current = true;
@@ -330,6 +348,22 @@ export function CameraScreen() {
 
   const permission = useCameraPermission();
   const {canRequestPermission, requestPermission} = permission;
+  const permissionInFlight = useRef(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
+  const askCameraPermission = useCallback(async () => {
+    if (permissionInFlight.current || !canRequestPermission) return;
+    permissionRequestedRef.current = true;
+    permissionInFlight.current = true;
+    setRequestingPermission(true);
+    try {
+      await requestPermission();
+    } catch {
+      Alert.alert('無法確認相機權限');
+    } finally {
+      permissionInFlight.current = false;
+      setRequestingPermission(false);
+    }
+  }, [canRequestPermission, requestPermission]);
 
   const [useSeparateUltraWide, setUseSeparateUltraWide] = useState(false);
   const [useSeparateTelephoto, setUseSeparateTelephoto] = useState(false);
@@ -528,7 +562,7 @@ export function CameraScreen() {
       return;
     }
 
-    saveCameraPreferences({
+    scheduleCameraPreferencesSave({
       version: 1,
       recordingResolution,
 
@@ -547,7 +581,8 @@ export function CameraScreen() {
       overlayOpacity,
       followZoom,
       activeScenarioId,
-    }).catch(() => undefined);
+    });
+    if (AppState.currentState !== 'active') void flushCameraPreferencesSave();
   }, [
     activeScenarioId,
     filterIndex,
@@ -566,11 +601,18 @@ export function CameraScreen() {
    * 相機權限
    */
   useEffect(() => {
-    if (canRequestPermission && !permissionRequestedRef.current) {
-      permissionRequestedRef.current = true;
-      requestPermission().catch(() => undefined);
-    }
-  }, [canRequestPermission, requestPermission]);
+    if (canRequestPermission && !permissionRequestedRef.current) void askCameraPermission();
+  }, [askCameraPermission, canRequestPermission]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') void flushCameraPreferencesSave();
+    });
+    return () => {
+      subscription.remove();
+      void flushCameraPreferencesSave();
+    };
+  }, []);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -648,7 +690,7 @@ export function CameraScreen() {
     description: `${baseTemplate.description} ${selectedPose.hint}`,
   };
 
-  const sampleFilterPreview = useCallback(async (maximumSize = 240) => {
+  const samplePreviewJpeg = useCallback(async (maximumSize: number, quality: number) => {
     const camera = cameraPreviewRef.current;
     if (!camera || !cameraReady || !appActive) return null;
     const frame = await camera.takeSnapshot();
@@ -656,21 +698,20 @@ export function CameraScreen() {
       const scale = Math.min(1, maximumSize / Math.max(frame.width, frame.height));
       const thumbnail = await frame.resizeAsync(Math.max(1, Math.round(frame.width * scale)),
         Math.max(1, Math.round(frame.height * scale)));
-      try {
-        const encoded = await thumbnail.toEncodedImageDataAsync('jpg', 85);
-        const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
-        try {
-          return Skia.Image.MakeImageFromEncoded(data);
-        } finally {
-          data.dispose();
-        }
-      } finally {
-        thumbnail.dispose();
-      }
+      try { return await thumbnail.toEncodedImageDataAsync('jpg', quality); }
+      finally { thumbnail.dispose(); }
     } finally {
       frame.dispose();
     }
   }, [appActive, cameraReady]);
+
+  const sampleFilterPreview = useCallback(async () => {
+    const encoded = await samplePreviewJpeg(240, 85);
+    if (!encoded) return null;
+    const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
+    try { return Skia.Image.MakeImageFromEncoded(data); }
+    finally { data.dispose(); }
+  }, [samplePreviewJpeg]);
 
   // Shares the capture lock with shutter and smart composition; never exports these samples.
   const checkCoachingPose = useCallback(async () => {
@@ -682,11 +723,12 @@ export function CameraScreen() {
         const image = await photo.toImageAsync();
         try {
           const path = await image.saveToTemporaryFileAsync('jpg', 85);
-          return await detectPose(path);
+          try { return await detectPose(path); }
+          finally { removeTemporaryJpeg(path); }
         } finally {image.dispose();}
       } finally {photo.dispose();}
     } finally {captureLock.current = false;}
-  }, [photoOutput]);
+  }, [photoOutput, removeTemporaryJpeg]);
 
   /**
    * 拍照
@@ -697,6 +739,7 @@ export function CameraScreen() {
       return;
     }
 
+    const captureFilter = shutterFilter.current;
     clearAutoCountdown();
     captureLock.current = true;
     setIsCapturing(true);
@@ -742,12 +785,9 @@ export function CameraScreen() {
           await photo.toImageAsync();
 
         try {
-          setPendingPhotoPath(
-            await oriented.saveToTemporaryFileAsync(
-              'jpg',
-              100,
-            ),
-          );
+          const path = await oriented.saveToTemporaryFileAsync('jpg', 100);
+          setCapturedFilter(captureFilter);
+          setPendingPhotoPath(path);
         } finally {
           oriented.dispose();
         }
@@ -787,13 +827,9 @@ export function CameraScreen() {
 
   const sampleRemotePreview = useCallback(async () => {
     if (!readyRef.current || (captureLock.current && video.state !== 'recording')) return null;
-    const frame = await sampleFilterPreview(640);
-    try {
-      return frame?.encodeToBase64(ImageFormat.JPEG, 60) ?? null;
-    } finally {
-      frame?.dispose();
-    }
-  }, [sampleFilterPreview, video.state]);
+    const encoded = await samplePreviewJpeg(640, 60);
+    return encoded ? bytesToBase64(new Uint8Array(encoded.buffer)) : null;
+  }, [samplePreviewJpeg, video.state]);
 
   const sampleRemoteHostPreview = useCallback(async () => {
     const nativeZoom = cameraPreviewRef.current?.controller?.zoom;
@@ -898,13 +934,14 @@ export function CameraScreen() {
       editExportLock.current = true;
       setIsSavingEdit(true);
 
+      let outputPath: string | undefined;
       try {
-        if (importedPhotoPath && Platform.OS === 'android' && Platform.Version <= 28 &&
+        if (Platform.OS === 'android' && Platform.Version <= 28 &&
           await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE) !== PermissionsAndroid.RESULTS.GRANTED) {
           Alert.alert('無法儲存', '需要相簿寫入權限才能儲存照片。');
           return;
         }
-        const outputPath =
+        outputPath =
           await saveEditedPhoto(
             pendingPhotoPath,
             edit,
@@ -913,19 +950,16 @@ export function CameraScreen() {
             options,
           );
 
-        await CameraRoll.saveAsset(
-          `file://${outputPath}`,
-          {
-            type: 'photo',
-            album: 'BFCam',
-          },
-        );
+        if (Platform.OS === 'android' && Platform.Version >= 29 && photoPicker?.saveExportedPhoto) {
+          await photoPicker.saveExportedPhoto(outputPath);
+        } else {
+          await CameraRoll.saveAsset(`file://${outputPath}`, {type: 'photo', album: 'BFCam'});
+        }
 
         let trialRecordFailed = false;
         try { await recordExport(photoId); }
         catch { trialRecordFailed = true; }
-        setImportedPhotoPath(null);
-        setPendingPhotoPath(null);
+        closePhotoEditor();
 
         if (trialRecordFailed) {
           Alert.alert('拍攝完成', '照片已儲存到 BFCam 相簿，但體驗紀錄未能保存；請重新讀取紀錄後再輸出照片。');
@@ -937,11 +971,12 @@ export function CameraScreen() {
           [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => {void saveEdit(edit, geometry, retouch, options);}}],
         );
       } finally {
+        if (outputPath) removeTemporaryJpeg(outputPath);
         editExportLock.current = false;
         setIsSavingEdit(false);
       }
     },
-    [importedPhotoPath, isSavingEdit, pendingPhotoPath, requireAccess, recordExport],
+    [closePhotoEditor, isSavingEdit, pendingPhotoPath, removeTemporaryJpeg, requireAccess, recordExport],
   );
 
   /**
@@ -1040,12 +1075,9 @@ export function CameraScreen() {
         const oriented =
           await photo.toImageAsync();
 
+        let path: string | undefined;
         try {
-          const path =
-            await oriented.saveToTemporaryFileAsync(
-              'jpg',
-              90,
-            );
+          path = await oriented.saveToTemporaryFileAsync('jpg', 90);
 
           if (requestId !== smartAnalysisRequestRef.current) return;
           const [
@@ -1190,6 +1222,7 @@ export function CameraScreen() {
           setRecommendedPosePersonCount(landscapePhoto ? Math.max(normalizedFaces.length, nextPose ? 1 : 0) : normalizedFaces.length);
           setSmartCompositionActive(true);
         } finally {
+          if (path) removeTemporaryJpeg(path);
           oriented.dispose();
         }
       } finally {
@@ -1215,6 +1248,7 @@ export function CameraScreen() {
     requireAccess,
     resetSmartComposition,
     recoverCaptureError,
+    removeTemporaryJpeg,
     viewfinderSize,
     landscapePhoto,
   ]);
@@ -1433,12 +1467,11 @@ export function CameraScreen() {
       path={pendingPhotoPath}
       saving={isSavingEdit}
       sharing={isSharingEdit}
-      initialFilterIndex={importedPhotoPath ? 0 : filterIndex}
-      initialFilterStrength={importedPhotoPath ? 1 : filterStrength}
+      initialFilterIndex={importedPhotoPath ? 0 : capturedFilter?.index ?? filterIndex}
+      initialFilterStrength={importedPhotoPath ? 1 : capturedFilter?.strength ?? filterStrength}
       importedPhoto={Boolean(importedPhotoPath)}
       onCancel={() => {
-        setImportedPhotoPath(null);
-        setPendingPhotoPath(null);
+        if (!editExportLock.current) closePhotoEditor();
       }}
       trialPanel={trialPanel}
       onRequestPremium={() => requireAccess(importedPhotoIdentity.current?.path === pendingPhotoPath
@@ -1461,10 +1494,20 @@ export function CameraScreen() {
             <Text style={styles.title}>需要相機權限</Text>
             <Text style={styles.body}>允許相機權限後，即可使用取景構圖、人物輪廓與智慧拍攝功能。</Text>
             {permission.canRequestPermission && (
-              <Text accessibilityRole="button" accessibilityHint="重新顯示系統相機權限視窗" style={styles.link} onPress={() => {permissionRequestedRef.current = true; requestPermission().catch(() => undefined);}}>允許使用相機</Text>
+              <Pressable accessibilityRole="button" accessibilityHint="顯示系統相機權限視窗"
+                accessibilityState={{busy: requestingPermission, disabled: requestingPermission}} disabled={requestingPermission}
+                style={styles.permissionAction} onPress={() => {void askCameraPermission();}}>
+                <Text style={styles.link}>{requestingPermission ? '正在確認相機權限…' : '允許使用相機'}</Text>
+              </Pressable>
             )}
             {!permission.canRequestPermission && (
-              <Text accessibilityRole="link" accessibilityHint="開啟系統中的 BFCam-男友相機權限設定" style={styles.link} onPress={() => Linking.openSettings()}>前往系統設定</Text>
+              <Text accessibilityRole="link" accessibilityHint="開啟系統中的 BFCam-男友相機權限設定" style={styles.link}
+                onPress={() => {void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));}}>前往系統設定</Text>
+            )}
+            {photoPicker && (
+              <Pressable accessibilityRole="button" style={styles.permissionAction} disabled={requestingPermission} onPress={() => {void openPhotoLibrary();}}>
+                <Text style={styles.link}>從相簿匯入照片</Text>
+              </Pressable>
             )}
           </View>
         </ScrollView>
@@ -1821,10 +1864,12 @@ export function CameraScreen() {
           filterStrength
         }
         onSelectFilter={index => {
+          shutterFilter.current = {...shutterFilter.current, index};
           setFilterIndex(index);
           setActiveScenarioId(null);
         }}
         onFilterStrength={value => {
+          shutterFilter.current = {...shutterFilter.current, strength: value};
           setFilterStrength(value);
           setActiveScenarioId(null);
         }}
@@ -2043,12 +2088,14 @@ export function CameraScreen() {
         } else if (action.startsWith('filter/')) {
           const index = Number(action.slice(7));
           if (Number.isInteger(index) && index >= 0 && index < filters.length) {
+            shutterFilter.current = {...shutterFilter.current, index};
             setFilterIndex(index);
             setActiveScenarioId(null);
           }
         } else if (action.startsWith('strength/')) {
           const strength = Number(action.slice(9)) / 100;
           if (Number.isFinite(strength) && strength >= 0 && strength <= 1) {
+            shutterFilter.current = {...shutterFilter.current, strength};
             setFilterStrength(strength);
             setActiveScenarioId(null);
           }
@@ -2169,6 +2216,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  permissionAction: {minHeight: 44, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center'},
   link: {
     color: colors.primarySoft,
     fontSize: 14,

@@ -1,4 +1,5 @@
 import React from 'react';
+import type {SkImage} from '@shopify/react-native-skia';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {AccessibilityInfo, Animated, BackHandler, FlatList, Platform, StyleSheet} from 'react-native';
@@ -34,7 +35,9 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const remove = jest.fn();
   const subscription = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_, handler) => {back = handler as () => boolean; return {remove};});
   const noop = jest.fn();
+  const disposeFilterPreview = jest.fn();
   const props: React.ComponentProps<typeof CameraControls> = {
+    sampleFilterPreview: async () => ({dispose: disposeFilterPreview}) as unknown as SkImage,
     foodComposition: null, onFoodComposition: noop, cameraReady: true, cameraError: '', activeScenarioId: null,
     filterIndex: 0, filterStrength: 1, onSelectFilter: noop, onFilterStrength: jest.fn(),
     canUseFlash: true, flashEnabled: false, guideVisible: true, isCapturing: false, isDetecting: false,
@@ -112,8 +115,10 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(props.onSelectFilter).toHaveBeenLastCalledWith(2);
     await act(async () => {
       carousel.props.onScrollBeginDrag();
+      const countBeforeScroll = jest.mocked(props.onSelectFilter).mock.calls.length;
+      carousel.props.onScroll({nativeEvent: {contentOffset: {x: carousel.props.snapToInterval * 3}}});
       carousel.props.onScroll(snap);
-      expect(props.onSelectFilter).toHaveBeenLastCalledWith(4);
+      expect(props.onSelectFilter).toHaveBeenCalledTimes(countBeforeScroll);
       carousel.props.onScrollEndDrag(snap);
       carousel.props.onMomentumScrollEnd(snap);
     });
@@ -124,8 +129,19 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
       await new Promise<void>(resolve => setTimeout(() => resolve(), 150));
     });
     expect(props.onSelectFilter).toHaveBeenLastCalledWith(3);
+    const beforeResize = jest.mocked(props.onSelectFilter).mock.calls.length;
+    await act(async () => {
+      carousel.props.onScrollBeginDrag();
+      carousel.props.onScrollEndDrag(snap);
+      carousel.props.onLayout({nativeEvent: {layout: {width: 520}}});
+      carousel.props.onMomentumScrollEnd(snap);
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 150));
+    });
+    expect(props.onSelectFilter).toHaveBeenCalledTimes(beforeResize);
+    expect(disposeFilterPreview).not.toHaveBeenCalled();
     await act(async () => {button('收合面板').props.onPress();});
     expect(slider()).toBeUndefined();
+    expect(disposeFilterPreview).toHaveBeenCalledTimes(1);
     await act(async () => {button('構圖').props.onPress();});
     expect(button('大景小人')).toBeDefined();
     await act(async () => {button('美食構圖分類').props.onPress();});

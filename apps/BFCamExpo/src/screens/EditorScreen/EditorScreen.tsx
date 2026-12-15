@@ -1,3 +1,4 @@
+import {ColorSlider} from '../../components/Filters/ColorSlider';
 import {EditorToolRail} from '../../components/Filters/EditorToolRail';
 import {verticalStretchEffect} from '../../filters/verticalStretch';
 import {defaultVerticalStretch, hasVerticalStretch, previewStretchEdges, sourceStretchY, type VerticalStretch} from '../../filters/verticalStretchModel';
@@ -6,8 +7,8 @@ import {innerMouthContour, protectSkinMask} from '../../filters/skinMask';
 import {clipBrushToFeature, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, featheredSkinMask, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from '../../filters/skinMaskPath';
 import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, AppState, BackHandler, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
-import {BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage} from '@shopify/react-native-skia';
+import {ActivityIndicator, AppState, BackHandler, FlatList, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage, type SkImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronLeft, ChevronUp, Contrast, Crop, Droplets, EllipsisVertical, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {detectFaces} from '../../utils/faceDetection';
@@ -101,14 +102,33 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   const needsOriginal = !!previewPath && previewPath !== path
     && (previewImage?.width() !== sourceWidth || previewImage?.height() !== sourceHeight);
   const wantsOriginal = (inspectingOriginal || section === 'retouch') && needsOriginal && !originalUnavailable;
-  const originalImage = useImage(wantsOriginal ? `file://${path}` : null, () => {
-    setOriginalUnavailable(true);
-    if (!inspectingOriginal) return;
+  const [loadedOriginal, setLoadedOriginal] = useState<{path: string; image: SkImage} | null>(null);
+  useEffect(() => {
+    if (!wantsOriginal) {
+      setLoadedOriginal(null);
+      return;
+    }
+    let active = true;
+    void Skia.Data.fromURI(`file://${path}`).then(data => {
+      if (!active) return;
+      const decoded = Skia.Image.MakeImageFromEncoded(data);
+      if (decoded) setLoadedOriginal({path, image: decoded});
+      else setOriginalUnavailable(true);
+    }).catch(() => {
+      if (active) setOriginalUnavailable(true);
+    });
+    return () => {active = false;};
+  }, [path, wantsOriginal]);
+
+  useEffect(() => {
+    if (!originalUnavailable || !inspectingOriginal) return;
     setInspectingOriginal(false);
     setEditZoom(1);
     setEditPan({x: 0, y: 0});
     Alert.alert('無法載入原始像素');
-  });
+  }, [inspectingOriginal, originalUnavailable]);
+
+  const originalImage = wantsOriginal && loadedOriginal?.path === path ? loadedOriginal.image : null;
   const image = originalImage ?? previewImage;
   const loadingOriginal = wantsOriginal && !originalImage;
   const sourceImageWidth = sourceWidth ?? image?.width() ?? 0;
@@ -118,6 +138,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   const [undoStack, setUndoStack] = useState<EditState[]>([]);
   const [redoStack, setRedoStack] = useState<EditState[]>([]);
   const [editorToolLabel, setEditorToolLabel] = useState('');
+  const [colorDraft, setColorDraft] = useState<{target: 'strength' | AdjustmentKey; value: number} | null>(null);
   const [toolsExpanded, setToolsExpanded] = useState(false);
   const discardPromptOpen = useRef(false);
   const [faceAnalysis, setFaceAnalysis] = useState<'detecting' | 'ready' | 'empty' | 'error'>('detecting');
@@ -140,7 +161,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   editZoomRef.current = editZoom; editPanRef.current = editPan;
   const dragPanStart = useRef(editPan);
   const pinchStart = useRef({distance: 0, scale: 1, centerX: 0, centerY: 0, panX: 0, panY: 0});
-  const cropGestureStart = useRef({geometry: initialGeometry, distance: 0});
+  const cropGestureStart = useRef({original: null as EditState | null, geometry: initialGeometry, latest: initialGeometry, distance: 0, pinching: false});
   const strokeStart = useRef<RetouchPoint | null>(null);
   const draftWarpRef = useRef<ManualWarpStroke | null>(null);
   const [draftWarp, setDraftWarp] = useState<ManualWarpStroke | null>(null);
@@ -152,10 +173,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   const [category, setCategory] = useState('全部');
   const [favoriteFilterNames, setFavoriteFilterNames] = useState<string[]>([]);
   const [recentFilterNames, setRecentFilterNames] = useState<string[]>([]);
-  const [strengthBarWidth, setStrengthBarWidth] = useState(1);
   const [adjustmentTool, setAdjustmentTool] = useState<AdjustmentKey>('exposure');
-  const [adjustmentBarWidth, setAdjustmentBarWidth] = useState(0);
-  const adjustmentDragOrigin = useRef(0);
   const [cropBarWidths, setCropBarWidths] = useState<Partial<Record<'cropZoom' | 'cropOffsetX' | 'cropOffsetY' | 'straighten' | 'perspectiveVertical' | 'perspectiveHorizontal', number>>>({});
   const [comparing, setComparing] = useState(false);
   const [splitCompare, setSplitCompare] = useState(false);
@@ -188,7 +206,11 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   const [stretchDraft, setStretchDraft] = useState<VerticalStretch | null>(null);
   const verticalStretch = stretchDraft ?? geometry.verticalStretch ?? defaultVerticalStretch;
   const stretchToolOpen = toolsExpanded && section === 'stretch';
-  const matrix = useMemo(() => editMatrix(filterIndex, strength, adjustments), [adjustments, filterIndex, strength]);
+  const previewStrength = colorDraft?.target === 'strength' ? colorDraft.value : strength;
+  const previewAdjustments = useMemo(() => colorDraft && colorDraft.target !== 'strength'
+    ? {...adjustments, [colorDraft.target]: colorDraft.value} : adjustments, [adjustments, colorDraft]);
+  const matrix = useMemo(() => editMatrix(filterIndex, previewStrength, previewAdjustments), [filterIndex, previewAdjustments, previewStrength]);
+  useEffect(() => {setColorDraft(null);}, [section, toolsExpanded, adjustmentTool, filterStrengthOpen]);
   const retouchActive = toolsExpanded && section === 'retouch';
   const [previewHeight, setPreviewHeight] = useState(0);
   const sourceCropRect = useMemo(() => image && sourceImageWidth > 0 && sourceImageHeight > 0 ? positionedCropRect(sourceImageWidth, sourceImageHeight, geometry.cropAspect, geometry.rotation, geometry.cropZoom, geometry.cropOffsetX, geometry.cropOffsetY) : null, [geometry.cropAspect, geometry.cropOffsetX, geometry.cropOffsetY, geometry.cropZoom, geometry.rotation, image, sourceImageHeight, sourceImageWidth]);
@@ -389,7 +411,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   }, [path, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, hasUnsavedChanges]);
   const submittingExport = useRef(false);
   const submitExport = async (operation: 'save' | 'share') => {
-    if (saving || sharing || submittingExport.current) return;
+    if (saving || sharing || submittingExport.current || colorDraft) return;
     submittingExport.current = true;
     try {
       await saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()});
@@ -418,16 +440,8 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {requestCancel(); return true;});
     return () => subscription.remove();
   }, [requestCancel]);
-  const changeAdjustment = (key: AdjustmentKey, amount: number) => commit({...edit, adjustments: {...adjustments, [key]: Math.max(-1, Math.min(1, Math.round((adjustments[key] + amount) * 20) / 20))}});
-  const updateAdjustmentFromPosition = (key: AdjustmentKey, locationX: number) => {
-    const widthValue = Math.max(1, adjustmentBarWidth);
-    const value = Math.max(-1, Math.min(1, locationX / widthValue * 2 - 1));
-    setEdit(current => ({...current, adjustments: {...current.adjustments, [key]: value}}));
-  };
-  const beginAdjustmentDrag = (key: AdjustmentKey, locationX: number) => {
-    setUndoStack(stack => appendEditorHistory(stack, edit));
-    setRedoStack([]);
-    updateAdjustmentFromPosition(key, locationX);
+  const setAdjustment = (key: AdjustmentKey, value: number) => {
+    if (value !== adjustments[key]) commit({...edit, adjustments: {...adjustments, [key]: value}});
   };
   const updateCropFromPosition = (key: 'cropZoom' | 'cropOffsetX' | 'cropOffsetY' | 'perspectiveVertical' | 'perspectiveHorizontal', locationX: number) => {
     const ratio = Math.max(0, Math.min(1, locationX / Math.max(1, cropBarWidths[key] ?? 1)));
@@ -443,44 +457,68 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     setRedoStack([]);
     updateCropFromPosition(key, locationX);
   };
-  const cropGesture = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: event => {
-      const touches = event.nativeEvent.touches;
-      const distance = touches.length >= 2 ? Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY) : 0;
-      cropGestureStart.current = {geometry: edit.geometry, distance};
-      setUndoStack(stack => appendEditorHistory(stack, edit)); setRedoStack([]);
-    },
-    onPanResponderMove: (event, gesture) => {
-      if (!image || !previewMapping) return;
-      const touches = event.nativeEvent.touches;
-      if (touches.length >= 2) {
-        const distance = Math.hypot(touches[0].pageX - touches[1].pageX, touches[0].pageY - touches[1].pageY);
-        const start = cropGestureStart.current;
-        if (start.distance > 0) setEdit(current => ({...current, geometry: {...current.geometry, cropZoom: Math.max(1, Math.min(3, start.geometry.cropZoom * distance / start.distance))}}));
-        return;
+  const cropGesture = useMemo(() => {
+    const pinchDistance = ([first, second]: ReadonlyArray<{pageX: number; pageY: number}>) =>
+      first && second ? Math.hypot(first.pageX - second.pageX, first.pageY - second.pageY) : 0;
+
+    const beginPinch = (distance: number) => {
+      const start = cropGestureStart.current;
+      start.geometry = start.latest;
+      start.distance = distance;
+      start.pinching = true;
+    };
+
+    const applyGeometry = (geometry: PhotoGeometry) => {
+      const start = cropGestureStart.current;
+      if (start.latest.cropZoom === geometry.cropZoom &&
+          start.latest.cropOffsetX === geometry.cropOffsetX &&
+          start.latest.cropOffsetY === geometry.cropOffsetY) return;
+      const original = start.original;
+      if (original) {
+        start.original = null;
+        setUndoStack(stack => appendEditorHistory(stack, original));
+        setRedoStack([]);
       }
-      const start = cropGestureStart.current.geometry;
-      const offsets = repositionCropFromDisplayDrag(start, sourceImageWidth, sourceImageHeight, gesture.dx, gesture.dy, previewMapping.scale);
-      setEdit(current => ({...current, geometry: {...current.geometry, ...offsets}}));
-    },
-  }), [edit, image, previewMapping, sourceImageHeight, sourceImageWidth]);
+      start.latest = geometry;
+      setEdit(current => ({...current, geometry}));
+    };
+
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: event => {
+        const distance = pinchDistance(event.nativeEvent.touches);
+        cropGestureStart.current = {
+          original: edit, geometry: edit.geometry, latest: edit.geometry, distance, pinching: distance > 0,
+        };
+      },
+      onPanResponderStart: event => {
+        const distance = pinchDistance(event.nativeEvent.touches);
+        if (!cropGestureStart.current.pinching && distance > 0) beginPinch(distance);
+      },
+      onPanResponderMove: (event, gesture) => {
+        if (!image || !previewMapping) return;
+        const start = cropGestureStart.current;
+        const distance = pinchDistance(event.nativeEvent.touches);
+        if (distance > 0) {
+          if (!start.pinching) beginPinch(distance);
+          applyGeometry({...start.latest, cropZoom: zoomFromPinch(start.geometry.cropZoom, start.distance, distance, 3)});
+        } else if (!start.pinching) {
+          const origin = start.geometry;
+          const offsets = repositionCropFromDisplayDrag(origin, sourceImageWidth, sourceImageHeight, gesture.dx, gesture.dy, previewMapping.scale);
+          applyGeometry({...origin, ...offsets});
+        }
+      },
+    });
+  }, [edit, image, previewMapping, sourceImageHeight, sourceImageWidth]);
   const undo = () => {const previous = undoStack[undoStack.length - 1]; if (!previous) return; setUndoStack(stack => stack.slice(0, -1)); setRedoStack(stack => [edit, ...stack].slice(0, 30)); setEdit(previous);};
   const redo = () => {const next = redoStack[0]; if (!next) return; setRedoStack(stack => stack.slice(1)); setUndoStack(stack => appendEditorHistory(stack, edit)); setEdit(next);};
   const closeMore = () => {
     setShowMore(false);
     setConfirmingReset(false);
   };
-  const updateStrengthFromPosition = (locationX: number) => setEdit(current => ({...current, strength: Math.max(0, Math.min(1, locationX / strengthBarWidth))}));
-  const beginStrengthDrag = (locationX: number) => {
-    setUndoStack(stack => appendEditorHistory(stack, edit));
-    setRedoStack([]);
-    updateStrengthFromPosition(locationX);
-  };
-  const adjustStrength = (delta: number) => commit({...edit, strength: Math.max(0, Math.min(1, Math.round((strength + delta) * 20) / 20))});
   const selectFilter = (index: number) => {
-    commit({...edit, filterIndex: index, strength: index !== 0 && index !== filterIndex && strength === 0 ? 1 : strength});
+    if (index !== filterIndex) commit({...edit, filterIndex: index, strength: index !== 0 && strength === 0 ? 1 : strength});
     const next = [filters[index].name, ...recentFilterNames.filter(name => name !== filters[index].name)].slice(0, 12);
     setRecentFilterNames(next); AsyncStorage.setItem(RECENT_FILTERS_KEY, JSON.stringify(next)).catch(() => undefined);
   };
@@ -543,88 +581,104 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     const sourcePoint = mapOutputPointToReshapeSource(outputPoint, retouchSettings.faces, edit.warpStrokes);
     return {x: Math.max(0, Math.min(sourceImageWidth, sourcePoint.x)), y: Math.max(0, Math.min(sourceImageHeight, sourcePoint.y))};
   }, [previewStretchEnabled, stretchWindow, cropPreview.height, cropPreview.width, edit.warpStrokes, geometry.mirrored, geometry.rotation, geometry.straighten, image, inversePreviewPerspectiveMatrix, previewCanvasHeight, previewCanvasWidth, previewMapping, retouchSettings.faces, sourceImageHeight, sourceImageWidth, straightenScale]);
-  const healGesture = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: () => true,
-    onPanResponderGrant: event => {
-      healGestureMoved.current = false;
-      pinchStart.current.distance = 0;
+  const healGesture = useMemo(() => {
+    const cancelStrokeForPinch = (touchCount: number) => {
+      healGestureMoved.current = true;
       strokeStart.current = null;
-      const pan = editPanRef.current;
-      dragPanStart.current = pan;
-      draftBrushRef.current = null; setDraftBrush(null); setBrushCursor(null); draftWarpRef.current = null; setDraftWarp(null); draftErasePointsRef.current = [];
-      const touches = event.nativeEvent.touches;
-      if (touches.length >= 2) {const dx = touches[0].pageX - touches[1].pageX; const dy = touches[0].pageY - touches[1].pageY; pinchStart.current = {distance: Math.hypot(dx, dy), scale: editZoomRef.current, centerX: (touches[0].pageX + touches[1].pageX) / 2, centerY: (touches[0].pageY + touches[1].pageY) / 2, panX: editPanRef.current.x, panY: editPanRef.current.y}; healGestureMoved.current = true; return;}
-      if (!retouchActive) return;
-      const point = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
-      strokeStart.current = point;
-      setBrushCursor(point);
-      if (point && retouchTool === 'eraser') draftErasePointsRef.current = [point];
-      const selectedBrush = brushTool(retouchTool);
-      if (point && selectedBrush && image) {
-        const stroke = {tool: selectedBrush, points: [point], radius: sourceImageWidth * manualBrushSize, strength: manualStrength};
-        draftBrushRef.current = stroke;
-        setDraftBrush(stroke);
-      }
-    },
-    onPanResponderMove: (event, gesture) => {
-      const touches = event.nativeEvent.touches;
-      if (touches.length >= 2) {
-        draftBrushRef.current = cancelDraftBrushForTouches(draftBrushRef.current, touches.length); setDraftBrush(draftBrushRef.current); setBrushCursor(null); draftWarpRef.current = null; setDraftWarp(null); draftErasePointsRef.current = [];
-        const dx = touches[0].pageX - touches[1].pageX; const dy = touches[0].pageY - touches[1].pageY; const distance = Math.hypot(dx, dy); const centerX = (touches[0].pageX + touches[1].pageX) / 2; const centerY = (touches[0].pageY + touches[1].pageY) / 2; if (pinchStart.current.distance <= 0) pinchStart.current = {distance, scale: editZoomRef.current, centerX, centerY, panX: editPanRef.current.x, panY: editPanRef.current.y}; const nextZoom = zoomFromPinch(pinchStart.current.scale, pinchStart.current.distance, distance, maxEditZoom); setEditZoom(nextZoom); setEditPan(clampEditorPan(pinchStart.current.panX + centerX - pinchStart.current.centerX, pinchStart.current.panY + centerY - pinchStart.current.centerY, nextZoom, cropPreview.width, cropPreview.height, maxEditZoom)); healGestureMoved.current = true; return;}
-      if (healGestureMoved.current) return;
-      if (!retouchActive) {
-        const start = dragPanStart.current;
-        setEditPan(clampEditorPan(start.x + gesture.dx, start.y + gesture.dy, editZoomRef.current, cropPreview.width, cropPreview.height, maxEditZoom));
-        return;
-      }
-      const point = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
-      setBrushCursor(point);
-      if (point && retouchTool === 'eraser') draftErasePointsRef.current = [...draftErasePointsRef.current, point];
-      const selectedWarp = warpTool(retouchTool);
-      if (selectedWarp && strokeStart.current && point && image && previewMapping) {
-        const radius = Math.max(sourceImageWidth * manualBrushSize * 1.8, 36 / (previewMapping.scale * editZoomRef.current));
-        const next = makeWarpStroke(selectedWarp, strokeStart.current, point, radius, manualStrength);
-        draftWarpRef.current = next; setDraftWarp(next);
-      }
-      if (point && draftBrushRef.current) {
-        const next = appendBrushPoint(draftBrushRef.current, point);
-        draftBrushRef.current = next;
-        setDraftBrush(next);
-      }
-    },
-    onPanResponderRelease: event => {
-      pinchStart.current.distance = 0;
-      setDraftWarp(null); setBrushCursor(null);
-      if (!retouchActive || healGestureMoved.current) {draftBrushRef.current = null; setDraftBrush(null); strokeStart.current = null; return;}
-      const end = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
-      const selectedWarp = warpTool(retouchTool);
-      if (strokeStart.current && selectedWarp && end && image && previewMapping) {
-        const stroke = draftWarpRef.current ?? makeWarpStroke(selectedWarp, strokeStart.current, end, Math.max(sourceImageWidth * manualBrushSize * 1.8, 36 / (previewMapping.scale * editZoomRef.current)), manualStrength);
-        if (selectedWarp === 'largeEyes' || selectedWarp === 'smallNose' || Math.hypot(stroke.dx, stroke.dy) > 0) commit({...edit, warpStrokes: [...edit.warpStrokes, stroke]});
-      }
-      else if (draftBrushRef.current) {
-        commit({...edit, brushStrokes: commitDraftBrush(edit.brushStrokes, draftBrushRef.current)});
-      }
-      else if (retouchTool === 'eraser' && draftErasePointsRef.current.length && image) {
-        const radius = sourceImageWidth * manualBrushSize;
-        const manualEdits = {brushStrokes: edit.brushStrokes, healSpots: edit.healSpots, warpStrokes: edit.warpStrokes};
-        const erased = eraseManualRetouch(manualEdits, draftErasePointsRef.current, radius);
-        if (erased !== manualEdits) commit({...edit, ...erased});
-      }
-      else if (end && retouchTool === 'heal' && image) {
-        if (pickingHealSource || !healSource) {
-          const radius = sourceImageWidth * healBrushSize;
-          setHealSource({x: Math.max(radius, Math.min(sourceImageWidth - radius, end.x)), y: Math.max(radius, Math.min(sourceImageHeight - radius, end.y))});
-          setPickingHealSource(false);
+      draftBrushRef.current = cancelDraftBrushForTouches(draftBrushRef.current, touchCount);
+      setDraftBrush(draftBrushRef.current);
+      setBrushCursor(null);
+      draftWarpRef.current = null;
+      setDraftWarp(null);
+      draftErasePointsRef.current = [];
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: event => {
+        healGestureMoved.current = false;
+        pinchStart.current.distance = 0;
+        strokeStart.current = null;
+        const pan = editPanRef.current;
+        dragPanStart.current = pan;
+        draftBrushRef.current = null; setDraftBrush(null); setBrushCursor(null); draftWarpRef.current = null; setDraftWarp(null); draftErasePointsRef.current = [];
+        const touches = event.nativeEvent.touches;
+        if (touches.length >= 2) {const dx = touches[0].pageX - touches[1].pageX; const dy = touches[0].pageY - touches[1].pageY; pinchStart.current = {distance: Math.hypot(dx, dy), scale: editZoomRef.current, centerX: (touches[0].pageX + touches[1].pageX) / 2, centerY: (touches[0].pageY + touches[1].pageY) / 2, panX: editPanRef.current.x, panY: editPanRef.current.y}; healGestureMoved.current = true; return;}
+        if (!retouchActive) return;
+        const point = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
+        strokeStart.current = point;
+        setBrushCursor(point);
+        if (point && retouchTool === 'eraser') draftErasePointsRef.current = [point];
+        const selectedBrush = brushTool(retouchTool);
+        if (point && selectedBrush && image) {
+          const stroke = {tool: selectedBrush, points: [point], radius: sourceImageWidth * manualBrushSize, strength: manualStrength};
+          draftBrushRef.current = stroke;
+          setDraftBrush(stroke);
         }
-        else commit({...edit, healSpots: [...edit.healSpots, {...end, sourceX: healSource.x, sourceY: healSource.y, radius: sourceImageWidth * healBrushSize, strength: manualStrength}]});
-      }
-      draftBrushRef.current = null; setDraftBrush(null); draftErasePointsRef.current = []; strokeStart.current = null;
-    },
-    onPanResponderTerminate: () => {pinchStart.current.distance = 0; draftBrushRef.current = null; setDraftBrush(null); setBrushCursor(null); draftErasePointsRef.current = []; strokeStart.current = null; draftWarpRef.current = null; setDraftWarp(null);},
-    onPanResponderTerminationRequest: () => false,
-  }), [maxEditZoom, commit, cropPreview.height, cropPreview.width, edit, healBrushSize, healSource, image, manualBrushSize, manualStrength, pickingHealSource, previewMapping, retouchActive, retouchTool, screenToSource, sourceImageHeight, sourceImageWidth]);
+      },
+      onPanResponderStart: event => {
+        const touchCount = event.nativeEvent.touches.length;
+        if (touchCount >= 2 && !healGestureMoved.current) cancelStrokeForPinch(touchCount);
+      },
+      onPanResponderMove: (event, gesture) => {
+        const touches = event.nativeEvent.touches;
+        if (touches.length >= 2) {
+          if (!healGestureMoved.current) cancelStrokeForPinch(touches.length);
+          const dx = touches[0].pageX - touches[1].pageX; const dy = touches[0].pageY - touches[1].pageY; const distance = Math.hypot(dx, dy); const centerX = (touches[0].pageX + touches[1].pageX) / 2; const centerY = (touches[0].pageY + touches[1].pageY) / 2; if (pinchStart.current.distance <= 0) pinchStart.current = {distance, scale: editZoomRef.current, centerX, centerY, panX: editPanRef.current.x, panY: editPanRef.current.y}; const nextZoom = zoomFromPinch(pinchStart.current.scale, pinchStart.current.distance, distance, maxEditZoom); setEditZoom(nextZoom); setEditPan(clampEditorPan(pinchStart.current.panX + centerX - pinchStart.current.centerX, pinchStart.current.panY + centerY - pinchStart.current.centerY, nextZoom, cropPreview.width, cropPreview.height, maxEditZoom)); healGestureMoved.current = true; return;}
+        if (healGestureMoved.current) return;
+        if (!retouchActive) {
+          const start = dragPanStart.current;
+          setEditPan(clampEditorPan(start.x + gesture.dx, start.y + gesture.dy, editZoomRef.current, cropPreview.width, cropPreview.height, maxEditZoom));
+          return;
+        }
+        const point = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
+        setBrushCursor(point);
+        if (point && retouchTool === 'eraser') draftErasePointsRef.current = [...draftErasePointsRef.current, point];
+        const selectedWarp = warpTool(retouchTool);
+        if (selectedWarp && strokeStart.current && point && image && previewMapping) {
+          const radius = Math.max(sourceImageWidth * manualBrushSize * 1.8, 36 / (previewMapping.scale * editZoomRef.current));
+          const next = makeWarpStroke(selectedWarp, strokeStart.current, point, radius, manualStrength);
+          draftWarpRef.current = next; setDraftWarp(next);
+        }
+        if (point && draftBrushRef.current) {
+          const next = appendBrushPoint(draftBrushRef.current, point);
+          draftBrushRef.current = next;
+          setDraftBrush(next);
+        }
+      },
+      onPanResponderRelease: event => {
+        pinchStart.current.distance = 0;
+        setDraftWarp(null); setBrushCursor(null);
+        if (!retouchActive || healGestureMoved.current) {draftBrushRef.current = null; setDraftBrush(null); strokeStart.current = null; return;}
+        const end = screenToSource(event.nativeEvent.locationX, event.nativeEvent.locationY);
+        const selectedWarp = warpTool(retouchTool);
+        if (strokeStart.current && selectedWarp && end && image && previewMapping) {
+          const stroke = draftWarpRef.current ?? makeWarpStroke(selectedWarp, strokeStart.current, end, Math.max(sourceImageWidth * manualBrushSize * 1.8, 36 / (previewMapping.scale * editZoomRef.current)), manualStrength);
+          if (selectedWarp === 'largeEyes' || selectedWarp === 'smallNose' || Math.hypot(stroke.dx, stroke.dy) > 0) commit({...edit, warpStrokes: [...edit.warpStrokes, stroke]});
+        }
+        else if (draftBrushRef.current) {
+          commit({...edit, brushStrokes: commitDraftBrush(edit.brushStrokes, draftBrushRef.current)});
+        }
+        else if (retouchTool === 'eraser' && draftErasePointsRef.current.length && image) {
+          const radius = sourceImageWidth * manualBrushSize;
+          const manualEdits = {brushStrokes: edit.brushStrokes, healSpots: edit.healSpots, warpStrokes: edit.warpStrokes};
+          const erased = eraseManualRetouch(manualEdits, draftErasePointsRef.current, radius);
+          if (erased !== manualEdits) commit({...edit, ...erased});
+        }
+        else if (end && retouchTool === 'heal' && image) {
+          if (pickingHealSource || !healSource) {
+            const radius = sourceImageWidth * healBrushSize;
+            setHealSource({x: Math.max(radius, Math.min(sourceImageWidth - radius, end.x)), y: Math.max(radius, Math.min(sourceImageHeight - radius, end.y))});
+            setPickingHealSource(false);
+          }
+          else commit({...edit, healSpots: [...edit.healSpots, {...end, sourceX: healSource.x, sourceY: healSource.y, radius: sourceImageWidth * healBrushSize, strength: manualStrength}]});
+        }
+        draftBrushRef.current = null; setDraftBrush(null); draftErasePointsRef.current = []; strokeStart.current = null;
+      },
+      onPanResponderTerminate: () => {pinchStart.current.distance = 0; draftBrushRef.current = null; setDraftBrush(null); setBrushCursor(null); draftErasePointsRef.current = []; strokeStart.current = null; draftWarpRef.current = null; setDraftWarp(null);},
+      onPanResponderTerminationRequest: () => false,
+    });
+  }, [maxEditZoom, commit, cropPreview.height, cropPreview.width, edit, healBrushSize, healSource, image, manualBrushSize, manualStrength, pickingHealSource, previewMapping, retouchActive, retouchTool, screenToSource, sourceImageHeight, sourceImageWidth]);
   const button = (label: string, onPress: () => void, selected = false, disabled = false, Icon?: LucideIcon) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}}
       disabled={disabled} onPress={() => {if (Icon) setEditorToolLabel(label); onPress();}} style={[styles.button, Icon && styles.iconButton, selected && styles.selected, disabled && styles.disabled]}>
@@ -639,7 +693,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     return <View style={styles.cropSliderRow}><View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>{label}</Text><Text style={styles.sliderValue}>{display}</Text></View><View accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{min: key === 'cropZoom' ? 100 : -100, max: key === 'cropZoom' ? 300 : 100, now: Math.round(value * 100)}} accessibilityActions={[{name: 'increment', label: '增加'}, {name: 'decrement', label: '減少'}]} onAccessibilityAction={event => commit({...edit, geometry: {...geometry, [key]: key === 'cropZoom' ? Math.max(1, Math.min(3, value + (event.nativeEvent.actionName === 'increment' ? step : -step))) : Math.max(-1, Math.min(1, value + (event.nativeEvent.actionName === 'increment' ? step : -step)))}})} onLayout={event => setCropBarWidths(current => ({...current, [key]: Math.max(1, event.nativeEvent.layout.width)}))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => beginCropDrag(key, event.nativeEvent.locationX)} onResponderMove={event => updateCropFromPosition(key, event.nativeEvent.locationX)} style={styles.adjustmentSlider}><View pointerEvents="none" style={styles.adjustmentTrack} /><View pointerEvents="none" style={[styles.strengthFill, {width: `${ratio * 100}%`}]} /><View pointerEvents="none" style={[styles.adjustmentThumb, {left: `${ratio * 100}%`}]} /></View></View>;
   };
   const editorTab = (label: string, Icon: LucideIcon, onPress: () => void, selected: boolean, sectionTab = false) => (
-    <Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected}}
+    <Pressable accessibilityRole={sectionTab ? 'tab' : 'button'} accessibilityLabel={label} accessibilityState={{selected}}
       onPress={() => {
         setEditorToolLabel(sectionTab ? '' : label);
         onPress();
@@ -738,8 +792,8 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
         <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>編輯照片</Text>
       </View>
       <View style={styles.headerActions}>
-        {button(sharing ? '準備中…' : '分享', () => {void submitExport('share');}, false, saving || sharing || !image)}
-        {button(saving ? '儲存中…' : saveLabel, () => {void submitExport('save');}, true, saving || sharing || !image)}
+        {button(sharing ? '準備中…' : '分享', () => {void submitExport('share');}, false, saving || sharing || !image || !!colorDraft)}
+        {button(saving ? '儲存中…' : saveLabel, () => {void submitExport('save');}, true, saving || sharing || !image || !!colorDraft)}
       </View>
     </View>
     <Modal visible={showMore || showExportSettings} transparent animationType="fade" onRequestClose={showExportSettings ? () => setShowExportSettings(false) : closeMore}>
@@ -872,10 +926,10 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     </View>}
     <View style={styles.compareRow}>
       <View style={styles.headerHistory}>
-        <Pressable accessibilityRole="button" accessibilityLabel="復原" accessibilityState={{disabled: !undoStack.length}} disabled={!undoStack.length} onPress={() => {undo(); setEditorToolLabel('復原');}} style={[styles.headerIcon, !undoStack.length && styles.disabled]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="復原" accessibilityState={{disabled: !undoStack.length || !!colorDraft}} disabled={!undoStack.length || !!colorDraft} onPress={() => {undo(); setEditorToolLabel('復原');}} style={[styles.headerIcon, !undoStack.length && styles.disabled]}>
           <Undo2 size={18} color={colors.text} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="重做" accessibilityState={{disabled: !redoStack.length}} disabled={!redoStack.length} onPress={() => {redo(); setEditorToolLabel('重做');}} style={[styles.headerIcon, !redoStack.length && styles.disabled]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="重做" accessibilityState={{disabled: !redoStack.length || !!colorDraft}} disabled={!redoStack.length || !!colorDraft} onPress={() => {redo(); setEditorToolLabel('重做');}} style={[styles.headerIcon, !redoStack.length && styles.disabled]}>
           <Redo2 size={18} color={colors.text} />
         </Pressable>
       </View>
@@ -906,26 +960,32 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
           <SlidersHorizontal size={16} color={colors.text} />
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.filters}>{visibleFilters.map(filter => {const index = filters.indexOf(filter); const favorite = favoriteFilterNames.includes(filter.name); return <Pressable key={filter.name} accessibilityRole="button" accessibilityLabel={`${filter.name}${favorite ? '，已收藏' : ''}`} accessibilityHint="長按切換收藏" accessibilityState={{selected: filterIndex === index}} onPress={() => selectFilter(index)} onLongPress={() => toggleFavoriteFilter(filter.name)} style={[styles.filterCard, filterIndex === index && styles.selected]}><Text style={styles.filterFavorite}>{favorite ? '★' : '☆'}</Text><View style={styles.filterSwatch}>{image ? <Canvas style={StyleSheet.absoluteFill}>{<SkiaImage image={image} x={0} y={0} width={50} height={36} fit="cover"><ColorMatrix matrix={filterMatrix(index, index === filterIndex ? strength : strength || 1)} /></SkiaImage>}</Canvas> : <Text style={styles.filterPlaceholder}>{filter.name.slice(0, 1)}</Text>}</View><Text style={styles.buttonText}>{filter.name}</Text></Pressable>;})}</ScrollView>
+      <FlatList horizontal style={styles.toolScroll} contentContainerStyle={styles.filters}
+        initialNumToRender={6} maxToRenderPerBatch={4} windowSize={5}
+        data={visibleFilters} keyExtractor={filter => filter.name}
+        renderItem={({item: filter}) => {
+          const index = filters.indexOf(filter);
+          const favorite = favoriteFilterNames.includes(filter.name);
+          return <Pressable accessibilityRole="button" accessibilityLabel={`${filter.name}${favorite ? '，已收藏' : ''}`}
+            accessibilityHint="長按切換收藏" accessibilityState={{selected: filterIndex === index}}
+            onPress={() => selectFilter(index)} onLongPress={() => toggleFavoriteFilter(filter.name)}
+            style={[styles.filterCard, filterIndex === index && styles.selected]}>
+            <Text style={styles.filterFavorite}>{favorite ? '★' : '☆'}</Text>
+            <View style={styles.filterSwatch}>
+              {image ? <Canvas style={StyleSheet.absoluteFill}>
+                <SkiaImage image={image} x={0} y={0} width={50} height={36} fit="cover">
+                  <ColorMatrix matrix={filterMatrix(index, index === filterIndex ? previewStrength : previewStrength || 1)} />
+                </SkiaImage>
+              </Canvas> : <Text style={styles.filterPlaceholder}>{filter.name.slice(0, 1)}</Text>}
+            </View>
+            <Text style={styles.buttonText}>{filter.name}</Text>
+          </Pressable>;
+        }} />
       {filterStrengthOpen && filterIndex !== 0 && <View style={styles.strengthControl}>
-        <Text style={styles.adjustValue}>濾鏡強度 {Math.round(strength * 100)}%</Text>
-        <View
-          accessibilityRole="adjustable"
-          accessibilityLabel="濾鏡強度"
-          accessibilityState={{disabled: filterIndex === 0}}
-          accessibilityValue={{min: 0, max: 100, now: Math.round(strength * 100), text: `${Math.round(strength * 100)}%`}}
-          accessibilityActions={[{name: 'increment', label: '增加 5%'}, {name: 'decrement', label: '減少 5%'}]}
-          onAccessibilityAction={event => {if (filterIndex !== 0) adjustStrength(event.nativeEvent.actionName === 'increment' ? .05 : -.05);}}
-          onLayout={event => setStrengthBarWidth(Math.max(1, event.nativeEvent.layout.width))}
-          onStartShouldSetResponder={() => filterIndex !== 0}
-          onMoveShouldSetResponder={() => filterIndex !== 0}
-          onResponderGrant={event => beginStrengthDrag(event.nativeEvent.locationX)}
-          onResponderMove={event => updateStrengthFromPosition(event.nativeEvent.locationX)}
-          pointerEvents={filterIndex === 0 ? 'none' : 'auto'}
-          style={[styles.strengthBar, filterIndex === 0 && styles.disabled]}>
-          <View pointerEvents="none" style={[styles.strengthFill, {width: `${strength * 100}%`}]} />
-          <View pointerEvents="none" style={[styles.strengthThumb, {left: `${strength * 100}%`}]} />
-        </View>
+        <Text style={styles.adjustValue}>濾鏡強度 {Math.round(previewStrength * 100)}%</Text>
+        <ColorSlider label="濾鏡強度" value={previewStrength}
+          onPreview={value => setColorDraft(value === null ? null : {target: 'strength', value})}
+          onCommit={value => {if (value !== strength) commit({...edit, strength: value});}} />
       </View>}
     </ScrollView> : section === 'retouch' ? <View style={styles.retouchTools}>
       <View style={styles.retouchToolbar}>
@@ -995,38 +1055,20 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
       <View style={styles.adjustmentCard}>
         <View style={styles.sliderLabelRow}>
           <Text style={styles.adjustmentName}>{adjustmentLabels[adjustmentTool]}</Text>
-          <Text style={styles.adjustValue}>{Math.round(adjustments[adjustmentTool] * 100)}%</Text>
+          <Text style={styles.adjustValue}>{Math.round(previewAdjustments[adjustmentTool] * 100)}%</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`重設${adjustmentLabels[adjustmentTool]}`}
             disabled={adjustments[adjustmentTool] === 0}
-            onPress={() => changeAdjustment(adjustmentTool, -adjustments[adjustmentTool])}
+            onPress={() => setAdjustment(adjustmentTool, 0)}
             style={[styles.sliderReset, adjustments[adjustmentTool] === 0 && styles.disabled]}>
             <Text style={styles.sliderResetText}>重設</Text>
           </Pressable>
         </View>
-        <View
-          accessibilityRole="adjustable"
-          accessibilityLabel={adjustmentLabels[adjustmentTool]}
-          accessibilityValue={{min: -100, max: 100, now: Math.round(adjustments[adjustmentTool] * 100)}}
-          accessibilityActions={[{name: 'increment', label: '增加 5%'}, {name: 'decrement', label: '減少 5%'}]}
-          onAccessibilityAction={event => changeAdjustment(adjustmentTool, event.nativeEvent.actionName === 'increment' ? .05 : -.05)}
-          onLayout={event => setAdjustmentBarWidth(event.nativeEvent.layout.width)}
-          onStartShouldSetResponder={() => adjustmentBarWidth > 0}
-          onResponderGrant={event => {
-            const {locationX, pageX} = event.nativeEvent;
-            adjustmentDragOrigin.current = pageX - locationX;
-            beginAdjustmentDrag(adjustmentTool, locationX);
-          }}
-          onResponderMove={event => updateAdjustmentFromPosition(adjustmentTool, event.nativeEvent.pageX - adjustmentDragOrigin.current)}
-          style={styles.adjustmentSlider}>
-          <View pointerEvents="none" style={styles.adjustmentTrack} />
-          <View pointerEvents="none" style={[
-            styles.adjustmentFill,
-            {left: `${50 + Math.min(0, adjustments[adjustmentTool]) * 50}%`, width: `${Math.abs(adjustments[adjustmentTool]) * 50}%`},
-          ]} />
-          <View pointerEvents="none" style={[styles.adjustmentThumb, {left: `${(adjustments[adjustmentTool] + 1) * 50}%`}]} />
-        </View>
+        <ColorSlider key={adjustmentTool} label={adjustmentLabels[adjustmentTool]} min={-1}
+          value={previewAdjustments[adjustmentTool]}
+          onPreview={value => setColorDraft(value === null ? null : {target: adjustmentTool, value})}
+          onCommit={value => setAdjustment(adjustmentTool, value)} />
       </View>
     </View> : section === 'stretch' ? <VerticalStretchControls value={verticalStretch}
       onPreview={setStretchDraft} onCommit={commitStretch} /> : <View style={styles.cropTools}>
@@ -1046,7 +1088,10 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
             const label = aspect === 'original' ? '原始比例' : aspect;
             return <Pressable key={aspect} accessibilityRole="button" accessibilityLabel={label}
               accessibilityState={{selected}} style={[styles.aspectOption, selected && styles.selected]}
-              onPress={() => {setEditorToolLabel(label); commit({...edit, geometry: {...geometry, cropAspect: aspect, cropZoom: 1, cropOffsetX: 0, cropOffsetY: 0}});}}>
+              onPress={() => {
+                setEditorToolLabel(label);
+                if (!selected) commit({...edit, geometry: {...geometry, cropAspect: aspect}});
+              }}>
               <View style={[styles.aspectIcon, {
                 width: 18 * Math.min(1, ratio), height: 18 / Math.max(1, ratio),
                 borderColor: selected ? colors.primarySoft : colors.textSecondary,
@@ -1140,8 +1185,8 @@ const styles = StyleSheet.create({
   buttonText: {color: colors.text, fontSize: 12, fontWeight: '600'},
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
   disabled: {opacity: .4},
-  compareRow: {height: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  compare: {paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
+  compareRow: {minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  compare: {minWidth: 44, minHeight: 44, flexShrink: 1, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
   status: {color: colors.textSecondary, fontSize: 12},
   statusPill: {paddingHorizontal: 11, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: 'rgba(255,255,255,0.055)'},
   splitCompareBar: {flex: 1, maxWidth: 120, height: 44, justifyContent: 'center', marginHorizontal: 8},
@@ -1149,7 +1194,7 @@ const styles = StyleSheet.create({
   splitCompareThumb: {position: 'absolute', marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary},
   filterHeader: {flexDirection: 'row', alignItems: 'center', paddingRight: 8},
   filterCategoryScroll: {flex: 1},
-  filterStrengthButton: {minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
+  filterStrengthButton: {minWidth: 44, minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
   categories: {flexGrow: 1, gap: 6, paddingHorizontal: 8, paddingVertical: 3},
   category: {flexGrow: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 15, backgroundColor: '#20262C', borderWidth: 1, borderColor: '#343C43'},
   filters: {flexGrow: 1, justifyContent: 'space-evenly', gap: 9, paddingHorizontal: 14, paddingVertical: 7},

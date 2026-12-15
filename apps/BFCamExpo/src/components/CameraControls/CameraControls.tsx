@@ -333,6 +333,7 @@ export function CameraControls(
     if (Number.isFinite(value)) props.onFilterStrength(Math.round(Math.max(0, Math.min(1, value)) * 100) / 100);
   };
   const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
+  useEffect(() => () => {filterPreview?.dispose();}, [filterPreview]);
   const {filterPreviewCameraKey, sampleFilterPreview} = props;
 
   useEffect(() => {
@@ -341,6 +342,7 @@ export function CameraControls(
     let active = true;
     void sampleFilterPreview().then(image => {
       if (active) setFilterPreview(image);
+      else image?.dispose();
     }).catch(() => undefined);
     return () => {active = false;};
   }, [filterPreviewCameraKey, panel, sampleFilterPreview]);
