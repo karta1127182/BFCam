@@ -837,3 +837,8 @@ CAM-006、CAM-008、CMP-007，相關 CAM-003、CAM-004、CMP-006。TypeScript �
 - 主要 REL-003、EDT-002，相關 EDT-001／003／004／009、CAM-001／003／008／011。台灣 App Store 公開目錄已核對 1.0 上架。
 - iOS TypeScript 與 23 項編輯器／功能回歸通過。正式封存核對 `com.bfcam.expo`、1.0.1（44）及既有簽章，App Store Connect 接收上傳。部分第三方框架 dSYM 未上傳。
 - App Store Connect 已將建置 44 關聯至 iOS 1.0.1，並確認提交 1 個項目。版本目前等待審查，核准後自動發佈。本次正式封存未安裝至實機。
+
+## 2026-12-15 iOS 正式建置 1.0.1（45）
+
+- SYS-002、REL-003，相關 CAM-011、EDT-004、OUT-001。以 `2ca9f6b` 封存。已核對套件識別、版號、系統顯示名稱、啟動 storyboard、三組圖示解析度與封存簽章。
+- App Store Connect 接收建置 45。部分第三方框架 dSYM 未上傳。裝置冷啟動待驗，此次上傳未更換既有送審建置。

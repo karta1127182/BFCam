@@ -103,3 +103,5 @@
 - **iPhone 的 Expo 畫面排查**。開發版設定啟動到 Launcher。iPhone 主畫面名稱仍為 BFCamExpo，理由是原生顯示名稱與 Expo 設定沿用專案舊名。缺少原生模組時則顯示 App 自訂的「請使用 BFCam 開發版」提示。尚未確認手機上出現的是哪一種。
 
 - **iPhone 啟動品牌（SYS-002，相關 REL-003）**。查到舊啟動畫面使用的 PNG 與 Expo 標誌檔案雜湊完全一致。已將啟動畫面改為黑底與金色 B 相機圖示，iPhone 主畫面名稱對齊 Android 的「BFCam-男友相機」。獨立目錄 iOS prebuild 與本機原生資源檢查通過。待以新正式建置在 iPhone 冷啟動確認。
+
+- **正式建置交付（SYS-002、REL-003）**。以 `2ca9f6b` 封存的 iOS 1.0.1（45）包含 BFCam 啟動畫面與顯示名稱。簽章與封存資源驗證通過，App Store Connect 接收上傳。尚待指定正式版送審與實機冷啟動。
