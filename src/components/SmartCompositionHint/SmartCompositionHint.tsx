@@ -3,10 +3,10 @@ import React from 'react';
 import {StyleSheet} from 'react-native';
 import {colors, radii} from '../../theme';
 
-export function SmartCompositionHint({text, notice, inline = false}: {text: string; notice?: string; inline?: boolean}) {
+export function SmartCompositionHint({text, notice, bottom, inline = false}: {text: string; notice?: string; inline?: boolean; bottom?: number}) {
   const message = text || notice;
   if (!message) return null;
-  return <View pointerEvents="none" style={[styles.container, inline ? styles.inline : styles.overlay]}>
+  return <View pointerEvents="none" style={[styles.container, inline ? styles.inline : [styles.overlay, bottom !== undefined && {bottom}]]}>
     <Text accessibilityLiveRegion="polite" style={styles.text}>{message}</Text>
   </View>;
 }

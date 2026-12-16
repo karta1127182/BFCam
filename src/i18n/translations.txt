@@ -381,6 +381,7 @@ Pro 免費體驗剩餘 {0} / 20 張|Pro trial: {0} / 20 photos left|Pro体験：
 無法偵測|Detection failed|検出できません|감지 실패
 即時追蹤已停止|Live tracking stopped|リアルタイム追跡が停止しました|실시간 추적 중지됨
 請點選「智慧構圖」重新偵測。|Tap Smart to analyze again.|スマート構図をタップして再検出してください。|스마트 구도를 탭해 다시 분석하세요.
+請在系統設定中允許 BFCam 使用相機，再回到這裡拍照。|Allow camera access for BFCam in Settings, then return here to take photos.|設定でBFCamのカメラへのアクセスを許可し、ここに戻って撮影してください。|설정에서 BFCam의 카메라 접근을 허용한 후 돌아와서 촬영하세요.
 需要相機權限|Camera permission needed|カメラの許可が必要です|카메라 권한 필요
 允許相機權限後，即可使用取景構圖、人物輪廓與智慧拍攝功能。|Allow camera access for composition guides, pose outlines and smart photography.|カメラを許可すると構図ガイド、人物の輪郭、スマート撮影が利用できます。|카메라를 허용하면 구도 안내, 인물 윤곽, 스마트 촬영을 이용할 수 있습니다.
 重新顯示系統相機權限視窗|Show camera permission prompt again|カメラの許可を再表示|카메라 권한 요청 다시 표시
@@ -780,3 +781,9 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 自動快門已關閉|Auto shutter is off|自動シャッターはオフです|자동 셔터가 꺼졌습니다
 連線中斷，正在重試…|Connection lost. Reconnecting…|接続が切れました。再接続中…|연결이 끊겼습니다. 다시 연결하는 중…
 拍攝端暫時無法提供取景|The camera phone’s viewfinder is temporarily unavailable|撮影側のプレビューは一時的に利用できません|촬영 기기의 미리보기를 잠시 사용할 수 없습니다
+分割比較|Split view|分割比較|분할 비교
+前後比較分割位置|Before and after divider|比較の境界位置|비교 경계 위치
+左側安全空間不足，人物往右一點。|Leave room on the left. Move the person right.|左に余白を。人物を少し右へ。|왼쪽 여백이 부족해요. 인물을 오른쪽으로 옮겨 주세요.
+右側安全空間不足，人物往左一點。|Leave room on the right. Move the person left.|右に余白を。人物を少し左へ。|오른쪽 여백이 부족해요. 인물을 왼쪽으로 옮겨 주세요.
+頭頂安全空間不足，人物往下一點。|Leave headroom. Move the person lower in the frame.|頭上に余白を。人物を少し下へ。|머리 위 공간이 부족해요. 인물을 화면 아래로 옮겨 주세요.
+下方安全空間不足，人物往上一點。|Leave room below. Move the person higher in the frame.|下に余白を。人物を少し上へ。|아래쪽 여백이 부족해요. 인물을 화면 위로 옮겨 주세요.

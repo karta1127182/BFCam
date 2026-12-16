@@ -1,3 +1,5 @@
+import {CompareRow} from '../../components/Filters/CompareRow';
+import {EditorHeader} from '../../components/Filters/EditorHeader';
 import {ColorSlider} from '../../components/Filters/ColorSlider';
 import {EditorToolRail} from '../../components/Filters/EditorToolRail';
 import {verticalStretchEffect} from '../../filters/verticalStretch';
@@ -10,7 +12,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, AppState, BackHandler, FlatList, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage, type SkImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronLeft, ChevronUp, Contrast, Crop, Droplets, EllipsisVertical, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
+import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {detectFaces} from '../../utils/faceDetection';
 import {cropAspectRatio, darkCircleMatrix, editMatrix, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {faceReshapeEffect, faceReshapeUniformBatches} from '../../filters/faceReshape';
@@ -38,6 +40,7 @@ type Props = {
   saving: boolean;
   sharing: boolean;
   exportProgress: number;
+  trialPanel?: React.ReactNode;
   saveLabel: string;
   initialFilterIndex: number;
   initialFilterStrength: number;
@@ -92,7 +95,7 @@ function ReshapeLayerStack({uniforms, screenScale, children}: {screenScale: numb
   </Group></>;
 }
 
-export function EditorScreen({photoId, usedSmartComposition, requirePremiumAccess, path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
+export function EditorScreen({trialPanel, photoId, usedSmartComposition, requirePremiumAccess, path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
   const insets = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
   const [section, setSection] = useState<'filters' | 'retouch' | 'adjust' | 'crop' | 'stretch'>('filters');
@@ -178,7 +181,6 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   const [comparing, setComparing] = useState(false);
   const [splitCompare, setSplitCompare] = useState(false);
   const [splitPosition, setSplitPosition] = useState(.5);
-  const [splitBarWidth, setSplitBarWidth] = useState(1);
   const [showMore, setShowMore] = useState(false);
   const [showExportSettings, setShowExportSettings] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
@@ -695,11 +697,12 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
   const editorTab = (label: string, Icon: LucideIcon, onPress: () => void, selected: boolean, sectionTab = false) => (
     <Pressable accessibilityRole={sectionTab ? 'tab' : 'button'} accessibilityLabel={label} accessibilityState={{selected}}
       onPress={() => {
-        setEditorToolLabel(sectionTab ? '' : label);
+        setEditorToolLabel('');
         onPress();
-      }} style={styles.editorTab}>
+      }} style={({pressed}) => [styles.editorTab, selected && styles.activeTab, pressed && styles.toolPressed]}>
       <Icon size={20} color={selected ? colors.primarySoft : colors.textSecondary} strokeWidth={1.8} />
-      {sectionTab && selected && toolsExpanded && <Text style={[styles.editorTabLabel, styles.editorTabLabelActive]}>{label}</Text>}
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+        style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{label}</Text>
       {selected && <View style={styles.editorIndicator} />}
     </Pressable>
   );
@@ -783,19 +786,9 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
 
   return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
     <Modal visible={saving || sharing} transparent animationType="fade" onRequestClose={onCancelExport}><View style={styles.exportBackdrop}><View accessibilityViewIsModal accessibilityLiveRegion="polite" style={styles.exportCard}><ActivityIndicator size="large" color={colors.primary} /><Text accessibilityRole="header" style={styles.exportTitle}>{sharing ? '正在準備分享' : '正在輸出照片'}</Text><Text accessibilityLabel={`輸出進度 ${Math.round(exportProgress * 100)}%`} style={styles.exportProgress}>{Math.round(exportProgress * 100)}%</Text><View accessibilityRole="progressbar" accessibilityValue={{min: 0, max: 100, now: Math.round(exportProgress * 100)}} style={styles.exportTrack}><View style={[styles.exportFill, {width: `${exportProgress * 100}%`}]} /></View><Pressable accessibilityRole="button" accessibilityLabel="取消輸出" onPress={onCancelExport} style={styles.exportCancel}><Text style={styles.buttonText}>取消輸出</Text></Pressable></View></View></Modal>
-    <View style={styles.header}>
-      <Pressable accessibilityRole="button" accessibilityLabel="返回相機" disabled={saving || sharing}
-        onPress={requestCancel} style={[styles.headerIcon, (saving || sharing) && styles.disabled]}>
-        <ChevronLeft size={22} color={colors.text} />
-      </Pressable>
-      <View style={styles.headerCenter}>
-        <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>編輯照片</Text>
-      </View>
-      <View style={styles.headerActions}>
-        {button(sharing ? '準備中…' : '分享', () => {void submitExport('share');}, false, saving || sharing || !image || !!colorDraft)}
-        {button(saving ? '儲存中…' : saveLabel, () => {void submitExport('save');}, true, saving || sharing || !image || !!colorDraft)}
-      </View>
-    </View>
+    <EditorHeader trialPanel={trialPanel} backLabel="返回相機" saveLabel={saveLabel} saving={saving} sharing={sharing}
+      disabled={!image || !!colorDraft} onBack={requestCancel}
+      onShare={() => {void submitExport('share');}} onSave={() => {void submitExport('save');}} />
     <Modal visible={showMore || showExportSettings} transparent animationType="fade" onRequestClose={showExportSettings ? () => setShowExportSettings(false) : closeMore}>
       <View style={[styles.modalBackdrop, {paddingBottom: insets.bottom + 16}]}>
         <Pressable accessible={false} onPress={showExportSettings ? () => setShowExportSettings(false) : closeMore} style={StyleSheet.absoluteFill} />
@@ -919,11 +912,9 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
     {!stretchToolOpen && (!toolsExpanded || section !== 'crop') && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '雙指縮放與移動'} accessibilityValue={{min: 100, max: Math.round(maxEditZoom * 100), now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5), maxEditZoom))} style={StyleSheet.absoluteFill} {...healGesture.panHandlers} />}
     </View>
     </View>
-    {(!retouchActive || splitCompare) && <View style={styles.compareRow}>
-      <View style={styles.statusPill}><Text style={styles.status}>{filters[filterIndex].name} · {Math.round(strength * 100)}%</Text></View>
-      {splitCompare && <View accessibilityRole="adjustable" accessibilityLabel="前後比較分割位置" accessibilityValue={{min: 5, max: 95, now: Math.round(splitPosition * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => setSplitPosition(value => Math.max(.05, Math.min(.95, value + (event.nativeEvent.actionName === 'increment' ? .05 : -.05))))} onLayout={event => setSplitBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => setSplitPosition(Math.max(.05, Math.min(.95, event.nativeEvent.locationX / splitBarWidth)))} onResponderMove={event => setSplitPosition(Math.max(.05, Math.min(.95, event.nativeEvent.locationX / splitBarWidth)))} style={styles.splitCompareBar}><View pointerEvents="none" style={[styles.splitCompareFill, {width: `${splitPosition * 100}%`}]} /><View pointerEvents="none" style={[styles.splitCompareThumb, {left: `${splitPosition * 100}%`}]} /></View>}
-      <Pressable accessibilityRole="switch" accessibilityState={{checked: splitCompare}} onPress={() => setSplitCompare(value => !value)} style={[styles.compare, splitCompare && styles.selected]}><Text style={styles.buttonText}>分割比較</Text></Pressable>
-    </View>}
+    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={previewStrength}
+      enabled={splitCompare} position={splitPosition} onToggle={() => setSplitCompare(value => !value)}
+      onPosition={setSplitPosition} />}
     <View style={styles.compareRow}>
       <View style={styles.headerHistory}>
         <Pressable accessibilityRole="button" accessibilityLabel="復原" accessibilityState={{disabled: !undoStack.length || !!colorDraft}} disabled={!undoStack.length || !!colorDraft} onPress={() => {undo(); setEditorToolLabel('復原');}} style={[styles.headerIcon, !undoStack.length && styles.disabled]}>
@@ -935,7 +926,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
       </View>
       <Pressable accessibilityRole="button" onAccessibilityTap={() => setComparing(value => !value)} onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)} style={styles.compare}><Text style={styles.buttonText}>按住比較原圖</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="更多編輯操作" onPress={() => {setShowMore(true); setEditorToolLabel('更多編輯操作');}} style={styles.headerIcon}>
-        <EllipsisVertical size={19} color={colors.text} />
+        <Ellipsis size={19} color={colors.text} />
       </Pressable>
     </View>
     <Pressable
@@ -1046,9 +1037,12 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
           const Icon = adjustmentIcons[key];
           const selected = adjustmentTool === key;
           return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={adjustmentLabels[key]}
-            accessibilityState={{selected}}
-            onPress={() => {setAdjustmentTool(key); setEditorToolLabel('');}} style={[styles.adjustmentOption, selected && styles.selected]}>
+            accessibilityState={{selected, disabled: !!colorDraft}} disabled={!!colorDraft}
+            onPress={() => {setAdjustmentTool(key); setEditorToolLabel('');}}
+            accessibilityValue={{text: Math.round(previewAdjustments[key] * 100) + '%'}}
+            style={({pressed}) => [styles.adjustmentOption, selected && styles.selected, pressed && styles.toolPressed]}>
             <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />
+            {previewAdjustments[key] !== 0 && <View pointerEvents="none" style={styles.adjustedDot} />}
           </Pressable>;
         })}
       </EditorToolRail>
@@ -1059,7 +1053,7 @@ export function EditorScreen({photoId, usedSmartComposition, requirePremiumAcces
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`重設${adjustmentLabels[adjustmentTool]}`}
-            disabled={adjustments[adjustmentTool] === 0}
+            disabled={adjustments[adjustmentTool] === 0 || !!colorDraft}
             onPress={() => setAdjustment(adjustmentTool, 0)}
             style={[styles.sliderReset, adjustments[adjustmentTool] === 0 && styles.disabled]}>
             <Text style={styles.sliderResetText}>重設</Text>
@@ -1175,23 +1169,14 @@ const styles = StyleSheet.create({
   cropCornerBottomRight: {bottom: 7, right: 7, borderBottomWidth: 3, borderRightWidth: 3},
   cropGestureHint: {position: 'absolute', bottom: 12, alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radii.pill, backgroundColor: 'rgba(0,0,0,.62)'},
   cropGestureHintText: {color: '#FFF', fontSize: 10, fontWeight: '700'},
-  header: {minHeight: 68, paddingVertical: 4, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderColor: colors.border},
-  headerActions: {flexDirection: 'row', alignItems: 'center', gap: 4},
-  headerCenter: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3},
-  headerHistory: {flexDirection: 'row', gap: 4},
+  headerHistory: {flexDirection: 'row', gap: 6},
   headerIcon: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: 'rgba(255,255,255,.055)'},
-  title: {color: colors.text, fontSize: 16, fontWeight: '800', letterSpacing: .3, marginTop: 1},
   button: {minHeight: 44, justifyContent: 'center', backgroundColor: colors.card, borderRadius: radii.medium, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderColor: colors.border},
   buttonText: {color: colors.text, fontSize: 12, fontWeight: '600'},
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
   disabled: {opacity: .4},
   compareRow: {minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   compare: {minWidth: 44, minHeight: 44, flexShrink: 1, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
-  status: {color: colors.textSecondary, fontSize: 12},
-  statusPill: {paddingHorizontal: 11, paddingVertical: 6, borderRadius: radii.pill, backgroundColor: 'rgba(255,255,255,0.055)'},
-  splitCompareBar: {flex: 1, maxWidth: 120, height: 44, justifyContent: 'center', marginHorizontal: 8},
-  splitCompareFill: {height: 4, borderRadius: 2, backgroundColor: colors.primary},
-  splitCompareThumb: {position: 'absolute', marginLeft: -8, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.primarySoft, borderWidth: 1, borderColor: colors.primary},
   filterHeader: {flexDirection: 'row', alignItems: 'center', paddingRight: 8},
   filterCategoryScroll: {flex: 1},
   filterStrengthButton: {minWidth: 44, minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
@@ -1253,16 +1238,19 @@ const styles = StyleSheet.create({
   sliderValueActions: {flexDirection: 'row', alignItems: 'center', gap: 9},
   sliderLabel: {color: '#E8ECEF', fontSize: 12, fontWeight: '600'},
   sliderValue: {color: '#FFF0CF', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums']},
-  sliderReset: {paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9, backgroundColor: 'rgba(255,255,255,.06)'},
-  sliderResetText: {color: colors.textSecondary, fontSize: 10, fontWeight: '700'},
+  sliderReset: {minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8},
+  sliderResetText: {color: colors.primarySoft, fontSize: 13, fontWeight: '700'},
   retouchHint: {color: '#727C84', fontSize: 10, paddingHorizontal: 16, paddingTop: 2},
   retouchWarning: {color: '#E8A0A0', fontSize: 11, lineHeight: 16, paddingHorizontal: 16},
   adjustmentName: {color: '#fff0cf', fontWeight: '700'},
   editorToolCaption: {color: colors.primarySoft, textAlign: 'center', fontSize: 12, paddingVertical: 3},
-  bottomTabs: {flexShrink: 0, paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 16, elevation: 18},
+  bottomTabs: {gap: 4, flexShrink: 0, paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 16, elevation: 18},
   toolsToggle: {alignSelf: 'center', minWidth: 48, minHeight: 44, flexDirection: 'row', gap: 4, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center'},
-  editorTab: {flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
-  editorTabLabel: {color: '#AAB2B9', fontSize: 10, fontWeight: '500'},
+  adjustedDot: {position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary},
+  activeTab: {backgroundColor: colors.primaryMuted},
+  toolPressed: {opacity: 0.65},
+  editorTab: {borderRadius: 12, flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
+  editorTabLabel: {maxWidth: '100%', color: colors.textSecondary, fontSize: 12, fontWeight: '500'},
   editorTabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
   editorIndicator: {position: 'absolute', bottom: 0, width: 20, height: 2, borderRadius: 2, backgroundColor: '#D7B978'},
   modalBackdrop: {flex: 1, justifyContent: 'flex-end', padding: 18, backgroundColor: 'rgba(0,0,0,.58)'},

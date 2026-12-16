@@ -16,12 +16,13 @@ describe('smart composition state reset', () => {
 
   it('clears tracking history, throttling and the smoothed silhouette', () => {
     const runtime: SmartCompositionRuntime = {
+      previousFramingHint: '人物往左一點。',
       lastLiveFaceUpdate: 1234,
       tracking: {...createLiveComposition(), hint: '往左一點', confidence: 1},
       faceTracking: true,
       liveSilhouette: {x: .5, y: .5, width: .3, height: .6},
     };
     resetSmartCompositionRuntime(runtime);
-    expect(runtime).toEqual({lastLiveFaceUpdate: 0, tracking: createLiveComposition(), faceTracking: false, liveSilhouette: null});
+    expect(runtime).toEqual({previousFramingHint: '', lastLiveFaceUpdate: 0, tracking: createLiveComposition(), faceTracking: false, liveSilhouette: null});
   });
 });

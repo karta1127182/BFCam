@@ -2,7 +2,7 @@
   "expo": {
     "name": "BFCam-男友相機",
     "slug": "BFCamExpo",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bfcamexpo",
@@ -10,7 +10,7 @@
     "ios": {
       "icon": "./assets/images/bfcam-ios-icon.png",
       "bundleIdentifier": "com.bfcam.expo",
-      "buildNumber": "45",
+      "buildNumber": "52",
       "infoPlist": {
         "NSPhotoLibraryAddUsageDescription": "允許 BFCam 將照片與影片儲存到相簿。",
         "ITSAppUsesNonExemptEncryption": false,

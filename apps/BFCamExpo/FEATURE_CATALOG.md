@@ -6,10 +6,10 @@
 
 | 編號 | 功能 | Expo 程式位置 | 同步狀態與限制 |
 |---|---|---|---|
-| CAM-001 | 相機預覽與權限 | [src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| CAM-001 | 相機預覽與權限 | [CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-002 | 相機錯誤恢復 | [src/utils/cameraErrors.ts](src/utils/cameraErrors.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-003 | 快門與照片取得 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| CAM-004 | 倍率與超廣角切換 | [src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 拍照倍率直接顯示於取景底部，依裝置提供最多三個快捷鍵。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 |
+| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 拍照倍率直接顯示於取景底部，依裝置提供最多三個快捷鍵。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 |
 | CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 相機主畫面的「濾鏡」捷徑可直接開關濾鏡，工具列收合時也能使用（EDT-002、CAM-008）。輪廓可從相機主畫面進入調整、旋轉與重設，選單可垂直捲動。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
@@ -32,9 +32,9 @@
 | CMP-013 | 主體追蹤與穩定提示 | [liveComposition.ts](src/utils/liveComposition.ts) | 錄影以預覽快照維持主要人臉與提示，拍照沿用 Expo 的歷史穩定流程。 |
 | CMP-014 | 構圖推薦姿勢 | [poseSuggestions.ts](src/templates/poseSuggestions.ts) | 提供模板推薦與其他可選單人／多人姿勢；姿勢卡標示自動快門支援；選定姿勢後關閉提示面板，取景顯示構圖分數、提示與參考輪廓。 |
 | CMP-015 | 場景快速搭配 | [guidedCapture.ts](src/scenarios/guidedCapture.ts) | 靠牆、樓梯、咖啡廳可一次套用模板與姿勢，重開 App 後保留搭配與位置。 |
-| OVL-001 | 輪廓調整入口與鎖定 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
+| OVL-001 | 輪廓調整入口與鎖定 | [OutlineRail.tsx](src/components/CameraControls/OutlineRail.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
-| OVL-003 | 輪廓旋轉與重設 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
+| OVL-003 | 輪廓旋轉與重設 | [CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
 | OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 |
 | OVL-005 | 輪廓透明度、顯示及跟隨倍率 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | OVL-006 | 新輪廓初始位置 | [src/utils/posePlacement.ts](src/utils/posePlacement.ts) | 同步安全區位置，選取新姿勢時重設手勢與旋轉。 |
@@ -43,7 +43,7 @@
 | POS-002 | 基本動作自動判定 | [src/utils/poseReadiness.ts](src/utils/poseReadiness.ts) | 同步基本動作判定；連續兩次符合才到位；坐姿／多人／對鏡等不支援項目請自行確認。 |
 | POS-003 | 原生關節、標籤與物件辨識 | [src/utils/poseDetection.ts](src/utils/poseDetection.ts) | 已有 Expo ML Kit 原生辨識；本次擴充分享、提醒與 iOS CoreMotion 水平儀。 |
 | POS-004 | 姿勢教學收合與展開 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | iOS 可將教學縮成取景右側 48 點人形按鈕，保留教學步驟與已開啟的姿勢判定；展開接續原步驟。 |
-| EDT-001 | 編輯器分頁與互動 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 底部分頁列固定保留安全區空間，照片預覽正下方的箭頭收合或展開工具。預覽隨可用高度調整，工具內容可捲動。  拍後工具預設收合，可直接儲存，也可點編輯或分頁展開。 從更多編輯操作進入輸出設定，可調整畫質、尺寸及定位資料。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。 |
+| EDT-001 | 編輯器分頁與互動 | [EditorHeader.tsx](src/components/Filters/EditorHeader.tsx)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 底部分頁列固定保留安全區空間，照片預覽正下方的箭頭收合或展開工具。預覽隨可用高度調整，工具內容可捲動。  拍後工具預設收合，可直接儲存，也可點編輯或分頁展開。 從更多編輯操作進入輸出設定，可調整畫質、尺寸及定位資料。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。 |
 | EDT-002 | 濾鏡與強度 | [src/components/Filters/FilterStrip.tsx](src/components/Filters/FilterStrip.tsx)、[src/filters/index.ts](src/filters/index.ts)、[scripts/native-camera/BFCamCameraExtensions.swift](scripts/native-camera/BFCamCameraExtensions.swift) | 拍照濾鏡縮圖從左側開始，可點選或左右滑動停靠套用，保留原圖入口與分類。縮圖自動取樣，取樣暫不可用時顯示色票。iOS 拍照取景以 Metal 逐幀套用與照片輸出共用的濾鏡矩陣，單一滑桿調整 0～100% 強度；切回原圖則恢復一般取景。取景首次套用失敗時自動重試；強度為 0% 時切換到不同的非原圖濾鏡，從 100% 開始。 相機取景即時套用強度；相機濾鏡縮圖在強度停止變動 120 毫秒後才同步更新。 相機強度滑桿每個畫面更新週期最多送出一次拖曳值，放手時立即套用最後的強度。 iPhone 濾鏡取景長邊上限為 1080 像素；Android 重用已綁定的預覽畫布，矩陣相同時略過更新。 |
 | EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 以固定起點換算色彩滑桿拖動位置，滑塊和填色裝飾不攔截觸控。iPhone 原版可重現曝光向右微拖卻跳到 -64%。修正版 TypeScript、57 項 Expo 測試、裝置版建置和簽章通過。iPhone 實機從 0% 小幅右拖顯示 +24%，重設後向左拖顯示 -20%，再次重設顯示 0%。對比小幅右拖顯示 +24%，重設後向左拖顯示 -18%，再重設回 0%。七個參數改為直接點選，共用同一條滑桿。新版簽章、安裝、啟動及實機互動通過，抽測曝光 +16%、對比 +17%、飽和 -12%、色溫 +19%、高光 -12%、陰影 +16%、褪色 -17%。重設褪色後色溫仍為 +19%，再逐項重設。雙平台匯出程式以 Mac CanvasKit 執行，七項色彩參數矩陣各自一致。將上述七個測試值套於同一張正側臉，兩平台 2848×4288 PNG 的 SHA-256 一致；皮膚抽樣區垂直細節對比約為中性輸出的 111.4%，此數值包含對比調整本身。iPhone 實機另以同幅戴眼鏡照比對中性及七項調整 JPEG，兩份均為 4284×5712。皮膚、鏡框鼻橋及遠端背景的垂直細節對比約為中性輸出的 107.0%、104.5%、108.1%，其中包含對比調整本身。測試調整已還原。未存測試調整。 |
 | EDT-004 | 裁切與幾何變換 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | iPhone 實機可拖動垂直透視至 +23% 並復原，發現水平校正軌道收縮至零寬度。全寬水平校正軌道的輔助操作可達 ±15°。iPhone 實機右拖至 +3.5°、左拖至 -3.2°，重設回 0.0°。新版把九宮格固定在裁切畫布。建置、簽章、安裝和啟動通過；iPhone 實機從 0° 調到 +5.8°，再旋轉 90°，兩次皆確認格線與可見裁切框對齊。同一張 4284×5712 戴眼鏡照以 +5.8° 校正後旋轉 90°，實機匯出橫向 5712×4284 JPEG，方向已寫入像素。目視四邊未見校正留白，測試變更已復原，未另存相簿。分數角度校正、透視與非 1:1 縮放的匯出使用與預覽相同的線性取樣。TypeScript 通過；Mac CanvasKit 純 90° 旋轉在 884 個對應取樣點 RGB 完全一致，+5.8° 校正加旋轉的參考輸出維持 4288×2848。新版建置、簽章與安裝通過；iPhone 鎖定，尚未啟動驗證。 |
@@ -55,6 +55,7 @@
 | EDT-010 | 編輯畫面縮放與平移 | [src/utils/editorViewport.ts](src/utils/editorViewport.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。修容工具提供 100% 原始像素檢視，依螢幕像素密度換算倍率，在 Skia 畫布內以原始尺寸影像繪製。需要時才載入原尺寸影像，切換影像時保留目前的臉部定位與選取。已定位人臉時對準目前選取的人臉，可按住比較原圖。分割比較依可見畫布寬度定位，放大及旋轉後仍可左右比較。 |
 | EDT-011 | 復原、重做與重設 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-012 | 拍後局部拉長 | [verticalStretchModel.ts](src/filters/verticalStretchModel.ts)、[VerticalStretchControls.tsx](src/components/Filters/VerticalStretchControls.tsx) | 拍後「拉長」用兩條水平線框選部位，拖動滑桿調整高度；預覽與匯出共用垂直映射，框外分別依螢幕實體像素和輸出像素整列平移，維持框外比例及輸出像素尺寸，原圖上下邊緣合計最多裁去高度的 6%。可復原、重做與比較原圖。 |
+| EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線只用於預覽。 |
 | OUT-001 | 輸出渲染與照片儲存 | [src/filters/saveFilteredPhoto.ts](src/filters/saveFilteredPhoto.ts) | 成功相簿保存才計次；若體驗紀錄保存失敗，單獨提示，避免誤報照片儲存失敗。 照片已進相簿時，草稿清理失敗不影響相簿儲存結果。 |
 | OUT-002 | 系統分享 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | iOS 原生完成回報：取消不扣次。Android 分享面板正常交接後計次，系統不回報收件 App 的實際完成。 |
 | PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts) | 免費體驗共 20 張，iOS 取景左上角 Pro 旁以「剩餘／總張數」顯示額度，例如 20/20。一般照片與 Pro 照片皆在首次成功輸出時扣一張，同張重複輸出不另扣。草稿保留照片識別與智慧構圖使用狀態。 |
@@ -462,3 +463,27 @@ CAM-011、CAM-003，相關 CAM-006、CMP-007、OVL-002。遙控端沿用相機�
 ### 2026-12-15 關閉掃碼即停止輪詢
 
 主要 CAM-011。關閉掃描時立即使當輪輪詢失效，忽略稍後返回的配對結果。見 [雙平台優化清單](../../OPTIMIZATION.md)。
+
+## 2026-12-16 CAM-001（相關 CAM-010、SYS-001）
+
+iOS、Android 權限頁以金色主按鈕請求授權或開啟設定，相簿可用時另列次按鈕。支援安全區、捲動與四語提示。Expo 型別檢查通過。未實機驗收，未產出 APK／AAB。
+
+## 2026-12-16 CAM-006、OVL-001、EDT-001，相關 CAM-008、OVL-003、EDT-003
+
+iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及重設短暫高亮。編輯分頁及裁切工具顯示名稱，照片參數非零時顯示金點，輔助閱讀提供百分比。兩專案 TypeScript 通過，根目錄 Jest 277 項、Expo 57 項通過。橫直向、小螢幕及多語系排版待實機驗收，未產出 APK／AAB。
+
+## 2026-12-16 CAM-006、OVL-001、EDT-001／013，相關 CAM-004／008／011、OVL-003、EDT-003／010、PRO-001、OUT-001／002、SYS-001
+
+直向拍照頂列統一 Pro、快門設定與輪廓入口，倍率移到取景區底端，依可用鏡頭呈現。輪廓選單靠左捲動。編輯頁統一返回、Pro、分享、儲存、分割比較與調整提示。
+
+兩專案型別檢查、Jest 280 項、Expo 57 項通過。Android 獨立測試 APK 使用既有原生殼與新介面，實機確認正常取景與輪廓。示範人像測試涵蓋 Android 實機、iPhone 17 與 SE 模擬器的三個畫面，Android 另驗分割比較。iOS 模擬鏡頭能力，停用 ML Kit。未驗 iPhone 實機、橫向、付款及匯出。未產出正式 APK／AAB。
+
+## 2026-12-16 CMP-014（相關 CAM-004）
+
+智慧構圖取景提示使用與倍率列共用的間距，避免文字被倍率遮住。根目錄的姿勢教學提示也預留相同空間。兩專案 TypeScript 及 7 項相關測試通過，未實機驗收，未產出 APK／AAB。
+
+## 2026-12-16 CMP-007、CMP-013，相關 CMP-008、CMP-014、SYS-001
+
+智慧構圖依臉部外框最靠近的邊緣提示移動方向，兩個對邊都不足時提示拉遠。角落邊距差 1% 內保留仍需修正的邊，水平與垂直偏差相差 2% 內優先沿用仍有效的方向。只影響提示，沿用原有評分和快門門檻。
+
+兩專案 TypeScript 通過，Jest 282 項、Expo 59 項通過。未實機驗收，未產出 APK／AAB。

@@ -3,6 +3,7 @@ import type {SmartSubjectGeometry} from './smartSubjectGeometry';
 import {createLiveComposition} from './liveComposition';
 
 export type SmartCompositionRuntime = {
+  previousFramingHint: string;
   lastLiveFaceUpdate: number;
   tracking: ReturnType<typeof createLiveComposition>;
   faceTracking: boolean;
@@ -10,7 +11,7 @@ export type SmartCompositionRuntime = {
 };
 
 export function createSmartCompositionRuntime(): SmartCompositionRuntime {
-  return {lastLiveFaceUpdate: 0, tracking: createLiveComposition(), faceTracking: false, liveSilhouette: null};
+  return {previousFramingHint: '', lastLiveFaceUpdate: 0, tracking: createLiveComposition(), faceTracking: false, liveSilhouette: null};
 }
 
 export function resetSmartCompositionRuntime(runtime: SmartCompositionRuntime) {

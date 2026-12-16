@@ -479,3 +479,24 @@ test('installed redrawn joint guides fit the bundled images', () => {
     assert.ok(artwork.joints.every(([, x, y]) => x >= 0 && x < artwork.width && y >= 0 && y < artwork.height), id);
   }
 });
+
+test('edge guidance moves inward and backs up for opposite edges', () => {
+  const template = compositionTemplates[0];
+  const face = (x, y, width = .2) => ({x, y, width, height: .2});
+  const hint = (bounds) => scoreFaceComposition([bounds], template).hint;
+  assert.equal(hint(face(.01, .3)), '左側安全空間不足，人物往右一點。');
+  assert.equal(hint(face(.79, .3)), '右側安全空間不足，人物往左一點。');
+  assert.equal(hint(face(.4, .01)), '頭頂安全空間不足，人物往下一點。');
+  assert.equal(hint(face(.4, .79)), '下方安全空間不足，人物往上一點。');
+  assert.equal(hint(face(.01, .3, .98)), '稍微拉遠一點。');
+});
+
+test('small diagonal jitter retains the direction until the dominant axis changes', () => {
+  const base = compositionTemplates[0];
+  const template = {...base, silhouette: {...base.silhouette, x: .5, y: .704, height: .68}};
+  const score = (y, previous = '') => scoreFaceComposition([{x: .6, y, width: .2, height: .2}], template, undefined, previous);
+  assert.equal(score(.61, '人物往左一點。').hint, '人物往左一點。');
+  assert.equal(score(.65, '人物往左一點。').hint, '人物往上一點。');
+  assert.equal(score(.61).hint, '人物往上一點。');
+  assert.equal(score(.61).total, score(.61, '人物往左一點。').total);
+});

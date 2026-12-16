@@ -1,3 +1,5 @@
+import {CompareRow} from '../../components/Filters/CompareRow';
+import {EditorHeader} from '../../components/Filters/EditorHeader';
 import {invertPerspectiveMatrix, perspectiveMatrix, projectPerspectivePoint} from '../../utils/perspective';
 import {EditorToolRail} from '../../components/Filters/EditorToolRail';
 import {verticalStretchEffect} from '../../filters/verticalStretch';
@@ -170,6 +172,8 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const faceDetectorOptions = useMemo(() => ({performanceMode: 'accurate' as const, runLandmarks: true, runContours: true, minFaceSize: 0.08}), []);
   const faceDetector = useImageFaceDetector(faceDetectorOptions);
   const [category, setCategory] = useState('全部');
+  const [splitCompare, setSplitCompare] = useState(false);
+  const [splitPosition, setSplitPosition] = useState(.5);
   const [comparing, setComparing] = useState(false);
   const [filterStrengthOpen, setFilterStrengthOpen] = useState(false);
   const [retouchSettingsOpen, setRetouchSettingsOpen] = useState(false);
@@ -200,6 +204,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     const crop = orientedCropRect(image.width(), image.height(), geometry);
     return Math.ceil(crop.endY) - Math.floor(crop.startY);
   }, [geometry, image]);
+  const splitViewportX = cropPreview.width * splitPosition;
   const previewCanvasWidth = geometry.rotation % 180 === 0 ? cropPreview.width : cropPreview.height;
   const previewCanvasHeight = geometry.rotation % 180 === 0 ? cropPreview.height : cropPreview.width;
   const previewMapping = useMemo(() => {
@@ -221,6 +226,15 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const canInspectPixels = Number.isFinite(pixelZoom) && pixelZoom >= 1;
   const maxEditZoom = canInspectPixels ? Math.max(5, pixelZoom) : 5;
   const clampedPan = clampEditorPan(editPan.x, editPan.y, editZoom, cropPreview.width, cropPreview.height, maxEditZoom);
+  const previewPlacement = [
+    {translateX: (cropPreview.width - previewCanvasWidth) / 2},
+    {translateY: (cropPreview.height - previewCanvasHeight) / 2},
+  ];
+  const previewOrigin = {x: previewCanvasWidth / 2, y: previewCanvasHeight / 2};
+  const previewTransform = [
+    {translateX: clampedPan.x}, {translateY: clampedPan.y}, {scale: editZoom * straightenScale},
+    {scaleX: geometry.mirrored ? -1 : 1}, {rotate: previewRotation * Math.PI / 180},
+  ];
   const stretchHeight = cropPreview.height * editZoom;
   const previewPixelRatio = PixelRatio.get();
   const previewPixelHeight = stretchHeight * previewPixelRatio;
@@ -626,11 +640,12 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const editorTab = (label: string, Icon: LucideIcon, onPress: () => void, selected: boolean, sectionTab = false) => (
     <Pressable accessibilityRole={sectionTab ? 'tab' : 'button'} accessibilityLabel={label} accessibilityState={{selected}}
       onPress={() => {
-        setEditorToolLabel(sectionTab ? '' : label);
+        setEditorToolLabel('');
         onPress();
-      }} style={styles.editorTab}>
+      }} style={({pressed}) => [styles.editorTab, selected && styles.activeTab, pressed && styles.toolPressed]}>
       <Icon size={20} color={selected ? colors.primarySoft : colors.textSecondary} strokeWidth={1.8} />
-      {sectionTab && selected && toolsExpanded && <Text style={[styles.editorTabLabel, styles.editorTabLabelActive]}>{label}</Text>}
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+        style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{label}</Text>
       {selected && <View style={styles.editorIndicator} />}
     </Pressable>
   );
@@ -707,15 +722,10 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   </Pressable>;
 
   return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
-    <View style={styles.header}>
-      {button(importedPhoto ? '返回相機' : '重拍', requestDiscard, false, saving || sharing)}
-      <Text accessibilityRole="header" style={styles.title}>編輯照片</Text>
-      <View style={styles.headerActions}>
-        {button(sharing ? '準備中…' : '分享', () => onShare(matrix, geometry, retouchSettings, exportOptions), false, saving || sharing || !image || !!colorDraft || !!stretchDraft || geometryDraft !== null)}
-        {button(saving ? '儲存中…' : importedPhoto ? '另存副本' : '儲存', () => onSave(matrix, geometry, retouchSettings, exportOptions), true, saving || sharing || !image || !!colorDraft || !!stretchDraft || geometryDraft !== null)}
-      </View>
-    </View>
-    {trialPanel}
+    <EditorHeader trialPanel={trialPanel} backLabel={importedPhoto ? '返回相機' : '重拍'} saveLabel={importedPhoto ? '另存副本' : '儲存'}
+      saving={saving} sharing={sharing} disabled={!image || !!colorDraft || !!stretchDraft || geometryDraft !== null}
+      onBack={requestDiscard} onShare={() => onShare(matrix, geometry, retouchSettings, exportOptions)}
+      onSave={() => onSave(matrix, geometry, retouchSettings, exportOptions)} />
     <View onLayout={({nativeEvent: {layout}}) => {
       setPreviewHeight(Math.max(1, layout.height));
     }} style={styles.preview}>
@@ -725,8 +735,8 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       <Group transform={stretchLayer ? [{scale: 1 / previewPixelRatio}] : undefined}>
       <Group layer={stretchLayer}>
       <Group transform={stretchLayer ? [{scale: previewPixelRatio}] : undefined}>
-      <Group transform={[{translateX: cropPreview.width / 2 - previewCanvasWidth / 2}, {translateY: cropPreview.height / 2 - previewCanvasHeight / 2}]}>
-        <Group origin={{x: previewCanvasWidth / 2, y: previewCanvasHeight / 2}} transform={[{translateX: clampedPan.x}, {translateY: clampedPan.y}, {scale: editZoom * straightenScale}, {scaleX: geometry.mirrored ? -1 : 1}, {rotate: previewRotation * Math.PI / 180}]}>
+      <Group transform={previewPlacement}>
+        <Group origin={previewOrigin} transform={previewTransform}>
       <Group matrix={previewPerspective}>
       <ReshapeLayerStack screenScale={editZoom * PixelRatio.get()} uniforms={comparing ? [] : previewReshapeUniforms}>
       {image && <SkiaImage image={image} {...imageBounds} fit="fill">
@@ -765,6 +775,18 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       </Group>
       </Group>
       </Group>
+      {image && splitCompare && !comparing && <>
+        <Group clip={Skia.XYWHRect(0, 0, splitViewportX, cropPreview.height)}>
+          <Group transform={previewPlacement}>
+            <Group origin={previewOrigin} transform={previewTransform}>
+              <Group matrix={previewPerspective}>
+                <SkiaImage image={image} {...imageBounds} fit="fill"><ColorMatrix matrix={identity} /></SkiaImage>
+              </Group>
+            </Group>
+          </Group>
+        </Group>
+        <Line p1={{x: splitViewportX, y: 0}} p2={{x: splitViewportX, y: cropPreview.height}} strokeWidth={2} color={colors.primarySoft} />
+      </>}
     </Canvas>
     {stretchToolOpen && image && <VerticalStretchGuides value={verticalStretch} edges={stretchWindow} height={cropPreview.height}
       onPreview={setStretchDraft} onCommit={commitStretch} />}
@@ -781,6 +803,9 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     {image && !stretchToolOpen && !cropPositionOpen && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: Math.round(maxEditZoom * 100), now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5), maxEditZoom))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
     </View>
     </View>
+    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={previewStrength}
+      enabled={splitCompare} position={splitPosition} onToggle={() => setSplitCompare(value => !value)}
+      onPosition={setSplitPosition} />}
     <View style={styles.historyRow}>
       {historyControls}
       {compareOriginal}
@@ -900,18 +925,24 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
           const selected = adjustmentTool === key;
           return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={adjustmentLabels[key]}
             accessibilityState={{selected, disabled: !!colorDraft}} disabled={!!colorDraft}
-            onPress={() => {setAdjustmentTool(key); setEditorToolLabel('');}} style={[styles.adjustmentOption, selected && styles.selected]}>
+            onPress={() => {setAdjustmentTool(key); setEditorToolLabel('');}}
+            accessibilityValue={{text: Math.round(previewAdjustments[key] * 100) + '%'}}
+            style={({pressed}) => [styles.adjustmentOption, selected && styles.selected, pressed && styles.toolPressed]}>
             <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />
+            {previewAdjustments[key] !== 0 && <View pointerEvents="none" style={styles.adjustedDot} />}
           </Pressable>;
         })}
       </EditorToolRail>
-      <View style={styles.strengthControl}>
+      <View style={styles.adjustmentCard}>
         <View style={styles.sliderLabelRow}>
-          <Text style={styles.sliderLabel}>{adjustmentLabels[adjustmentTool]}</Text>
-          <View style={styles.sliderValueActions}>
-            <Text style={styles.sliderValue}>{Math.round(previewAdjustments[adjustmentTool] * 100)}%</Text>
-            {historyAction('重設調整', RotateCcw, () => setAdjustment(adjustmentTool, 0), adjustments[adjustmentTool] === 0 || !!colorDraft)}
-          </View>
+          <Text style={styles.adjustmentName}>{adjustmentLabels[adjustmentTool]}</Text>
+          <Text style={styles.adjustValue}>{Math.round(previewAdjustments[adjustmentTool] * 100)}%</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="重設調整"
+            disabled={adjustments[adjustmentTool] === 0 || !!colorDraft}
+            onPress={() => setAdjustment(adjustmentTool, 0)}
+            style={[styles.sliderReset, adjustments[adjustmentTool] === 0 && styles.disabled]}>
+            <Text style={styles.sliderResetText}>重設</Text>
+          </Pressable>
         </View>
         <ColorSlider key={adjustmentTool} label={adjustmentLabels[adjustmentTool]} min={-1} value={previewAdjustments[adjustmentTool]}
           onPreview={value => setColorDraft(value === null ? null : {target: adjustmentTool, value})}
@@ -984,9 +1015,9 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
 
 const styles = StyleSheet.create({
   pressed: {opacity: .65},
-  historyRow: {paddingHorizontal: 14, paddingTop: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  historyRow: {minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   historyActions: {flexDirection: 'row', gap: 6},
-  historyButton: {width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center'},
+  historyButton: {width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,.055)', alignItems: 'center', justifyContent: 'center'},
   moreActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 14},
   exportBackdrop: {flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,.55)', paddingHorizontal: 16},
   exportSettings: {maxHeight: '85%', gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.surface},
@@ -995,8 +1026,6 @@ const styles = StyleSheet.create({
   preview: {flex: 1, minHeight: 100, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background},
   cropGestureOverlay: {borderWidth: 1, borderColor: colors.primarySoft},
   cropPreview: {overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: radii.large, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: '#000', shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 2},
-  header: {minHeight: 56, paddingHorizontal: 12, gap: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderColor: colors.border},
-  headerActions: {flexDirection: 'row', alignItems: 'center', gap: 7},
   title: {flexShrink: 1, color: colors.text, fontSize: 16, fontWeight: '700', textAlign: 'center'},
   button: {minHeight: 40, justifyContent: 'center', backgroundColor: colors.card, borderRadius: radii.medium, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: 'transparent'},
   buttonText: {color: colors.text, fontSize: 12, fontWeight: '600'},
@@ -1010,7 +1039,10 @@ const styles = StyleSheet.create({
   category: {flexGrow: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: 'transparent'},
   filterTools: {flexShrink: 0},
   adjustmentOption: {minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 10},
-  adjustmentTools: {paddingBottom: 10},
+  adjustmentTools: {gap: 4, paddingBottom: 4},
+  adjustmentCard: {paddingHorizontal: 12, paddingTop: 4, gap: 2, borderRadius: 14, backgroundColor: '#202830'},
+  adjustmentName: {color: colors.primarySoft, fontWeight: '700'},
+  adjustValue: {color: '#fff', textAlign: 'center', fontSize: 12, fontVariant: ['tabular-nums']},
   optionIcon: {minWidth: 44, paddingHorizontal: 8, minHeight: 48, borderWidth: 1, borderColor: 'transparent', borderRadius: radii.medium, alignItems: 'center', justifyContent: 'center', gap: 4},
   aspectIcon: {borderWidth: 1.5, borderRadius: 2},
   strengthControl: {paddingHorizontal: 18, paddingTop: 6},
@@ -1039,19 +1071,21 @@ const styles = StyleSheet.create({
   healPanel: {marginHorizontal: 12, padding: 13, gap: 6, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(215,185,120,.22)', backgroundColor: colors.primaryMuted},
   healActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 3},
   sliderLabelRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  sliderValueActions: {flexDirection: 'row', alignItems: 'center', gap: 9},
   sliderLabel: {color: '#E8ECEF', fontSize: 12, fontWeight: '600'},
   sliderValue: {color: '#FFF0CF', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums']},
-  sliderReset: {paddingHorizontal: 8, paddingVertical: 4, borderRadius: 9, backgroundColor: 'rgba(255,255,255,.06)'},
-  sliderResetText: {color: colors.textSecondary, fontSize: 12, fontWeight: '700'},
+  sliderReset: {minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8},
+  sliderResetText: {color: colors.primarySoft, fontSize: 13, fontWeight: '700'},
   retouchHint: {color: '#727C84', fontSize: 12, paddingHorizontal: 16, paddingTop: 2},
   retouchWarning: {color: '#E8A0A0', fontSize: 12, lineHeight: 16, paddingHorizontal: 16},
   toolsToggle: {minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderTopWidth: 1, borderColor: colors.border},
   panelSafeArea: {backgroundColor: colors.surface},
   editorToolCaption: {color: colors.primarySoft, textAlign: 'center', fontSize: 12, paddingVertical: 3},
-  bottomTabs: {zIndex: 30, marginTop: 'auto', paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
-  editorTab: {flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
-  editorTabLabel: {color: '#AAB2B9', fontSize: 12, fontWeight: '500'},
+  bottomTabs: {gap: 4,zIndex: 30, marginTop: 'auto', paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
+  adjustedDot: {position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary},
+  activeTab: {backgroundColor: colors.primaryMuted},
+  toolPressed: {opacity: 0.65},
+  editorTab: {borderRadius: 12, flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
+  editorTabLabel: {maxWidth: '100%', color: colors.textSecondary, fontSize: 12, fontWeight: '500'},
   editorTabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
   editorIndicator: {position: 'absolute', bottom: 0, width: 20, height: 2, borderRadius: 2, backgroundColor: '#D7B978'},
 });

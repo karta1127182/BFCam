@@ -1,3 +1,5 @@
+import {ZoomStrip, floatingZoomBottom} from './ZoomStrip';
+import {OutlineRail} from './OutlineRail';
 import {PoseCatalogNavigation, type PoseCatalogStep} from './PoseCatalogNavigation';
 import {PoseCatalogCard} from './PoseCatalogCard';
 import {CameraPanelHeader} from './CameraPanelHeader';
@@ -10,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, SlidersHorizontal, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import type {GuidedScene} from '../../scenarios/guidedCapture';
 import {compositionTemplates} from '../../templates';
@@ -50,6 +52,7 @@ type Props = {
     onResumeRecommendations?: () => void;
   };
   onDockHeight?: (height: number) => void;
+  premiumAction?: React.ReactNode;
   noticeOffset?: number;
   foodComposition: FoodComposition | null;
   detectedFoodAngle?: FoodAngle;
@@ -403,7 +406,8 @@ export function CameraControls(
       <View style={smart ? [styles.smartIconContainer, selected && styles.smartIconActive] : styles.tabIcon}>
       <Icon size={smart ? 20 : 21} color={selected ? colors.primary : colors.textSecondary} strokeWidth={1.8} />
       </View>
-      <CameraControlLabel text={label} visible={selected} stacked />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}
+        style={[styles.toolName, selected && styles.activeToolName]}>{label}</Text>
       {selected && <View style={styles.activeIndicator} />}
     </Pressable>
   );
@@ -414,7 +418,7 @@ export function CameraControls(
       style={({pressed}) => [styles.cameraShortcut, landscapePhoto && styles.landscapeShortcut, selected && styles.cameraShortcutSelected,
         pressed && styles.pressed, disabled && styles.disabled]}>
       <Icon size={17} color={selected ? colors.primarySoft : colors.textSecondary} />
-      <CameraControlLabel text={label} visible={selected || (props.isDetecting && label === smartLabel)} width={48} />
+      <CameraControlLabel text={label} visible width={landscapePhoto ? 44 : label === '濾鏡' ? 36 : 48} />
     </Pressable>
   );
 
@@ -718,6 +722,10 @@ export function CameraControls(
           {landscapePhoto && filterStrengthControl}
           </CameraPanelTransition>
         </View>;
+  const [headerHeight, setHeaderHeight] = useState(44);
+  const [dockHeight, setDockHeight] = useState(212);
+  const compactHeader = useAndroidCameraLayout && !landscapePhoto && windowWidth - insets.left - insets.right < 390;
+  const headerTop = insets.top + 6 + (props.noticeOffset ?? 0);
   const adjustingOutline = props.silhouetteVisible && !props.silhouetteLocked;
   const landscapeAdjustingOutline = landscapePhoto && adjustingOutline;
   const outlineDisabled = props.isCapturing || props.isDetecting || Boolean(props.outlineMenuBlocked);
@@ -742,8 +750,11 @@ export function CameraControls(
       style={({pressed}) => [styles.outlineAction, landscapePhoto && styles.landscapeOutlineAction,
         (selected || outlineFeedback === label) && styles.outlineActionSelected, pressed && styles.pressed, outlineDisabled && styles.disabled]}>
       <Icon size={landscapePhoto ? 15 : 17} color={selected ? '#E8CC94' : '#E5E7EA'} strokeWidth={1.8} />
-      <CameraControlLabel text={landscapePhoto && compactLabel ? compactLabel : label}
-        visible={Boolean(selected || outlineFeedback === label)} width={landscapePhoto ? 66 : 58} stacked={landscapePhoto} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+        style={[styles.outlineName, !landscapePhoto && styles.portraitOutlineName,
+          (selected || outlineFeedback === label) && styles.activeOutlineName]}>
+        {landscapePhoto && compactLabel ? compactLabel : label}
+      </Text>
     </Pressable>
   ));
   const outlineLabel = adjustingOutline ? '完成調整' : '調整輪廓';
@@ -751,66 +762,18 @@ export function CameraControls(
     <Pressable accessibilityRole="button" accessibilityLabel={outlineLabel}
       accessibilityState={{expanded: adjustingOutline, disabled: outlineDisabled}}
       disabled={outlineDisabled} onPress={toggleOutlineLock}
-      style={({pressed}) => [styles.outlineToggle, adjustingOutline && styles.outlineDone,
+      style={({pressed}) => [styles.outlineToggle, compactHeader && styles.stackedCaptureAction, adjustingOutline && styles.outlineDone,
         pressed && styles.pressed, outlineDisabled && styles.disabled]}>
       {adjustingOutline ? <Check size={16} color="#17130E" strokeWidth={2.5} /> : <Focus size={18} color={colors.textSecondary} />}
-      <Text numberOfLines={1} style={[styles.outlineToggleLabel, adjustingOutline && styles.outlineDoneLabel]}>{outlineLabel}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.captureName, styles.outlineToggleLabel, adjustingOutline && styles.outlineDoneLabel]}>{outlineLabel}</Text>
     </Pressable>
-    {!landscapePhoto && adjustingOutline && <View style={[styles.portraitOutlineMenu, useAndroidCameraLayout && styles.portraitOutlineMenuInFlow]}>
+    {!landscapePhoto && !useAndroidCameraLayout && adjustingOutline && <View style={styles.portraitOutlineMenu}>
       {outlineActions}
       <Text style={styles.outlineGestureHint}>調整輪廓：拖曳移動 · 雙指改變大小</Text>
     </View>}
   </View>;
-  const zoomControls = (
-    <View style={styles.zoomControls}>
-        <Text
-          accessibilityLabel={`Zoom ${(props.zoomLevel * props.zoomDisplayFactor).toFixed(1)}x`}
-          style={styles.currentZoom}>
-          {(props.zoomLevel * props.zoomDisplayFactor).toFixed(1)}x
-        </Text>
-        <View style={styles.zoomRow}>
-          {props.onToggleUltraWide && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={"\u8d85\u5ee3\u89d2"}
-                accessibilityState={{selected: props.ultraWideActive, disabled: !props.cameraReady || props.isCapturing}}
-                disabled={!props.cameraReady || props.isCapturing}
-                onPress={props.onToggleUltraWide}
-                style={({pressed}) => [styles.zoomPreset, pressed && styles.pressed]}>
-                <Text style={[styles.zoomPresetText, props.ultraWideActive && styles.zoomPresetTextActive]}>{'\u8d85\u5ee3\u89d2'}</Text>
-              </Pressable>
-              <Text style={styles.zoomSeparator}>•••</Text>
-            </>
-          )}
-          {props.onToggleTelephoto && <Pressable accessibilityRole="button" accessibilityLabel="長焦"
-            accessibilityState={{selected: props.telephotoActive, disabled: !props.cameraReady || props.isCapturing}}
-            disabled={!props.cameraReady || props.isCapturing} onPress={props.onToggleTelephoto} style={styles.zoomPreset}>
-            <Text style={[styles.zoomPresetText, props.telephotoActive && styles.zoomPresetTextActive]}>長焦</Text>
-          </Pressable>}
-          {props.zoomOptions.map((zoom, index) => {
-            const displayedZoom = zoom * props.zoomDisplayFactor;
-            const label = Number.isInteger(displayedZoom) ? displayedZoom.toFixed(0) : displayedZoom.toFixed(1);
-            const selected = !props.ultraWideActive && Math.abs(props.zoomLevel - zoom) < 0.08;
-            return (
-              <React.Fragment key={`zoom-${zoom}`}>
-                {index > 0 && <Text style={styles.zoomSeparator}>•••</Text>}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${label} 倍`}
-                  accessibilityState={{selected, disabled: !props.cameraReady || props.isCapturing}}
-                  disabled={!props.cameraReady || props.isCapturing}
-                  onPress={() => props.onZoom(zoom)}
-                  style={styles.zoomPreset}>
-                  <Text style={[styles.zoomPresetText, selected && styles.zoomPresetTextActive]}>{displayedZoom < 1 ? `${label}×` : label}</Text>
-                </Pressable>
-              </React.Fragment>
-            );
-          })}
-        </View>
-
-        </View>
-  );
+  const hasZoomControls = props.zoomOptions.length > 0 || !!props.onToggleUltraWide || !!props.onToggleTelephoto;
+  const zoomControls = hasZoomControls && <ZoomStrip {...props} />;
   const remoteVideoAction = props.remoteControl && props.onVideoMode
     ? cameraAction('開始錄影', Video, props.onVideoMode, false,
       props.isCapturing || props.isDetecting || !props.cameraReady, true)
@@ -836,6 +799,7 @@ export function CameraControls(
             }
             style={[
               styles.shutterOuter,
+              portraitAndroidTools && styles.photoShutter,
               props.remoteRecording && styles.recordingShutterOuter,
 
               (props.isCapturing ||
@@ -856,8 +820,8 @@ export function CameraControls(
           accessibilityState={{checked: Boolean(props.autoCaptureEnabled), disabled: autoCaptureDisabled}}
           disabled={autoCaptureDisabled}
           onPress={props.onToggleAutoCapture}
-          style={({pressed}) => [styles.autoCaptureSwitch, props.autoCaptureEnabled && styles.cameraShortcutSelected, pressed && styles.pressed]}>
-          <Text numberOfLines={1} style={[styles.label, props.autoCaptureEnabled && styles.autoCaptureLabelActive]}>自動快門</Text>
+          style={({pressed}) => [styles.autoCaptureSwitch, portraitAndroidTools && styles.autoCaptureSlot, compactHeader && styles.stackedCaptureAction, props.autoCaptureEnabled && styles.cameraShortcutSelected, pressed && styles.pressed]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.captureName, styles.label, props.autoCaptureEnabled && styles.autoCaptureLabelActive]}>自動快門</Text>
           <View pointerEvents="none" style={[styles.autoCaptureTrack, props.autoCaptureEnabled && styles.autoCaptureTrackOn]}>
             <View style={styles.autoCaptureThumb} />
           </View>
@@ -884,19 +848,30 @@ export function CameraControls(
           style={StyleSheet.absoluteFill}
         />
       )}
-      {!landscapePhoto && useAndroidCameraLayout && <View pointerEvents="box-none" style={[styles.captureHeader, {
-        top: insets.top + 12 + (props.noticeOffset ?? 0), left: insets.left + 14, right: insets.right + 14,
+      {!landscapePhoto && useAndroidCameraLayout && <View pointerEvents="box-none"
+        onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)} style={[styles.captureHeader, {
+        top: headerTop, left: insets.left + 8, right: insets.right + 8,
       }]}>
+        {props.premiumAction}
         <View pointerEvents="box-none" style={styles.portraitCaptureActions}>
           {autoCaptureSwitch}
           <View pointerEvents="box-none" style={styles.portraitOutlineActions}>
             {outlineControl}
-            {props.remoteCameraAction}
           </View>
         </View>
+        {props.remoteCameraAction}
         {cameraAction(props.flashEnabled ? '閃光開' : '閃光關', props.flashEnabled ? Zap : ZapOff,
           props.onToggleFlash, props.flashEnabled, !props.canUseFlash, true)}
       </View>}
+      {!landscapePhoto && useAndroidCameraLayout && adjustingOutline &&
+        <OutlineRail top={headerTop + headerHeight + 8} left={insets.left + 10} bottom={dockHeight + 8}>
+          {outlineActions}
+        </OutlineRail>}
+      {portraitAndroidTools && !panel && !props.cameraError && hasZoomControls &&
+        <View pointerEvents="box-none" style={[styles.landscapeZoom, {bottom: dockHeight + floatingZoomBottom,
+          left: insets.left + 14, right: insets.right + 14}]}>
+          {zoomControls}
+        </View>}
       {/* 上方提示 */}
       {(!!props.cameraError || !props.cameraReady) && <View
         pointerEvents={props.cameraError ? 'auto' : 'none'}
@@ -977,9 +952,14 @@ export function CameraControls(
           </ScrollView>
         </View>
       </> : <View
-        onLayout={event => props.onDockHeight?.(event.nativeEvent.layout.height)}
+        onLayout={event => {
+          const height = event.nativeEvent.layout.height;
+          setDockHeight(height);
+          props.onDockHeight?.(height);
+        }}
         style={[
           styles.dock,
+          portraitAndroidTools && styles.photoDock,
           {
               paddingLeft: insets.left,
               paddingRight: insets.right,
@@ -1000,7 +980,7 @@ export function CameraControls(
                 props.onDetectComposition();
               }
             }, props.smartCompositionActive, smartDisabled)}
-            {cameraShortcut('濾鏡', WandSparkles, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
+            {cameraShortcut('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
           </>}
         <Pressable
           accessibilityRole="button"
@@ -1010,12 +990,12 @@ export function CameraControls(
             setPanel(null);
             setToolsCollapsed(value => !value);
           }}
-          style={[styles.toolsToggle, isAndroid && (toolsCollapsed ? styles.androidToolsToggle : styles.androidToolsToggleExpanded),
+          style={[styles.toolsToggle, isAndroid && styles.androidToolsToggle,
             !toolsCollapsed && styles.cameraShortcutSelected]}>
           {toolsCollapsed
             ? <ChevronUp size={24} color={colors.primarySoft} strokeWidth={2.6} />
             : <ChevronDown size={24} color={colors.primarySoft} strokeWidth={2.6} />}
-          <CameraControlLabel text="工具" visible={!toolsCollapsed} width={isAndroid ? 44 : 30} stacked={!isAndroid} />
+          <CameraControlLabel text="工具" visible width={isAndroid ? 36 : 30} stacked={!isAndroid} />
         </Pressable>
 
         </View>
@@ -1072,14 +1052,14 @@ export function CameraControls(
         </ToolTabs>}
         {portraitAndroidTools && toolPanel}
 
-        {(isAndroid || !toolsCollapsed) && zoomControls}
+        {!isAndroid && !toolsCollapsed && zoomControls}
 
         {props.onToggleAutoCapture && props.autoCaptureStatus &&
           <Text style={styles.autoCaptureStatus}>{props.autoCaptureStatus}</Text>}
         {/* 快門 */}
         <View
           style={
-            styles.shutterRow
+            [styles.shutterRow, portraitAndroidTools && styles.photoShutterRow]
           }>
           {props.remoteControl ? (remoteVideoAction ?? <View style={styles.cameraIconAction} pointerEvents="none" />) : useAndroidCameraLayout && props.onOpenLibrary ? cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting, true) : cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
@@ -1146,6 +1126,7 @@ const styles =
     landscapeRailButtons: {gap: 4},
     landscapeRailContent: {flexGrow: 1, justifyContent: 'center', gap: 4},
     landscapeShortcut: {justifyContent: 'center', paddingHorizontal: 5, gap: 3, borderRadius: 12, backgroundColor: colors.card},
+    photoDock: {backgroundColor: colors.background, paddingTop: 6, borderTopLeftRadius: 18, borderTopRightRadius: 18},
     dock: {
       position: 'absolute',
       bottom: 0,
@@ -1172,39 +1153,42 @@ const styles =
 
 
     toolsToggle: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 18},
-    captureHeader: {position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 5},
-    portraitCaptureActions: {flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1, alignItems: 'flex-start', gap: 6},
-    portraitOutlineActions: {flexDirection: 'row', alignItems: 'flex-start', gap: 4},
+    captureHeader: {gap: 4, position: 'absolute', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 5},
+    portraitCaptureActions: {flexDirection: 'row', flex: 1, marginHorizontal: 4, justifyContent: 'center', gap: 4},
+    portraitOutlineActions: {flex: 1, maxWidth: 112, minWidth: 44},
     portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 116,
       padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
       borderColor: 'rgba(255,255,255,.18)', elevation: 8},
-    portraitOutlineMenuInFlow: {position: 'relative', top: undefined, right: undefined, alignSelf: 'flex-end'},
     outlineGestureHint: {padding: 5, fontSize: 11, lineHeight: 16, color: colors.text, textAlign: 'center'},
     outlineToggle: {minWidth: 44, minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 18, flexDirection: 'row',
       alignItems: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.94)'},
-    outlineAction: {minHeight: 44, paddingHorizontal: 9, borderRadius: 10, flexDirection: 'row',
+    outlineName: {maxWidth: '100%', color: '#E5E7EA', fontSize: 11, lineHeight: 16, fontWeight: '600'},
+    portraitOutlineName: {flex: 1, fontSize: 12},
+    activeOutlineName: {color: '#FFF0CF', fontWeight: '800'},
+    outlineAction: {minHeight: 44, borderWidth: 1, borderColor: 'transparent', paddingHorizontal: 6, borderRadius: 10, flexDirection: 'row',
       alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.9)'},
     landscapeOutlineAction: {paddingHorizontal: 4, gap: 2, flexDirection: 'column', justifyContent: 'center',
       borderWidth: 1, borderColor: 'rgba(255,255,255,.18)'},
     outlineActionSelected: {backgroundColor: '#47351F', borderColor: '#A5804A'},
     outlineDone: {backgroundColor: '#E8CC94'},
+    captureName: {flexShrink: 1, textAlign: 'center'},
     outlineToggleLabel: {color: '#E5E7EA', fontSize: 13, fontWeight: '600'},
     outlineDoneLabel: {color: '#17130E'},
-    cameraIconAction: {width: 48, minWidth: 48, height: 48, borderRadius: 24, backgroundColor: colors.overlay},
+    cameraIconAction: {width: 44, minWidth: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(14,17,20,.86)'},
     cameraShortcuts: {alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4,
       paddingHorizontal: 4, borderRadius: 24, backgroundColor: colors.card},
     cameraShortcut: {minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 22},
     cameraShortcutSelected: {backgroundColor: colors.primaryMuted},
-    androidToolsToggle: {width: 48, justifyContent: 'center', paddingHorizontal: 0},
-    androidToolsToggleExpanded: {justifyContent: 'center', paddingHorizontal: 10, borderRadius: 22},
+    androidToolsToggle: {width: 78, justifyContent: 'center', paddingHorizontal: 4, borderRadius: 22},
     autoCaptureSwitch: {alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, borderRadius: 18, backgroundColor: 'rgba(17,19,22,.94)'},
+    autoCaptureSlot: {flex: 1, minWidth: 44, maxWidth: 112, justifyContent: 'center', paddingHorizontal: 5, gap: 4},
+    stackedCaptureAction: { flexDirection: 'column', gap: 2, paddingHorizontal: 3},
     autoCaptureLabelActive: {color: '#FFF0CF'},
     autoCaptureTrack: {width: 34, height: 20, borderRadius: 10, justifyContent: 'center', paddingHorizontal: 3, backgroundColor: colors.borderStrong},
     autoCaptureTrackOn: {alignItems: 'flex-end', backgroundColor: colors.primary},
     autoCaptureThumb: {width: 14, height: 14, borderRadius: 7, backgroundColor: colors.text},
     autoCaptureStatus: {color: colors.textSecondary, textAlign: 'center', fontSize: 12, paddingHorizontal: 10},
     pressed: {opacity: .65},
-    zoomControls: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 3, gap: 8},
     catalogMeta: {fontSize: 12, color: colors.textMuted, paddingHorizontal: 20, paddingTop: 12},
 
     hint: {
@@ -1232,6 +1216,7 @@ const styles =
     },
 
     tab: {
+      borderRadius: 12,
       width: 58,
       height: 54,
       alignItems: 'center',
@@ -1239,11 +1224,15 @@ const styles =
       gap: 3,
     },
 
+    toolName: {maxWidth: '100%', fontSize: 11, lineHeight: 15, fontWeight: '600', color: colors.textSecondary},
+    activeToolName: {color: colors.primarySoft, fontWeight: '800'},
     tabIcon: {height: 24, alignItems: 'center', justifyContent: 'center'},
     activeIndicator: {position: 'absolute', bottom: 0, width: 18, height: 2, borderRadius: 2, backgroundColor: '#D7B978', shadowColor: '#D7B978', shadowOpacity: .65, shadowRadius: 4},
     smartIconContainer: {width: 32, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(215,185,120,0.10)', borderWidth: 1, borderColor: 'rgba(215,185,120,0.28)'},
     smartIconActive: {backgroundColor: 'rgba(215,185,120,0.16)', borderColor: 'rgba(215,185,120,0.55)'},
 
+    photoShutterRow: {justifyContent: 'space-between', alignSelf: 'center', width: '100%', maxWidth: 360,
+      paddingHorizontal: 30, paddingTop: 8, paddingBottom: 2},
     shutterRow: {
       flexDirection: 'row',
 
@@ -1256,25 +1245,6 @@ const styles =
     },
 
     cameraAction: {width: 70, flexShrink: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8},
-
-    currentZoom: {alignSelf: 'center', color: colors.primarySoft, fontSize: 14, fontWeight: '600', fontVariant: ['tabular-nums'], backgroundColor: 'rgba(0,0,0,.48)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, marginBottom: 4},
-
-    zoomRow: {
-      minHeight: 36,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      alignSelf: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 5,
-      borderRadius: 18,
-      backgroundColor: 'rgba(0,0,0,.48)',
-    },
-
-    zoomPreset: {minWidth: 34, minHeight: 44, alignItems: 'center', justifyContent: 'center'},
-    zoomPresetText: {color: '#FFFFFF', fontSize: 13, fontWeight: '600', textShadowColor: 'rgba(0,0,0,.85)', textShadowRadius: 3},
-    zoomPresetTextActive: {color: colors.primarySoft, fontWeight: '800'},
-    zoomSeparator: {color: 'rgba(255,255,255,.48)', fontSize: 8, letterSpacing: 3, marginHorizontal: 4},
 
     choices: {
       flexDirection: 'row',
@@ -1459,6 +1429,7 @@ const styles =
       color: '#777',
     },
 
+    photoShutter: {width: 70, height: 70, borderRadius: 35},
     shutterOuter: {
       width: 78,
       height: 78,

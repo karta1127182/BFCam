@@ -203,8 +203,8 @@ const styles = StyleSheet.create({
   landscapeInstructions: {flex: 1},
   instructions: {color: '#ddd', textAlign: 'center'},
   qr: {backgroundColor: '#fff', padding: 14},
-  icon: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
-  row: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 8},
+  icon: {width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(17,19,22,.94)', alignItems: 'center', justifyContent: 'center'},
+  row: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 4},
   dialogButton: {minHeight: 44, minWidth: 44, flexShrink: 1, justifyContent: 'center'},
   label: {color: '#ffce70', paddingVertical: 8, paddingHorizontal: 8, textAlign: 'center', fontSize: 13},
 });

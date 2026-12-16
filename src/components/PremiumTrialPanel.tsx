@@ -6,8 +6,8 @@ import {colors} from '../theme';
 import type {useStoreBilling} from '../hooks/useStoreBilling';
 import {SafeAreaProvider, SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 
-type Props = {billing: ReturnType<typeof useStoreBilling>; remaining: number; status: 'loading' | 'ready' | 'error'; visible: boolean; topInset?: boolean; unlimited?: boolean; redeemCode?: (code: string) => Promise<void>; onOpen: () => void; onClose: () => void; onRetry: () => void};
-export function PremiumTrialPanel({remaining, status, visible, topInset, billing, unlimited, redeemCode, onOpen, onClose, onRetry}: Props) {
+type Props = {billing: ReturnType<typeof useStoreBilling>; remaining: number; status: 'loading' | 'ready' | 'error'; visible: boolean; compact?: boolean; topInset?: boolean; unlimited?: boolean; redeemCode?: (code: string) => Promise<void>; onOpen: () => void; onClose: () => void; onRetry: () => void};
+export function PremiumTrialPanel({remaining, status, visible, compact, topInset, billing, unlimited, redeemCode, onOpen, onClose, onRetry}: Props) {
   const insets = useSafeAreaInsets();
   const [code, setCode] = useState('');
   const [redeeming, setRedeeming] = useState(false);
@@ -28,7 +28,12 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, billing
   };
   const label = closedTesting || unlimited ? '測試期間 Pro 免費開放 · 不限張數' : billing.access.active ? (billing.access.trial ? 'Pro 訂閱試用中' : 'Pro 已啟用') : status === 'loading' ? '正在讀取免費體驗…' : status === 'error' ? '體驗紀錄異常，請重新讀取' : `Pro 免費體驗剩餘 ${remaining} / 20 張`;
   return <>
-    <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.banner, topInset && {paddingTop: insets.top + 9, paddingLeft: insets.left + 16, paddingRight: insets.right + 16}]}><Text style={styles.bannerText}>{label} · 查看方案</Text></Pressable>
+    {compact ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onOpen}
+      style={({pressed}) => [styles.compact, pressed && {opacity: 0.7}]}>
+      <Text maxFontSizeMultiplier={1.1} style={styles.pro}>Pro</Text>
+      {!closedTesting && !unlimited && !billing.access.active && status === 'ready' &&
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={styles.remaining}>{remaining}/20</Text>}
+    </Pressable> : <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.banner, topInset && {paddingTop: insets.top + 9, paddingLeft: insets.left + 16, paddingRight: insets.right + 16}]}><Text style={styles.bannerText}>{label} · 查看方案</Text></Pressable>}
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <SafeAreaProvider>
         <SafeAreaView style={styles.backdrop}>
@@ -87,6 +92,9 @@ export function PremiumTrialPanel({remaining, status, visible, topInset, billing
   </>;
 }
 const styles = StyleSheet.create({
+  compact: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(14,17,20,.86)', borderWidth: 1, borderColor: colors.borderStrong},
+  pro: {color: '#E8CC94', fontSize: 13, fontWeight: '800'},
+  remaining: {color: colors.text, fontSize: 11, fontWeight: '600', fontVariant: ['tabular-nums']},
   banner: {backgroundColor: colors.background, paddingHorizontal: 16, paddingVertical: 9, borderBottomWidth: 1, borderColor: colors.border},
   bannerText: {color: colors.textSecondary, fontSize: 12, lineHeight: 23},
   text: {color: colors.text, fontSize: 14, lineHeight: 23},

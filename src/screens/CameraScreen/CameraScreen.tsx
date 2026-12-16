@@ -1,3 +1,4 @@
+import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
 import {recommendationRevision} from '../../components/RemoteCamera/remoteRecommendations';
 import type {SilhouettePlacementReader, SilhouettePlacementWriter} from '../../components/Silhouette/Silhouette';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
@@ -5,6 +6,7 @@ import {orientComposition} from '../../utils/compositionMirror';
 import {translate} from '../../i18n';
 import {bytesToBase64} from '../../utils/base64';
 import {Alert, Pressable, Text, View} from '../../i18n/components';
+import {CameraPermission} from '../../components/Camera/CameraPermission';
 import React, {
   useCallback,
   useEffect,
@@ -19,7 +21,7 @@ import {Check} from 'lucide-react-native';
 import {colors, radii} from '../../theme';
 import {saveEditedPhoto, type PhotoExportOptions} from '../../filters/saveFilteredPhoto';
 import {
-  ActivityIndicator, AppState, Linking, NativeModules, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+  ActivityIndicator, AppState, NativeModules, PermissionsAndroid, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {CameraRoll} from '@react-native-camera-roll/camera-roll';
 import {Skia} from '@shopify/react-native-skia';
 import Share from 'react-native-share';
@@ -339,7 +341,8 @@ export function CameraScreen() {
     }
   };
 
-  const trialPanel = <PremiumTrialPanel billing={trial.billing} topInset={!pendingPhotoPath} remaining={trial.remaining} status={trial.status}
+  const inlineTrial = Platform.OS === 'android' && !landscapePhoto && !videoMode && !!(photoPicker || remote);
+  const trialPanel = <PremiumTrialPanel compact={inlineTrial || !!pendingPhotoPath} billing={trial.billing} topInset={!pendingPhotoPath} remaining={trial.remaining} status={trial.status}
     visible={trial.plansVisible} unlimited={trial.unlimited} redeemCode={trial.redeemCode} onOpen={() => {trial.setPlansVisible(true); trial.billing.refresh();}}
     onClose={() => trial.setPlansVisible(false)} onRetry={trial.reload} />;
 
@@ -856,7 +859,8 @@ export function CameraScreen() {
 
     const trackedFace = tracked.subject && tracked.confidence >= .6 ? tracked.subject : null;
     const facesForScore = trackedFace ? [trackedFace] : [];
-    const score = scoreFaceComposition(position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore, baseTemplate);
+    const score = scoreFaceComposition(position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore, baseTemplate, runtime.previousFramingHint);
+    runtime.previousFramingHint = trackingFaces.length === 1 ? score?.hint ?? '' : '';
     setDetectedFaces(facesForScore);
     setSmartHint(androidSmartComposition
       ? trackingFaces.length !== 1 ? '請讓一張人臉入鏡。'
@@ -1372,6 +1376,7 @@ export function CameraScreen() {
       );
 
       setFoodComposition(null);
+      setGuideVisible(true);
       setTemplateIndex(nextIndex);
       setCompositionMirrored(false);
       const nextTemplate = compositionTemplates[nextIndex];
@@ -1486,32 +1491,12 @@ export function CameraScreen() {
    */
   if (!permission.hasPermission) {
     return editor ?? (
-      <SafeAreaView style={styles.container}>
-        <ScrollView contentContainerStyle={styles.message}>
-          <View style={styles.messageCard}>
-            <Text style={styles.brand}>BFCam-男友相機</Text>
-            <View style={styles.brandMark}><Text style={styles.brandMarkText}>B</Text></View>
-            <Text style={styles.title}>需要相機權限</Text>
-            <Text style={styles.body}>允許相機權限後，即可使用取景構圖、人物輪廓與智慧拍攝功能。</Text>
-            {permission.canRequestPermission && (
-              <Pressable accessibilityRole="button" accessibilityHint="顯示系統相機權限視窗"
-                accessibilityState={{busy: requestingPermission, disabled: requestingPermission}} disabled={requestingPermission}
-                style={styles.permissionAction} onPress={() => {void askCameraPermission();}}>
-                <Text style={styles.link}>{requestingPermission ? '正在確認相機權限…' : '允許使用相機'}</Text>
-              </Pressable>
-            )}
-            {!permission.canRequestPermission && (
-              <Text accessibilityRole="link" accessibilityHint="開啟系統中的 BFCam-男友相機權限設定" style={styles.link}
-                onPress={() => {void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));}}>前往系統設定</Text>
-            )}
-            {photoPicker && (
-              <Pressable accessibilityRole="button" style={styles.permissionAction} disabled={requestingPermission} onPress={() => {void openPhotoLibrary();}}>
-                <Text style={styles.link}>從相簿匯入照片</Text>
-              </Pressable>
-            )}
-          </View>
-        </ScrollView>
-      </SafeAreaView>
+      <CameraPermission
+        canRequest={permission.canRequestPermission}
+        busy={requestingPermission}
+        onRequest={askCameraPermission}
+        onImport={photoPicker ? openPhotoLibrary : undefined}
+      />
     );
   }
 
@@ -1637,12 +1622,12 @@ export function CameraScreen() {
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
     <View style={styles.container}>
       <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
-      <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>
+      {!inlineTrial && <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>
         {trialPanel}
-      </View>
+      </View>}
       <View style={[styles.viewfinder, landscapePhoto ? styles.landscapeViewfinder :
         {top: bannerHeight + 8, left: insets.left + 8, right: insets.right + 8, bottom: dockHeight + 8},
-        Platform.OS === 'android' && !landscapePhoto && !videoMode && styles.portraitPhotoViewfinder]}
+        inlineTrial && [styles.portraitPhotoViewfinder, {bottom: dockHeight}]]}
         onLayout={event => {
           const {width, height} = event.nativeEvent.layout;
           setViewfinderSize(current => current.width === width && current.height === height ? current : {width, height});
@@ -1759,10 +1744,11 @@ export function CameraScreen() {
         {!landscapePhoto && (showPoseCoaching ? <PoseCoaching
           key={pose + ':' + poseCoachingRevision + ':' + position}
           pose={selectedPose}
+          bottom={Platform.OS === 'android' ? bottomAboveZoom : undefined}
           hint={compositionHint}
           checkPose={checkCoachingPose}
           initiallyCollapsed
-        /> : <SmartCompositionHint text={compositionHint} />)}
+        /> : <SmartCompositionHint text={compositionHint} bottom={Platform.OS === 'android' ? bottomAboveZoom : undefined} />)}
         </>}
         </>}
         </View>
@@ -1841,7 +1827,8 @@ export function CameraScreen() {
         onShowOnboarding={() => {setLandscapeToolsVisible(false); setGuideRequested(true);}}
         onDockHeight={setDockHeight}
         remoteCameraAction={remoteAction}
-        noticeOffset={bannerHeight - insets.top + 8}
+        premiumAction={inlineTrial ? trialPanel : undefined}
+        noticeOffset={inlineTrial ? 0 : bannerHeight - insets.top + 8}
         foodComposition={foodComposition}
         detectedFoodAngle={detectedFoodAngle}
         onFoodComposition={config => {
@@ -2184,7 +2171,7 @@ const styles = StyleSheet.create({
   },
 
   landscapeViewfinder: {top: 0, left: 0, right: 0, bottom: 0, borderWidth: 0, borderRadius: 0, elevation: 0},
-  portraitPhotoViewfinder: {elevation: 0},
+  portraitPhotoViewfinder: {elevation: 0, top: 0, left: 0, right: 0, borderRadius: 0, borderWidth: 0},
 
   cameraFill: {
     flex: 1,
@@ -2200,8 +2187,6 @@ const styles = StyleSheet.create({
 
   messageCard: {width: '100%', maxWidth: 360, alignItems: 'center', paddingHorizontal: 28, paddingVertical: 34, gap: 13, borderRadius: radii.xlarge, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 20, elevation: 12},
   brand: {color: colors.primary, fontSize: 10, fontWeight: '900', letterSpacing: 3},
-  brandMark: {width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(215,185,120,.48)', backgroundColor: colors.primaryMuted},
-  brandMarkText: {color: colors.primarySoft, fontSize: 30, fontWeight: '900'},
 
   title: {
     color: colors.text,
@@ -2214,19 +2199,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
     textAlign: 'center',
-  },
-
-  permissionAction: {minHeight: 44, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center'},
-  link: {
-    color: colors.primarySoft,
-    fontSize: 14,
-    fontWeight: '800',
-    marginTop: 8,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
   },
 });

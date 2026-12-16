@@ -87,7 +87,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {renderer = create(<CameraControls {...props} />);});
     expect(button('展開工具面板').props.accessibilityState.expanded).toBe(false);
     expect(button('智慧構圖')).toBeDefined();
-    expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(false);
+    expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(true);
     expect(button('1 倍')).toBeDefined();
     await act(async () => {button('相簿').props.onPress();});
     expect(props.onOpenLibrary).toHaveBeenCalledTimes(1);
@@ -108,6 +108,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {renderer!.update(<CameraControls {...props} silhouetteLocked={false} />);});
     expect(button('完成調整')).toBeDefined();
     for (const label of ['完成調整', '左轉 15°', '右轉 15°', '左右反轉', '跟隨縮放', '重設輪廓']) {
+      expect(button(label).findByType(Text).props.children).toBe(label);
       expect(StyleSheet.flatten(button(label).props.style({pressed: false}))).toMatchObject({minHeight: 44});
     }
     await act(async () => {button('左轉 15°').props.onPress();});
@@ -249,9 +250,9 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('收合工具面板').props.onPress();});
     expect(button('展開工具面板').props.accessibilityState.expanded).toBe(false);
     expect(button('展開工具面板').findByType(ChevronUp)).toBeDefined();
-    expect(StyleSheet.flatten(button('展開工具面板').props.style)).toMatchObject({width: 48, minHeight: 44});
+    expect(StyleSheet.flatten(button('展開工具面板').props.style)).toMatchObject({width: 78, minHeight: 44});
     expect(button('濾鏡').props.accessibilityState.selected).toBe(false);
-    expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(false);
+    expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(true);
     expect(slider()).toBeUndefined();
     expect(button('關閉選單')).toBeUndefined();
     expect(button('調整輪廓')).toBeDefined();

@@ -10,7 +10,7 @@ import {colors, radii} from '../../theme';
 import {SmartCompositionHint} from '../SmartCompositionHint/SmartCompositionHint';
 
 // Parent keys this component by pose and selection revision to reset all progress.
-export function PoseCoaching({pose, hint, notice, checkPose, initiallyCollapsed = false}: {initiallyCollapsed?: boolean; pose: SilhouetteCatalogItem; hint?: string; notice?: string; checkPose?: () => Promise<NormalizedPose | null | undefined>}) {
+export function PoseCoaching({pose, hint, notice, checkPose, bottom, initiallyCollapsed = false}: {initiallyCollapsed?: boolean; bottom?: number; pose: SilhouetteCatalogItem; hint?: string; notice?: string; checkPose?: () => Promise<NormalizedPose | null | undefined>}) {
   const steps = poseCoachingSteps(pose);
   const [step, setStep] = useState(0);
   const [collapsed, setCollapsed] = useState(initiallyCollapsed);
@@ -47,7 +47,7 @@ export function PoseCoaching({pose, hint, notice, checkPose, initiallyCollapsed 
   }, [tracking, checkPose, pose]);
   const support = assessPoseReadiness(pose, null);
   const complete = step >= steps.length;
-  if (collapsed) return <View pointerEvents="box-none" style={styles.collapsedRow}>
+  if (collapsed) return <View pointerEvents="box-none" style={[styles.collapsedRow, bottom !== undefined && {bottom}]}>
     <SmartCompositionHint text={hint ?? ''} notice={notice} inline />
     <Pressable
       accessibilityRole="button"
@@ -60,7 +60,7 @@ export function PoseCoaching({pose, hint, notice, checkPose, initiallyCollapsed 
       {tracking && <View pointerEvents="none" style={[styles.statusDot, {backgroundColor: readiness?.status === 'ready' ? colors.success : colors.primarySoft}]} />}
     </Pressable>
   </View>;
-  return <View style={styles.card}>
+  return <View style={[styles.card, bottom !== undefined && {bottom}]}>
     <View style={styles.header}><Text style={styles.title}>{pose.name}</Text><View style={styles.headerActions}><Text style={styles.meta}>姿勢教學 · 自行確認</Text><Pressable accessibilityRole="button" accessibilityLabel="縮小姿勢教學" accessibilityState={{expanded: true}} onPress={() => setCollapsed(true)} style={({pressed}) => [styles.collapseButton, pressed && styles.pressed]}><Minimize2 size={18} color={colors.textSecondary} /></Pressable></View></View>
     <Text accessibilityLiveRegion="polite" style={styles.instruction}>{complete ? '教學已看完，請自行確認姿勢後拍攝。' : steps[step]}</Text>
     {checkPose && <View>

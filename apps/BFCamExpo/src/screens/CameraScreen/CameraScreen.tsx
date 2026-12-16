@@ -1,3 +1,5 @@
+import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
+import {OutlineRail} from '../../components/CameraControls/OutlineRail';
 import {recommendationRevision} from '../../components/RemoteCamera/remoteRecommendations';
 import type {SilhouettePlacementWriter} from '../../components/Silhouette/Silhouette';
 import type {RemoteOutline} from '../../components/RemoteCamera/RemoteCameraViewer';
@@ -9,6 +11,7 @@ import {CameraControlLabel} from '../../components/CameraControls/CameraControlL
 import {orientComposition} from '../../utils/compositionMirror';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {Alert, Pressable, Text, View} from '../../i18n/components';
+import {CameraPermission} from '../../components/Camera/CameraPermission';
 import React, {
   useCallback,
   useEffect,
@@ -19,7 +22,7 @@ import React, {
 } from 'react';
 import type {ExportOptions, PhotoGeometry, RetouchSettings} from '../../filters';
 import {saveEditedPhoto} from '../../filters/saveFilteredPhoto';
-import {AccessibilityInfo, ActivityIndicator, AppState, Animated, LayoutAnimation, Vibration, Linking, StyleSheet, useWindowDimensions} from 'react-native';
+import {AccessibilityInfo, ActivityIndicator, AppState, Animated, LayoutAnimation, Vibration, StyleSheet, useWindowDimensions} from 'react-native';
 import {Camera, Check, ChevronDown, FlipHorizontal2, Focus, Images, RotateCcw, RotateCw, Undo2, Zap, ZapOff} from 'lucide-react-native';
 import {CameraView, useCameraPermissions, useMicrophonePermissions} from 'expo-camera';
 import {Skia} from '@shopify/react-native-skia';
@@ -705,6 +708,7 @@ export function CameraScreen() {
     let previewWaitStartedAt: number | null = null;
     let advisoryCandidate: string | null = null;
     let advisoryFrames = 0;
+    let previousFramingHint = '';
     const reference = smartPose ? autoCaptureReferenceArtwork(smartPose) : undefined;
     const group = smartPose ? groupReferenceJoints[smartPose] : undefined;
     const sample = async () => {
@@ -765,7 +769,8 @@ export function CameraScreen() {
           const target = group && outline
             ? groupFaceTarget(group, outline, projectedFaces.length, firstFace && firstFace.x + firstFace.width / 2)
             : reference && outline ? outlineFaceTarget(reference, outline) : undefined;
-          const score = scoreFaceComposition(projectedFaces, orientComposition(compositionTemplates[templateIndex], compositionMirrored), target);
+          const score = scoreFaceComposition(projectedFaces, orientComposition(compositionTemplates[templateIndex], compositionMirrored), target, previousFramingHint);
+          previousFramingHint = score?.hint ?? '';
           setTrackingScore(score);
           const multiplePeople = !isIOS && groupedAutoCapturePose;
           const matched = autoCaptureSupported && silhouetteLocked && silhouetteVisible &&
@@ -1421,6 +1426,11 @@ export function CameraScreen() {
   const editor = pendingPhotoPath ? (
     <>
     <EditorScreen
+      trialPanel={<Pressable accessibilityRole="button" accessibilityLabel="Pro 體驗與方案"
+        onPress={() => premium.setPlansVisible(true)} style={styles.headerIcon}>
+        <Text style={styles.proLabel}>Pro</Text>
+        {showTrialRemaining && <Text style={styles.proRemaining}>{premium.remaining}/{TRIAL_LIMIT}</Text>}
+      </Pressable>}
       photoId={photoAccess.current.photoId}
       usedSmartComposition={photoAccess.current.usedSmartComposition}
       requirePremiumAccess={premium.requireAccess}
@@ -1464,31 +1474,16 @@ export function CameraScreen() {
 
   if (!permission.granted) {
     return editor ?? (
-      <View style={styles.message}>
-        <Text style={styles.title}>
-          需要相機權限
-        </Text>
-
-        <Text style={styles.body}>
-          請允許 BFCam 使用相機，才能顯示預覽並拍照。
-        </Text>
-
-        <Pressable accessibilityRole="button" accessibilityState={{busy: requestingPermission}}
-          disabled={requestingPermission} style={[styles.permissionAction, requestingPermission && {opacity: .5}]}
-          onPress={() => {
-            if (permission.canAskAgain) void askCameraPermission();
-            else void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));
-          }}>
-          <Text style={styles.link}>{requestingPermission ? '正在確認相機權限…'
-            : permission.canAskAgain ? '允許相機權限' : '開啟系統設定'}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" style={styles.permissionAction} disabled={requestingPermission}
-          onPress={() => setLibraryVisible(true)}>
-          <Text style={styles.link}>從相簿匯入照片</Text>
-        </Pressable>
+      <>
+        <CameraPermission
+          canRequest={permission.canAskAgain}
+          busy={requestingPermission}
+          onRequest={askCameraPermission}
+          onImport={() => setLibraryVisible(true)}
+        />
         <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)}
           onPick={(uri, assetId) => openEditor(uri, 'library', undefined, assetId)} />
-      </View>
+      </>
     );
   }
 
@@ -1578,8 +1573,11 @@ export function CameraScreen() {
         (selected || outlineFeedback === label) && styles.outlineActionSelected, pressed && styles.outlineActionPressed,
         modeLocked && styles.outlineControlDisabled]}>
       <Icon size={landscapePhoto ? 15 : 17} color={selected ? '#E8CC94' : '#E5E7EA'} strokeWidth={1.8} />
-      <CameraControlLabel text={landscapePhoto && compactLabel ? compactLabel : label}
-        visible={Boolean(selected || outlineFeedback === label)} width={landscapePhoto ? 66 : 58} stacked={landscapePhoto} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+        style={[styles.outlineName, !landscapePhoto && styles.portraitOutlineName,
+          (selected || outlineFeedback === label) && styles.activeOutlineName]}>
+        {landscapePhoto && compactLabel ? compactLabel : label}
+      </Text>
     </Pressable>
   ));
   const openOutlineAdjustment = () => {
@@ -1620,6 +1618,7 @@ export function CameraScreen() {
   const showAutoShutter = remote ? typeof remote.camera?.autoShutter === 'boolean' : showTopAutoCapture;
   const autoShutterOn = remote ? remote.camera?.autoShutter === true : autoCaptureEnabled;
   const autoShutterDisabled = remote ? !remote.autoShutterReady : modeLocked;
+  const compactHeader = portraitPhoto && window.width - insets.left - insets.right < 390;
   const photoCaptureActions = (
     (remote || showTopAutoCapture || outlineControlVisible) && <View pointerEvents="box-none"
         style={landscapePhoto
@@ -1628,40 +1627,29 @@ export function CameraScreen() {
         {showAutoShutter && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
           accessibilityState={{checked: autoShutterOn, disabled: autoShutterDisabled}}
           disabled={autoShutterDisabled} onPress={remote ? () => remote.send(autoShutterOn ? 'auto-shutter-off' : 'auto-shutter-on') : toggleAutoCapture}
-          style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction,
+          style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction, compactHeader && styles.stackedCaptureAction,
             autoShutterOn && styles.outlineActionSelected, pressed && styles.outlineActionPressed, autoShutterDisabled && {opacity: .5}]}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.proLabel, !autoShutterOn && styles.inactiveAutoCaptureLabel]}>自動快門</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={[styles.proLabel, styles.actionName, !autoShutterOn && styles.inactiveAutoCaptureLabel]}>自動快門</Text>
           <View pointerEvents="none" style={[styles.landscapeAutoCaptureTrack,
             autoShutterOn && styles.landscapeAutoCaptureTrackOn]}>
             <View style={styles.landscapeAutoCaptureThumb} />
           </View>
         </Pressable>}
-        {(remote || outlineControlVisible) && <View pointerEvents="box-none">
+        {(remote || outlineControlVisible) && <View pointerEvents="box-none" style={portraitPhoto && styles.outlineSlot}>
           <Pressable accessibilityRole="button"
             accessibilityLabel={remoteOutlineLocked ? '調整輪廓' : '完成調整'}
             accessibilityState={{expanded: !remoteOutlineLocked, disabled: remoteOutlineDisabled}}
             disabled={remoteOutlineDisabled} onPress={remote?.toggleAdjustment ?? openOutlineAdjustment}
-            style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction,
+            style={({pressed}) => [styles.landscapeAutoCapture, !landscapePhoto && styles.portraitCaptureAction, compactHeader && styles.stackedCaptureAction,
               !remoteOutlineLocked && styles.outlineDone, pressed && styles.outlineActionPressed,
               remoteOutlineDisabled && styles.outlineControlDisabled]}>
             {remoteOutlineLocked ? <Focus size={18} color="#E5E7EA" />
               : <Check size={16} color="#17130E" strokeWidth={2.5} />}
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.1}
-              style={[styles.proLabel, remoteOutlineLocked ? styles.inactiveOutlineLabel : styles.outlineDoneLabel]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1}
+              style={[styles.proLabel, styles.actionName, remoteOutlineLocked ? styles.inactiveOutlineLabel : styles.outlineDoneLabel]}>
               {remoteOutlineLocked ? '調整輪廓' : '完成調整'}
             </Text>
           </Pressable>
-          {portraitAdjustingOutline && (
-            <View style={styles.portraitOutlineMenu}>
-              {remote ? ['rotate-left', 'rotate-right', 'mirror-outline', 'reset-outline'].map((action, index) => (
-                <Pressable key={action} accessibilityRole="button"
-                  onPress={() => remote.send(action as 'rotate-left' | 'rotate-right' | 'mirror-outline' | 'reset-outline')}>
-                  <Text style={styles.proLabel}>{['左轉', '右轉', '反轉', '重設'][index]}</Text>
-                </Pressable>
-              )) : outlineActions}
-              <Text style={styles.outlineGestureHint}>調整輪廓：拖曳移動 · 雙指改變大小</Text>
-            </View>
-          )}
         </View>}
       </View>
   );
@@ -1774,16 +1762,16 @@ export function CameraScreen() {
       <View pointerEvents="box-none"
         onLayout={landscapePhoto ? undefined : event => setCaptureHeaderHeight(event.nativeEvent.layout.height)}
         style={[styles.captureHeader, landscapePhoto
-          ? styles.landscapeCaptureHeader : {top: captureHeaderTop, left: insets.left + (portraitPhoto ? 8 : 14), right: insets.right + (portraitPhoto ? 8 : 14)}]}>
-        <View style={[styles.headerSide, portraitPhoto && {width: showTrialRemaining ? 66 : 44}]}>
+          ? styles.landscapeCaptureHeader : {top: captureHeaderTop, gap: 4, left: insets.left + (portraitPhoto ? 8 : 14), right: insets.right + (portraitPhoto ? 8 : 14)}]}>
+        <View style={[styles.headerSide, portraitPhoto && {width: 44}]}>
           {isIOS && !remote && <Pressable
             accessibilityRole="button"
             accessibilityLabel={showTrialRemaining ? `Pro 體驗與方案，免費體驗共 ${TRIAL_LIMIT} 張，剩餘 ${premium.remaining} 張` : 'Pro 體驗與方案'}
             disabled={modeLocked}
             onPress={() => premium.setPlansVisible(true)}
-            style={({pressed}) => [styles.headerIcon, showTrialRemaining && styles.proWithRemaining, pressed && styles.proPressed, modeLocked && styles.proDisabled]}>
+            style={({pressed}) => [styles.headerIcon, showTrialRemaining && !portraitPhoto && styles.proWithRemaining, pressed && styles.proPressed, modeLocked && styles.proDisabled]}>
             <Text style={styles.proLabel}>Pro</Text>
-            {showTrialRemaining && <Text numberOfLines={1} style={styles.proRemaining}>{premium.remaining}/{TRIAL_LIMIT}</Text>}
+            {showTrialRemaining && <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={styles.proRemaining}>{premium.remaining}/{TRIAL_LIMIT}</Text>}
           </Pressable>}
           {!isIOS && !videoMode && <Pressable style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="從相簿匯入照片"
             disabled={isCapturing || isDetecting} onPress={() => setLibraryVisible(true)}>
@@ -1896,7 +1884,7 @@ export function CameraScreen() {
       {isIOS && smartCompositionActive && smartStep === 'tracking' && advisory.length > 0 && countdown === 0 &&
         (!landscapePhoto || !landscapeToolsVisible) && (
           <View pointerEvents="none" style={[styles.compositionAdvisory, {
-            bottom: (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + 62,
+            bottom: (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + bottomAboveZoom,
           }]}>
             <Text style={styles.compositionAdvisoryText}>{advisory}</Text>
           </View>
@@ -1952,6 +1940,15 @@ export function CameraScreen() {
       <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
       {landscapePhoto && photoCaptureActions}
       {!landscapePhoto && renderCaptureHeader(remoteAction)}
+      {portraitAdjustingOutline &&
+        <OutlineRail left={insets.left + 10} top={headerBottom} bottom={photoDockHeight + 8}>
+          {remote ? ['rotate-left', 'rotate-right', 'mirror-outline', 'reset-outline'].map((action, index) => (
+            <Pressable key={action} accessibilityRole="button" style={styles.outlineAction}
+              onPress={() => remote.send(action as 'rotate-left' | 'rotate-right' | 'mirror-outline' | 'reset-outline')}>
+              <Text style={styles.proLabel}>{['左轉', '右轉', '反轉', '重設'][index]}</Text>
+            </Pressable>
+          )) : outlineActions}
+        </OutlineRail>}
       {video.state === 'saveFailed' && <View style={[styles.videoSavedNotice, {top: photoHintTop + 8, flexWrap: 'wrap', maxWidth: '94%'}]}>
         <Text style={styles.proLabel} accessibilityLiveRegion="polite">影片尚未儲存</Text>
         <Pressable accessibilityRole="button" onPress={() => {if (!captureLock.current) void video.save();}}><Text style={styles.proLabel}>重新儲存</Text></Pressable>
@@ -2343,11 +2340,10 @@ const styles = StyleSheet.create({
   landscapeAutoCapturePosition: {position: 'absolute', flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', zIndex: 40},
   landscapeAutoCapture: {flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
     paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(17,19,22,0.94)'},
-  portraitOutlineMenu: {position: 'absolute', top: '100%', right: 0, marginTop: 6, width: 116,
-    padding: 4, gap: 2, borderRadius: 14, backgroundColor: 'rgba(17,19,22,.97)', borderWidth: 1,
-    borderColor: 'rgba(255,255,255,.18)'},
-  outlineGestureHint: {padding: 5, fontSize: 11, lineHeight: 16, color: '#F7F8F9', textAlign: 'center'},
-  outlineAction: {minHeight: 44, paddingHorizontal: 9, borderRadius: 10, flexDirection: 'row',
+  outlineName: {maxWidth: '100%', color: '#E5E7EA', fontSize: 11, lineHeight: 16, fontWeight: '600'},
+  portraitOutlineName: {flex: 1, fontSize: 12},
+  activeOutlineName: {color: '#FFF0CF', fontWeight: '800'},
+  outlineAction: {minHeight: 44, borderWidth: 1, borderColor: 'transparent', paddingHorizontal: 6, borderRadius: 10, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: 'rgba(17,19,22,.9)'},
   outlineActionSelected: {backgroundColor: '#47351F', borderColor: '#A5804A'},
   outlineActionPressed: {opacity: .75},
@@ -2357,8 +2353,11 @@ const styles = StyleSheet.create({
   outlineDone: {backgroundColor: '#E8CC94'},
   inactiveOutlineLabel: {color: '#E5E7EA'},
   outlineDoneLabel: {color: '#17130E'},
-  portraitCaptureActions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 1, gap: 4},
-  portraitCaptureAction: {paddingHorizontal: 6, gap: 4},
+  portraitCaptureActions: {flexDirection: 'row', alignItems: 'center', flex: 1, marginHorizontal: 4, gap: 4},
+  outlineSlot: {flex: 1, minWidth: 44, maxWidth: 112, flexDirection: 'row'},
+  actionName: {flexShrink: 1, textAlign: 'center'},
+  stackedCaptureAction: {flexDirection: 'column', gap: 2, paddingHorizontal: 2},
+  portraitCaptureAction: {flexGrow: 1, flexBasis: 0, minWidth: 44, maxWidth: 112, paddingHorizontal: 5, gap: 4, justifyContent: 'center'},
   inactiveAutoCaptureLabel: {color: '#E5E7EA'},
   landscapeAutoCaptureTrack: {width: 32, height: 20, borderRadius: 10, paddingHorizontal: 3,
     justifyContent: 'center', backgroundColor: '#555A61'},
@@ -2399,19 +2398,5 @@ const styles = StyleSheet.create({
     color: '#ccc',
     fontSize: 15,
     textAlign: 'center',
-  },
-
-  permissionAction: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 18,
-    borderRadius: 14,
-    backgroundColor: '#20272D',
-  },
-
-  link: {
-    color: '#78b7ff',
-    fontSize: 16,
-    fontWeight: '600',
   },
 });

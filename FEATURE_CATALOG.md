@@ -31,10 +31,10 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
-| CAM-001 | 相機預覽與權限 | [src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraRecovery.test.tsx](__tests__/cameraRecovery.test.tsx) | 驗證拒絕權限、背景切回與預覽恢復；在 Android 手勢與三鍵導覽下確認權限頁與無相機畫面的安全區。 |
+| CAM-001 | 相機預覽與權限 | [CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraRecovery.test.tsx](__tests__/cameraRecovery.test.tsx) | 驗證拒絕權限、背景切回與預覽恢復；在 Android 手勢與三鍵導覽下確認權限頁與無相機畫面的安全區。 |
 | CAM-002 | 相機錯誤恢復 | [src/hooks/useCameraRecovery.ts](src/hooks/useCameraRecovery.ts)<br>[src/utils/cameraErrors.ts](src/utils/cameraErrors.ts) | [__tests__/cameraRecovery.test.tsx](__tests__/cameraRecovery.test.tsx)<br>[__tests__/cameraErrors.test.ts](__tests__/cameraErrors.test.ts) | 恢復期間避免重複初始化及過期回呼更新畫面。 |
 | CAM-003 | 快門與照片取得 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraRecovery.test.tsx](__tests__/cameraRecovery.test.tsx) | 與智慧構圖、姿勢取樣共用拍攝鎖。Android 人像智慧構圖的獨立「自動快門」預設關閉。開啟後，輪廓鎖定、單人人臉追蹤穩定且新取樣的構圖評分達 80 分時，在取景顯示 3 秒倒數，倒數結束以符合條件的新影格觸發一次一般拍照流程。輪廓調整中開啟自動快門會先完成調整並鎖定輪廓。單獨點「完成調整」仍可手動拍照（CAM-006、CMP-007、CMP-013）。 |
-| CAM-004 | 倍率與超廣角切換 | [src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[src/utils/zoom.ts](src/utils/zoom.ts)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraZoom.test.ts](__tests__/cameraZoom.test.ts) | 顯示倍率與裝置倍率不同；鏡頭能力依裝置而異。 |
+| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[src/utils/zoom.ts](src/utils/zoom.ts)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraZoom.test.ts](__tests__/cameraZoom.test.ts) | 顯示倍率與裝置倍率不同；鏡頭能力依裝置而異。 |
 | CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 切換鏡頭後需重新判定姿勢；檢查裝置是否支援閃光。 |
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | Android 主畫面有智慧構圖、濾鏡與收合箭頭，工具列預設收合；展開後四項工具平均分配寬度。輪廓調整從相機操作；檢查窄螢幕、安全區與返回鍵。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraPreferences.test.ts](__tests__/cameraPreferences.test.ts) | 更改資料格式時保留既有資料讀取與預設值。 |
@@ -67,7 +67,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
-| OVL-001 | 輪廓調整入口與鎖定 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 主畫面直接顯示「調整輪廓／完成調整」；開始調整時收合面板。Android 人像智慧構圖可切換為可調整的參考輪廓並保留追蹤。 |
+| OVL-001 | 輪廓調整入口與鎖定 | [OutlineRail.tsx](src/components/CameraControls/OutlineRail.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 主畫面直接顯示「調整輪廓／完成調整」；開始調整時收合面板。Android 人像智慧構圖可切換為可調整的參考輪廓並保留追蹤。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | [__tests__/posePlacement.test.ts](__tests__/posePlacement.test.ts) | 僅供相關位置算法回歸；手勢需實機驗證，鎖定時不可拖曳縮放。 |
 | OVL-003 | 輪廓旋轉與重設 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx)<br>[__tests__/posePlacement.test.ts](__tests__/posePlacement.test.ts) | 調整中直接顯示左轉、右轉及重設；重設須同步顯示狀態。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
 | OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts)<br>[src/silhouettes/referencePoses.ts](src/silhouettes/referencePoses.ts)<br>[src/components/Silhouette/Silhouette.tsx](src/components/Silhouette/Silhouette.tsx) | [__tests__/silhouetteCatalog.test.ts](__tests__/silhouetteCatalog.test.ts)<br>[__tests__/humanOutline.test.ts](__tests__/humanOutline.test.ts) | 素材 ID 可能用於保存狀態，勿因改名重建或重用 ID。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 |
@@ -88,7 +88,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 
 | 功能編號 | 功能名稱 | 主要程式位置 | 相關驗證入口 | 修改注意事項與限制 |
 |---|---|---|---|---|
-| EDT-001 | 編輯器分頁與互動 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/App.test.tsx](__tests__/App.test.tsx) | 拍後預設先顯示照片，儲存可直接操作；點編輯或分頁才展開工具。收合保留已做的編輯。 拍後收合工具時仍顯示復原、重做、原圖比較及更多操作。從更多操作進入輸出設定。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。 |
+| EDT-001 | 編輯器分頁與互動 | [EditorHeader.tsx](src/components/Filters/EditorHeader.tsx)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/App.test.tsx](__tests__/App.test.tsx) | 拍後預設先顯示照片，儲存可直接操作；點編輯或分頁才展開工具。收合保留已做的編輯。 拍後收合工具時仍顯示復原、重做、原圖比較及更多操作。從更多操作進入輸出設定。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。 |
 | EDT-002 | 濾鏡與強度 | [src/filters/index.ts](src/filters/index.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/filters.test.ts](__tests__/filters.test.ts)<br>[__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 相機與拍後編輯皆提供濾鏡，拍照工具使用單一 0～100% 強度滑桿，拖曳時更新取景並保留原圖入口。拍照濾鏡面板開啟時擷取取景影格供各濾鏡顯示縮圖，取樣暫不可用時顯示色票，滑動時更新預覽。原圖時隱藏強度滑桿。 相機取景即時套用強度；相機濾鏡縮圖在強度停止變動 120 毫秒後才同步更新。 相機強度滑桿每個畫面更新週期最多送出一次拖曳值，放手時立即套用最後的強度。 iPhone 濾鏡取景長邊上限為 1080 像素；Android 重用已綁定的預覽畫布，矩陣相同時略過更新。 |
 | EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/filters.test.ts](__tests__/filters.test.ts) | 使用一列圖示選擇照片色彩參數，顯示目前參數名稱與強度滑桿。 |
 | EDT-004 | 裁切與幾何變換 | [src/filters/index.ts](src/filters/index.ts)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/filters.test.ts](__tests__/filters.test.ts)<br>[__tests__/editorViewport.test.ts](__tests__/editorViewport.test.ts) | 分別展開比例或翻轉／旋轉圖示選單。輸出幾何與畫面預覽須一致。 |
@@ -101,6 +101,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | EDT-011 | 未儲存照片離開提醒 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 拍後編輯頁 | 重拍或 Android 返回會詢問繼續編輯或放棄。完成儲存後依原流程回相機並通知。 | |
 | EDT-011 | 復原、重做與重設 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/App.test.tsx](__tests__/App.test.tsx) | 僅有應用程式基礎回歸；完整操作序列需另行驗收。 |
 | EDT-012 | 拍後局部拉長 | [verticalStretchModel.ts](src/filters/verticalStretchModel.ts)、[VerticalStretchControls.tsx](src/components/Filters/VerticalStretchControls.tsx) | [verticalStretch.test.ts](__tests__/verticalStretch.test.ts) | 拍後「拉長」用兩條水平線框選部位，拖動滑桿調整高度；預覽與匯出共用垂直映射，框外分別依螢幕實體像素和輸出像素整列平移，維持框外比例及輸出像素尺寸，原圖上下邊緣合計最多裁去高度的 6%。可復原、重做與比較原圖。 |
+| EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [captureEditUi.test.tsx](__tests__/captureEditUi.test.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線只用於預覽。 |
 
 ## OUT — 輸出與分享
 
@@ -169,6 +170,12 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-16 | CMP-007、CMP-013，相關 CMP-008、CMP-014、SYS-001 | 智慧構圖依臉部外框最靠近的邊緣提示移動方向，兩個對邊都不足時提示拉遠。角落邊距差 1% 內保留仍需修正的邊，水平與垂直偏差相差 2% 內優先沿用仍有效的方向。只影響提示，沿用原有評分和快門門檻。 | 兩專案 TypeScript 通過，Jest 282 項、Expo 59 項通過。未實機驗收，未產出 APK／AAB。 |
+| 2026-12-16 | CMP-014，相關 CAM-004 | 智慧構圖取景提示使用與倍率列共用的間距，避免文字被倍率遮住。根目錄的姿勢教學提示也預留相同空間。兩專案 TypeScript 及 7 項相關測試通過，未實機驗收，未產出 APK／AAB。 |
+| 2026-12-16 | CMP-002，相關 CMP-008、CMP-009 | 清除智慧構圖會隱藏構圖線。手動選取任一模板（含目前模板）時重新顯示構圖線，與 Expo 既有流程一致。 | 兩專案 TypeScript、相機工具列與智慧構圖測試通過。未實機驗收，未產出 APK／AAB。 |
+| 2026-12-16 | CAM-006、OVL-001、EDT-001／013，相關 CAM-004／008／011、OVL-003、EDT-003／010、PRO-001、OUT-001／002、SYS-001 | 直向拍照頂列統一 Pro、快門設定與輪廓入口，倍率移到取景區底端，依可用鏡頭呈現。輪廓選單靠左捲動。編輯頁統一返回、Pro、分享、儲存、分割比較與調整提示。 | 兩專案型別檢查、Jest 280 項、Expo 57 項通過。Android 獨立測試 APK 使用既有原生殼與新介面，實機確認正常取景與輪廓。示範人像測試涵蓋 Android 實機、iPhone 17 與 SE 模擬器的三個畫面，Android 另驗分割比較。iOS 模擬鏡頭能力，停用 ML Kit。未驗 iPhone 實機、橫向、付款及匯出。未產出正式 APK／AAB。 |
+| 2026-12-16 | CAM-006、OVL-001、EDT-001，相關 CAM-008、OVL-003、EDT-003 | iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及重設短暫高亮。編輯分頁及裁切工具顯示名稱，照片參數非零時顯示金點，輔助閱讀提供百分比。 | 兩專案 TypeScript 通過，根目錄 Jest 277 項、Expo 57 項通過。橫直向、小螢幕及多語系排版待實機驗收，未產出 APK／AAB。 |
+| 2026-12-16 | CAM-001，相關 CAM-010、SYS-001 | iOS、Android 權限頁以金色主按鈕請求授權或開啟設定，相簿可用時另列次按鈕。支援安全區、捲動與四語提示。 | 兩專案型別檢查通過，根目錄權限、相機恢復及多語系 29 項測試通過。未實機驗收，未產出 APK／AAB。 |
 | 2026-12-15 | SYS-002，相關 REL-003 | iPhone 啟動畫面換成 BFCam 金色圖示，系統顯示名稱對齊 Android。 | iOS prebuild 與 plist 檢查通過，待新建置實機驗收。 |
 | 2026-12-15 | CAM-011 | 雙平台防止快速連點重複開啟配對確認，並防止重複確認啟動多個工作階段。 | 雙平台 TypeScript、Android 275 項及 iOS 57 項測試通過。 |
 | 2026-12-15 | SYS-001，相關 CAM-001、CAM-011、EDT-004、OUT-001 | 同步 27 組新增操作與狀態的英文、日文、韓文。 | 多語系測試與字典生成結果比對通過，實機換行待走查。見 [雙平台優化清單](OPTIMIZATION.md)。 |

@@ -13,7 +13,7 @@ export const autoCaptureCompositionMinimum = 80;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
-export function scoreFaceComposition(faces: NormalizedFaceBounds[], template: CompositionTemplate): CompositionScore | null {
+export function scoreFaceComposition(faces: NormalizedFaceBounds[], template: CompositionTemplate, previousHint = ''): CompositionScore | null {
   if (!faces.length) return null;
   const left = Math.min(...faces.map(face => face.x));
   const top = Math.min(...faces.map(face => face.y));
@@ -37,16 +37,34 @@ export function scoreFaceComposition(faces: NormalizedFaceBounds[], template: Co
   const safety = Math.round(clamp(minimumMargin / .08, 0, 1) * 25);
   const total = position + size + safety;
 
+  const horizontal = offsetX < 0 ? '人物往右一點。' : '人物往左一點。';
+  const vertical = offsetY < 0 ? '人物往下一點。' : '人物往上一點。';
   let hint = '構圖穩定，可以拍攝。';
-  if (safety < 15) hint = '主體太靠近邊緣，請多留一點安全空間。';
-  else if (position < 32) {
-    // Image coordinates grow downward. Favor horizontal guidance on ties,
-    // allowing for floating-point rounding in normalized coordinates.
-    hint = Math.abs(offsetY) - Math.abs(offsetX) > 1e-6
-      ? (offsetY < 0 ? '人物往下一點。' : '人物往上一點。')
-      : (offsetX < 0 ? '人物往右一點。' : '人物往左一點。');
+  if (safety < 15) {
+    const margins = [left, 1 - right, top, 1 - bottom];
+    const directions = [
+      '左側安全空間不足，人物往右一點。',
+      '右側安全空間不足，人物往左一點。',
+      '頭頂安全空間不足，人物往下一點。',
+      '下方安全空間不足，人物往上一點。',
+    ];
+    // Opposing edges need more room on both sides, not a lateral move.
+    const crowded = margins.map(margin => Math.round(margin / .08 * 25) < 15);
+    if ((crowded[0] && crowded[1]) || (crowded[2] && crowded[3])) {
+      hint = '稍微拉遠一點。';
+    } else {
+      const last = directions.indexOf(previousHint);
+      const keepEdge = crowded[last] && margins[last] <= minimumMargin + .01;
+      hint = directions[keepEdge ? last : margins.indexOf(minimumMargin)];
+    }
+  } else if (position < 32) {
+    // Keep the previous axis within 2% of the frame, but never keep a reversed direction.
+    const difference = Math.abs(offsetY) - Math.abs(offsetX);
+    const keepAxis = Math.abs(difference) <= .02 && (previousHint === horizontal || previousHint === vertical);
+    hint = keepAxis ? previousHint : difference > 1e-6 ? vertical : horizontal;
+  } else if (size < 15) {
+    hint = area < expectedArea ? '再靠近人物一點。' : '稍微拉遠一點。';
   }
-  else if (size < 15) hint = area < expectedArea ? '再靠近人物一點。' : '稍微拉遠一點。';
 
   return {total, position, size, safety, hint};
 }

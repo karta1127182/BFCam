@@ -1,6 +1,14 @@
 # Android 上傳包與簽署
 
-目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.2`，versionCode `29`（Release 與 ClosedTesting 共用）。
+目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.3`，versionCode `30`（Release 與 ClosedTesting 共用）。
+
+
+## 2026-12-14 Android 正式版 2.0.3（30）
+
+- 主要 REL-002、REL-003；相關 CAM-003／009／011、EDT-001～004／009、OUT-001、PRO-001。以 `9e699e8` 加 Android 版號調整產出正式 AAB。
+- 程式檢查：以先前 QA 的 263 項 Jest 回歸為基準；此次重新完成 Release AAB 建置。
+- 產物：[BFCam-2.0.3-30-upload.aab](artifacts/BFCam-2.0.3-30-upload.aab)。已驗證套件 `com.bfcam`、版本碼 30、四種 ABI、Hermes bundle、bundletool 結構和全部 926 項內容的既有上傳憑證簽章。SHA-256 `185ae7ee1652739a2b4877200dfd57492327acfd5e4041e74da0afefb9b33926`。
+- Google Play 已接受 AAB，正式版草稿已填繁中／美式英文更新資訊。已按 100% 全面推出提交；發布總覽列於審查中的變更，Google 正進行快速檢查。此次未重新產出 APK，正式安裝待驗。
 
 ## 2026-12-14 自動倒數快門與取景分流
 
@@ -581,3 +589,15 @@ Set-Location C:\Workspace\BFCam
 - 主要 EDT-001，相關 EDT-002～004、EDT-009、SYS-001。TypeScript、47 組共 263 項 Jest 測試及 Release 建置通過。新增窄寬兩種工具列的排列回歸。
 - 產物：`BFCam-2.0.2-29-even-editor-rails-qa-arm64.apk`。版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式檢查通過。SHA-256 `17f7b1ddbb4384ec71bfa97560ab809931ef88387ace57d932c3adccd79ab58d`。
 - 已安裝於 Android 手機並確認 App 在前景。編輯工具列實機各方向排列待驗。未產出 AAB。
+
+## 2026-12-14 濾鏡預覽效能測試版
+
+- 主要 EDT-002、CAM-001，相關 CAM-008、OUT-001。取景濾鏡列停靠後再套用；直接點擊仍立即生效。回歸測試確認拖動經過多項時不會重複套用。
+- TypeScript、47 組共 263 項 Jest 測試及 Release 建置通過。測試 APK `BFCam-2.0.3-30-filter-performance-qa-arm64.apk` 的版本、簽章、16 KB ZIP 對齊、ARM64 及內嵌程式驗證通過。SHA-256 `4a04b52938e5c4db7f603b2081c89e5052c9b8d7f0b0ff0a974d1715f47299de`。
+- APK 已安裝並啟動於 Android 手機；實際濾鏡取景幀率待量測。此次未產出正式版 AAB。
+
+## Android 2.0.4（33）正式候選包
+
+- REL-002、REL-003，相關 CAM-001／003／011、EDT-002。以 `ac84f48` 與本次版本號設定建置。正式 AAB 核對套件 `com.bfcam`、2.0.4（33）、四種 ABI、Hermes bundle 與 bundletool 結構。926 個項目均符合正式版 30 使用的既有上傳憑證。
+- [BFCam-2.0.4-33-upload.aab](artifacts/BFCam-2.0.4-33-upload.aab) SHA-256 `e102219943fa116326b9f2614c0d3cdab51c4d25af428dc843b52edf7cd4e31c`。
+- 依發佈順序先留存，尚未上傳至 Google Play。等含本批濾鏡與遠端更新的 iPhone 版本公開上架後再發佈。

@@ -170,3 +170,13 @@ Android 持續使用 TextureView 的硬體色彩矩陣。相同矩陣不再建�
 下一輪已定位到 iPhone 相機取樣仍固定要求 BGRA，而預覽和構圖 JPEG 都從 Core Image 讀取像素緩衝。基於裝置實際支援的格式，比較雙平面 YCbCr 與 BGRA 的取樣、色彩與耗時，並核對美食構圖、姿勢與遙控取景共用的 JPEG。量測應分開記錄相機取樣、Metal 編碼和實際呈現，才能辨識剩餘掉幀主要發生在哪一段。[Apple 像素格式技術說明](https://developer.apple.com/documentation/technotes/tn3121-selecting-a-pixel-format-for-an-avcapturevideodataoutput)
 
 - **原生濾鏡優化版已安裝**。iPhone 17 安裝並啟動獨立測試版 1.0.1（50），封裝與開發簽章通過。Android I2501 安裝並啟動獨立 ARM64 測試版 2.0.3（32），套件、版號與 APK 簽章驗證通過。兩台皆使用既有獨立測試套件，實機畫質、拖曳手感與取景 FPS 待驗收。
+
+- **濾鏡與遠端更新正式封裝（CAM-001、CAM-011、EDT-002、REL-002／003）**。以 `ac84f48` 為基準。iPhone 1.0.1（51）已封存、核對簽章並上傳 App Store Connect 備用，既有建置 45 依指示保留審查。Android 2.0.4（33）已完成正式 AAB 及既有憑證驗證，尚未上傳 Google Play。兩包均已核對內嵌濾鏡更新，未包含 15 天 Pro 試用碼。
+
+#### 正式版先後順序
+
+1. iPhone 1.0.1（45）保留原送審。確認 App Store 已公開供應 1.0.1 後，才開下一個 App Store 版本。
+2. iPhone 1.0.2（52）包含本批濾鏡和遠端更新。待 45 上架後再上傳並送審 52，維持核准後自動發佈。1.0.1（51）是先前上傳的備用包。
+3. 待 App Store 公開供應包含這批改動的 1.0.2，再使用已驗證的 Android 2.0.4（33）AAB。iPhone 1.0.1 上架不足以觸發 Android 發布。
+
+這批更新的商店文案可使用「減少濾鏡取景和拖曳強度時的重複繪製。遠端取消自動快門時，取景會先顯示取消中，再依拍攝端確認結果更新。」
