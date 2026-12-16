@@ -158,30 +158,55 @@ export function extractDominantLines(image: GrayImage): ImageLine[] {
   return lines.sort((a, b) => b.strength - a.strength);
 }
 
-export function recommendLineComposition(image: GrayImage, lines = extractDominantLines(image)): GeometryDecision | null {
-  if (!validGrayImage(image)) return null;
+const midpoint = ({a, b}: ImageLine) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+
+function signedAngle({a, b}: ImageLine, image: Pick<GrayImage, 'width' | 'height'>) {
+  return Math.atan((b.y - a.y) * image.height / ((b.x - a.x) * image.width));
+}
+
+export type LineComposition = GeometryDecision & {
+  confidence: number;
+  anchor?: Point;
+  angle?: number;
+};
+
+export function rankLineCompositions(image: GrayImage, lines = extractDominantLines(image)): LineComposition[] {
+  if (!validGrayImage(image)) return [];
+  const candidates = rankStraightLineCompositions(image, lines);
   const curve = recommendCurveComposition(image);
-  if (curve) return curve;
-  if (!lines.length) return null;
+  if (curve) candidates.push({...curve, confidence: .72});
+  return candidates.sort((a, b) => b.confidence - a.confidence);
+}
+
+export function rankStraightLineCompositions(
+  image: Pick<GrayImage, 'width' | 'height'>, lines: ImageLine[],
+): LineComposition[] {
+  const candidates: LineComposition[] = [];
+  if (!lines.length) return candidates;
   const angle = (l: ImageLine) => Math.atan2(Math.abs((l.b.y - l.a.y) * image.height), Math.abs((l.b.x - l.a.x) * image.width));
   const horizontals = lines.filter(l => angle(l) < .15 && Math.abs(l.b.x - l.a.x) > .5);
   const verticals = lines.filter(l => angle(l) > 1.42 && Math.abs(l.b.y - l.a.y) > .45);
+  const support = (...members: ImageLine[]) => Math.min(1, members.reduce((total, line) =>
+    total + line.strength / Math.max(.001, lines[0].strength), 0) / members.length);
   // A frame requires two horizontal and two vertical supports with matching endpoints.
   const near = (a: number, b: number) => Math.abs(a - b) < .09;
   for (const left of verticals) for (const right of verticals) {
     const x1 = (left.a.x + left.b.x) / 2; const x2 = (right.a.x + right.b.x) / 2;
     const top = Math.min(left.a.y, left.b.y); const bottom = Math.max(left.a.y, left.b.y);
-    if (x2 - x1 < .35 || !near(top, Math.min(right.a.y, right.b.y)) || !near(bottom, Math.max(right.a.y, right.b.y))) continue;
+    if (x2 - x1 < .35 || bottom - top < .25 || !near(top, Math.min(right.a.y, right.b.y)) || !near(bottom, Math.max(right.a.y, right.b.y))) continue;
     const spans = (l: ImageLine) => near(Math.min(l.a.x, l.b.x), x1) && near(Math.max(l.a.x, l.b.x), x2);
-    if (horizontals.some(l => spans(l) && near((l.a.y + l.b.y) / 2, top))
-      && horizontals.some(l => spans(l) && near((l.a.y + l.b.y) / 2, bottom)))
-      return decision('frame', '線條・框架構圖', '主要線條形成近似四邊框，建議以內框集中視覺重心；不代表已辨識門窗。');
+    const upper = horizontals.find(l => spans(l) && near(midpoint(l).y, top));
+    const lower = horizontals.find(l => spans(l) && near(midpoint(l).y, bottom));
+    if (upper && lower)
+      candidates.push({...decision('frame', '線條・框架構圖', '主要線條形成近似四邊框，建議以內框集中視覺重心；不代表已辨識門窗。'),
+        confidence: .65 + .34 * support(left, right, upper, lower), anchor: {x: (x1 + x2) / 2, y: (top + bottom) / 2}});
   }
-  if (verticals.some(a => verticals.some(b => a !== b && (a.a.x + a.b.x) / 2 < .4 && (b.a.x + b.b.x) / 2 > .6
+  for (const a of verticals) for (const b of verticals) if ( a !== b && (a.a.x + a.b.x) / 2 < .4 && (b.a.x + b.b.x) / 2 > .6
     && Math.abs((a.a.x + a.b.x + b.a.x + b.b.x) / 2 - 1) < .1
     && Math.abs(Math.min(a.a.y, a.b.y) - Math.min(b.a.y, b.b.y)) < .12
-    && Math.abs(Math.max(a.a.y, a.b.y) - Math.max(b.a.y, b.b.y)) < .12))) {
-    return decision('symmetry', '線條・對稱構圖', '左右有接近對稱的主要直線，建議對齊中央軸；仍請確認實際結構。');
+    && Math.abs(Math.max(a.a.y, a.b.y) - Math.max(b.a.y, b.b.y)) < .12) {
+    candidates.push({...decision('symmetry', '線條・對稱構圖', '左右有接近對稱的主要直線，建議對齊中央軸；仍請確認實際結構。'),
+      confidence: .52 + .34 * support(a, b), anchor: {x: (midpoint(a).x + midpoint(b).x) / 2, y: .5}});
   }
   const diagonal = lines.filter(l => angle(l) > .2 && angle(l) < 1.35);
   for (let i = 0; i < diagonal.length; i++) for (let j = i + 1; j < diagonal.length; j++) {
@@ -192,19 +217,29 @@ export function recommendLineComposition(image: GrayImage, lines = extractDomina
     const t = ((b.a.x - a.a.x) * by - (b.a.y - a.a.y) * bx) / cross;
     const x = a.a.x + t * ax; const y = a.a.y + t * ay;
     if (x > .15 && x < .85 && y > .1 && y < .85
-      && Math.max(a.a.y, a.b.y) > y + .2 && Math.max(b.a.y, b.b.y) > y + .2)
-      return decision('leading-lines', '線條・引導線構圖', '多條斜線向畫面內匯聚，建議沿線條引導視線至交會區域。');
+      && Math.max(a.a.y, a.b.y) > y + .2 && Math.max(b.a.y, b.b.y) > y + .2
+      && (midpoint(a).x - x) * (midpoint(b).x - x) < -.006)
+      candidates.push({...decision('leading-lines', '線條・引導線構圖', '多條斜線向畫面內匯聚，建議沿線條引導視線至交會區域。'),
+        confidence: .62 + .32 * support(a, b), anchor: {x, y}});
   }
   if (horizontals.length && horizontals[0].strength >= lines[0].strength * .65)
-    return decision('rule-of-thirds', '線條・水平三分構圖', '偵測到主要水平線，建議將它安排在上方或下方三分線；不一定是地平線。');
+    candidates.push({...decision('rule-of-thirds', '線條・水平三分構圖', '偵測到主要水平線，建議將它安排在上方或下方三分線；不一定是地平線。'), confidence: .47 + .27 * support(horizontals[0]),
+      anchor: midpoint(horizontals[0]), angle: signedAngle(horizontals[0], image)});
   const dominantDiagonal = diagonal[0];
   if (dominantDiagonal && dominantDiagonal.strength >= lines[0].strength * .65) {
     const {a, b} = dominantDiagonal;
-    return {...decision('diagonal', '線條・對角線構圖', '主要線條呈斜向，建議依斜線方向安排畫面。'),
-      mirrorComposition: (b.x - a.x) * (b.y - a.y) > 0};
+    candidates.push({...decision('diagonal', '線條・對角線構圖', '主要線條呈斜向，建議依斜線方向安排畫面。'),
+      mirrorComposition: (b.x - a.x) * (b.y - a.y) > 0, confidence: .46 + .26 * support(dominantDiagonal), anchor: midpoint(dominantDiagonal)});
   }
-  if (verticals.length) return decision('centered', '線條・垂直置中', '主要直線呈垂直方向，建議保持相機水平並平衡左右空間。');
-  return null;
+  if (verticals.length) candidates.push({...decision('centered', '線條・垂直置中', '主要直線呈垂直方向，建議保持相機水平並平衡左右空間。'),
+    confidence: .40 + .26 * support(verticals[0]), anchor: midpoint(verticals[0])});
+  const ordered = candidates.sort((a, b) => b.confidence - a.confidence);
+  return ordered.filter((item, index) =>
+    ordered.findIndex(candidate => candidate.templateIndex === item.templateIndex) === index);
+}
+
+export function recommendLineComposition(image: GrayImage, lines = extractDominantLines(image)) {
+  return rankLineCompositions(image, lines)[0] ?? null;
 }
 
 export function hasDominantHorizon(lines: ImageLine[], image: GrayImage): boolean {

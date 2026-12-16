@@ -4,12 +4,12 @@ import {StyleSheet} from 'react-native';
 import {autoCaptureCompositionMinimum, type CompositionScore} from '../../utils/compositionScore';
 import {colors, radii} from '../../theme';
 
-type Props = {score: CompositionScore | null; showPending?: boolean};
+type Props = {score: CompositionScore | null; showPending?: boolean; top?: number};
 
-export function CompositionScoreBadge({score, showPending}: Props) {
+export function CompositionScoreBadge({score, showPending, top}: Props) {
   if (!score && !showPending) return null;
   const tone = !score ? styles.pending : score.total >= autoCaptureCompositionMinimum ? styles.good : score.total >= 60 ? styles.fair : styles.needsWork;
-  return <View pointerEvents="none" style={[styles.badge, tone]}>
+  return <View pointerEvents="none" style={[styles.badge, tone, top !== undefined && {top}]}>
     <View style={styles.row}><Text style={styles.label}>構圖</Text><Text style={styles.score}>{score?.total ?? '—'}</Text><Text style={styles.maximum}>/100</Text></View>
   </View>;
 }

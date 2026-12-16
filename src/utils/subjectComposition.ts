@@ -4,7 +4,7 @@ import type {ImageLabel, NormalizedPose, SceneObject} from './poseDetection';
 import {orientComposition} from './compositionMirror';
 import {compositionTemplates} from '../templates';
 import {classifyHumanPosture} from './humanOutline';
-import {decision, extractDominantLines, hasDominantHorizon, hasQuietSideBackground, recommendCameraAngle, recommendSkeletonComposition, recommendLineComposition, recommendReflectionComposition, type GrayImage, type GeometryDecision} from './geometryComposition';
+import {decision, extractDominantLines, hasDominantHorizon, hasQuietSideBackground, recommendCameraAngle, recommendSkeletonComposition, rankLineCompositions, recommendReflectionComposition, type GrayImage, type GeometryDecision} from './geometryComposition';
 
 type Box = {x: number; y: number; width: number; height: number};
 export type CompositionTarget = {
@@ -148,7 +148,8 @@ export function buildSubjectRecommendations(input: {
   const sceneGeometry = input.geometryImage;
   const lines = sceneGeometry ? extractDominantLines(sceneGeometry) : [];
   const horizon = sceneGeometry && hasDominantHorizon(lines, sceneGeometry);
-  const measuredLine = sceneGeometry ? recommendLineComposition(sceneGeometry, lines) : null;
+  const rankedLines = sceneGeometry ? rankLineCompositions(sceneGeometry, lines) : [];
+  const [measuredLine] = rankedLines;
   const lineDecision = mirrored && measuredLine?.mirrorComposition !== undefined
     ? {...measuredLine, mirrorComposition: !measuredLine.mirrorComposition} : measuredLine;
   const reflection = sceneGeometry && !subject && !personHint &&
@@ -211,8 +212,13 @@ export function buildSubjectRecommendations(input: {
   const secondaryReflection = horizon && !reflection
     ? decision('reflection', '倒影構圖', '畫面有水平基準線；如果實景中有反射，可試用倒影構圖。') : null;
   const background = reflection ?? objectDecision ?? lineDecision ?? sceneDetail ?? minimal ?? sceneFallback;
-  const personDiagonal = lineDecision?.templateIndex === 3 ? lineDecision : null;
-  const primary: GeometryDecision | null = sceneCandidate ?? (subject || personHint ? personDiagonal ?? wide ?? cameraAngle ?? personDecision : background);
+  const strongEnvironment = measuredLine?.anchor && measuredLine.confidence >= .82 &&
+    (!subject || subject.personCount === 1) && (!subject || (() => {
+      const anchorX = mirrored ? 1 - measuredLine.anchor.x : measuredLine.anchor.x;
+      return Math.abs(subject.bounds.x - anchorX) <= .22;
+    })());
+  const personLine = strongEnvironment || lineDecision?.templateIndex === 3 ? lineDecision : null;
+  const primary: GeometryDecision | null = sceneCandidate ?? (subject || personHint ? personLine ?? wide ?? cameraAngle ?? personDecision : background);
   const compositionTarget = buildCompositionTarget(sceneLabels, primary);
   if (subject) {
     if (subject.personCount === 1 && classifyHumanPosture(pose, width, height) === 'sitting') subject.pose = 'sitting';
@@ -278,7 +284,8 @@ export function buildSubjectRecommendations(input: {
       };
     });
   }
-  const alternatives = [sceneDetail, lineDecision, objectDecision, cameraAngle, gaze, secondaryReflection, minimal];
+  const alternatives = [sceneDetail, lineDecision, ...rankedLines.slice(1).map(item => mirrored && item.mirrorComposition !== undefined
+    ? {...item, mirrorComposition: !item.mirrorComposition} : item), objectDecision, cameraAngle, gaze, secondaryReflection, minimal];
   const [first, ...defaults] = recommendations;
   if (subject && !first.pose.startsWith('person-with-')) alternatives.push(personDecision);
   const ranked = [first, ...alternatives.flatMap(item => {

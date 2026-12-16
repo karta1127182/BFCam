@@ -51,6 +51,7 @@ type Props = {
     onCloseTools: () => void;
     onResumeRecommendations?: () => void;
   };
+  onCaptureHeaderBottom?: (bottom: number) => void;
   onDockHeight?: (height: number) => void;
   premiumAction?: React.ReactNode;
   noticeOffset?: number;
@@ -726,6 +727,9 @@ export function CameraControls(
   const [dockHeight, setDockHeight] = useState(212);
   const compactHeader = useAndroidCameraLayout && !landscapePhoto && windowWidth - insets.left - insets.right < 390;
   const headerTop = insets.top + 6 + (props.noticeOffset ?? 0);
+  useEffect(() => {
+    props.onCaptureHeaderBottom?.(!landscapePhoto && useAndroidCameraLayout ? headerTop + headerHeight : 0);
+  }, [headerTop, headerHeight, landscapePhoto, useAndroidCameraLayout, props.onCaptureHeaderBottom]);
   const adjustingOutline = props.silhouetteVisible && !props.silhouetteLocked;
   const landscapeAdjustingOutline = landscapePhoto && adjustingOutline;
   const outlineDisabled = props.isCapturing || props.isDetecting || Boolean(props.outlineMenuBlocked);

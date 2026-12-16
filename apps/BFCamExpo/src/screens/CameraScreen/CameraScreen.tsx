@@ -1,3 +1,6 @@
+import {supportsLineAlignment} from '../../utils/compositionAlignment';
+import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
+import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
 import {OutlineRail} from '../../components/CameraControls/OutlineRail';
 import {recommendationRevision} from '../../components/RemoteCamera/remoteRecommendations';
@@ -357,11 +360,6 @@ export function CameraScreen() {
   const readyStreak = useRef(0);
   const [analysisRevision, setAnalysisRevision] = useState(0);
   const shutterOpacity = useRef(new Animated.Value(0)).current;
-  const wasReady = useRef(false);
-  useEffect(() => {
-    if (smartReady && !wasReady.current) Vibration.vibrate(24);
-    wasReady.current=smartReady;
-  }, [smartReady]);
   useEffect(() => () => {shutterOpacity.stopAnimation();}, [shutterOpacity]);
   const lastAnalysisAt = useRef(0);
   const outlinePlacementReader = useRef<OutlinePlacementReader | null>(null);
@@ -667,14 +665,28 @@ export function CameraScreen() {
   const scoringTemplateIndex = scoringRecommendation?.templateIndex ?? templateIndex;
   const scoringMirrored = scoringRecommendation ? Boolean(scoringRecommendation.mirrorComposition) : compositionMirrored;
   const [advisory, setAdvisory] = useState('');
+  const edgeGuideVisible = smartCompositionActive && smartStep !== 'scene' && !videoMode && !remote &&
+      appActive && !pendingPhotoPath && !libraryVisible && !onboardingVisible;
+  const lineGuideActive = edgeGuideVisible && supportsLineAlignment(scoringTemplateIndex);
+  const onLineAligned = useCallback(() => {
+    void editorRuntime?.alignmentFeedback?.().catch(() => undefined);
+  }, []);
+  const lineGuide = useCompositionEdgeGuide(lineGuideActive, scoringTemplateIndex);
+  const showEdgeGuide = edgeGuideVisible && (countdown === 0 || autoCountdown.current);
+  const faceAlignment = smartStep === 'tracking' && smartGuideOnly ? null : alignmentFromFramingHint(trackingScore?.hint);
+  const edgeAlignment = autoCountdown.current && countdown > 0 ? {direction: 'aligned' as const, strength: 0}
+    : faceAlignment ?? lineGuide.alignment;
+  const updateLineGuide = lineGuide.update;
+  const showLineScan = lineGuide.showScan;
   const smartAnalysisInFlight = useRef(false);
   useEffect(() => {
     setAdvisory('');
     const tracking = smartStep === 'tracking' && smartPose !== null;
+    const lineOnly = lineGuideActive && !tracking;
     const analyzingScene = smartStep === 'scene';
     const previewScoring = isIOS && zoomCapabilities.previewFrames &&
       (smartStep === 'composition' || smartStep === 'pose');
-    if (!smartCompositionActive || (!tracking && !analyzingScene && !previewScoring) ||
+    if (!smartCompositionActive || (!tracking && !analyzingScene && !previewScoring && !lineOnly) ||
         videoMode || !appActive || pendingPhotoPath || libraryVisible || onboardingVisible || !cameraReady) {
       readyStreak.current = 0;
       autoCapturePaused.current = false;
@@ -742,6 +754,13 @@ export function CameraScreen() {
         if (cancelled) return;
         if (!uri) throw new Error('Missing analysis frame');
 
+        if (lineOnly) {
+          const lineFrame = await readCompositionFrame(uri);
+          if (cancelled) return;
+          updateLineGuide(lineFrame);
+          if (!previewScoring) return;
+        }
+
         if (previewScoring) {
           const result = await detectFaces(uri);
           if (cancelled) return;
@@ -794,8 +813,11 @@ export function CameraScreen() {
               ? '再微調一下構圖。' : score?.hint ?? '');
           }
 
-          const advisoryImage = isIOS && zoomCapabilities.previewFrames && normalizedFaces.length === 1
-            ? readCompositionFrame(uri).catch(() => null) : null;
+          const needsAdvisoryImage = isIOS && zoomCapabilities.previewFrames && normalizedFaces.length === 1;
+          const lineFrame = lineGuideActive || needsAdvisoryImage ? await readCompositionFrame(uri) : null;
+          if (cancelled) return;
+          if (lineGuideActive) updateLineGuide(lineFrame);
+          const advisoryImage = needsAdvisoryImage ? lineFrame : null;
           const {frame, groupFrame} = await poseAnalysis;
           if (cancelled) return;
           if (matched && !autoCaptureEnabled) {
@@ -808,7 +830,7 @@ export function CameraScreen() {
             }
           }
           if (isIOS) {
-            const image = await advisoryImage;
+            const image = advisoryImage;
             if (cancelled) return;
             let next = '';
             if (normalizedFaces.length === 1 && firstFace && silhouetteLocked) {
@@ -840,6 +862,7 @@ export function CameraScreen() {
           readCompositionFrame(uri).catch(() => null),
         ]);
         if (cancelled) return;
+        showLineScan(frame);
         const pose = poseFrame?.pose ?? null;
         if (!faces && !pose && scene.capability === 'failed') throw new Error('Scene analysis unavailable');
         const subject = resolveSmartSubject(Boolean(faces?.faces.length), Boolean(pose), scene);
@@ -872,6 +895,8 @@ export function CameraScreen() {
         setSmartHint('');
       } catch {
         if (cancelled) return;
+        if (tracking || lineOnly) updateLineGuide(null);
+        if (lineOnly && !previewScoring) return;
         if (previewScoring) {
           setTrackingScore(null);
           return;
@@ -907,7 +932,7 @@ export function CameraScreen() {
     };
   }, [videoMode, isIOS, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, autoCaptureMinimum, groupedAutoCapturePose, silhouetteLocked, silhouetteVisible, templateIndex, compositionMirrored, scoringTemplateIndex, scoringMirrored, autoCaptureEnabled, appActive, cameraReady,
     pendingPhotoPath, position, selectedLens, cameraSession, flashEnabled, libraryVisible, onboardingVisible,
-    analysisRevision, zoomCapabilities.previewFrames, landscape]);
+    analysisRevision, zoomCapabilities.previewFrames, landscape, lineGuideActive, updateLineGuide, showLineScan]);
   useEffect(()=>{
     const foodActive = !smartCompositionActive && foodComposition?.angle === 'auto' && appActive && !videoMode && !pendingPhotoPath;
     if (!foodActive) {
@@ -1835,6 +1860,16 @@ export function CameraScreen() {
           />
         </View>
 
+        <CompositionEdgeGuide
+          onAligned={onLineAligned}
+          brightness={lineGuide.brightness}
+          safeTop={insets.top}
+          top={landscapePhoto ? insets.top + 12 : photoHintTop + 4}
+          visible={showEdgeGuide}
+          alignment={showEdgeGuide ? edgeAlignment : null}
+          onLayout={lineGuide.onLayout}
+          scanLines={smartCompositionActive ? lineGuide.scanLines : []}
+        />
         <CompositionOverlay
           foodComposition={videoMode || smartCompositionActive || !foodComposition ? null : {...foodComposition, angle: foodComposition.angle === 'auto' ? foodAngle ?? 'overhead' : foodComposition.angle}}
           template={videoMode ? compositionTemplates[0] : template}

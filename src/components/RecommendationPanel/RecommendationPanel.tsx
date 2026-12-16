@@ -1,6 +1,7 @@
+import {OtherPoseBrowser} from './OtherPoseBrowser';
 import {CameraPanelTransition} from '../CameraControls/CameraPanelTransition';
 import {Pressable, Text, View} from '../../i18n/components';
-import React from 'react';
+import React, {useState} from 'react';
 import {ActivityIndicator, ScrollView, StyleSheet} from 'react-native';
 import type {CompositionRecommendation} from '../../utils/compositionRecommender';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
@@ -11,6 +12,7 @@ import {colors, radii, typography} from '../../theme';
 type Props = {analyzing?: boolean; step?: 'scene' | 'composition' | 'pose'; hint?: string; onBack?: () => void; onRetry?: () => void; landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
 
 export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry}: Props) {
+  const [allPoses, setAllPoses] = useState(false);
   const posePersonCount = personCount === 0 ? 1 : personCount;
   const showPoses = (step ? step === 'pose' : !landscapeFrame || recommendations.length === 0) && posePersonCount !== null && suggestedCompositionPoses(templateId, posePersonCount).length > 0;
   if (!step && !analyzing && !recommendations.length && !showPoses) return null;
@@ -35,7 +37,14 @@ export function RecommendationPanel({recommendations, onApply, onDismiss, person
       {step === 'scene' && !analyzing && onRetry && <Pressable accessibilityRole="button" onPress={onRetry}>
         <Text style={styles.apply}>重試</Text>
       </Pressable>}
-      {showPoses && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
+      {showPoses && <>
+        {!allPoses && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
+        <Pressable accessibilityRole="button" accessibilityState={{expanded: allPoses}}
+          onPress={() => setAllPoses(value => !value)} style={{minHeight: 44, justifyContent: 'center'}}>
+          <Text style={styles.apply}>{allPoses ? '只看推薦姿勢' : '查看其他姿勢'}</Text>
+        </Pressable>
+        {allPoses && <OtherPoseBrowser onSelect={onSelectPose} />}
+      </>}
       {(!step || step === 'composition') && recommendations.map((recommendation, index) => <Pressable key={`${recommendation.templateIndex}-${recommendation.title}`} accessibilityRole="button" onPress={() => onApply(recommendation)} style={[styles.option, index === 0 && styles.best]}>
         <View style={styles.rank}><Text style={styles.rankText}>{index + 1}</Text></View>
         <View style={styles.copy}><Text style={styles.optionTitle}>{recommendation.title}{index === 0 ? ' · 最適合' : ''}</Text><Text numberOfLines={2} style={styles.reason}>{recommendation.reason}</Text></View>

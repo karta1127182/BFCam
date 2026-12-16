@@ -1,3 +1,4 @@
+import {OtherPoseBrowser} from './OtherPoseBrowser';
 import {CameraPanelTransition} from '../CameraControls/CameraPanelTransition';
 import {Pressable, Text, View} from '../../i18n/components';
 import React, {useState} from 'react';
@@ -5,7 +6,6 @@ import {ActivityIndicator, Platform, ScrollView, StyleSheet, Switch} from 'react
 import {ChevronLeft, ChevronRight, Grid3X3, PersonStanding, ScanLine, X} from 'lucide-react-native';
 import type {CompositionRecommendation} from '../../utils/compositionRecommender';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
-import {selectablePoseCatalog} from '../../silhouettes/catalog';
 import {autoCaptureReferenceArtwork, autoCaptureReferenceJoints} from '../../silhouettes/referenceJoints';
 import {isGroupReferencePose} from '../../silhouettes/groupReferenceJoints';
 import type {SilhouetteDefinition} from '../../types/composition';
@@ -44,9 +44,6 @@ export function RecommendationPanel(props: Props) {
   const [allPoses, setAllPoses] = useState(false);
   const showBack = step === 'pose';
   const suggested = step === 'pose' ? suggestedCompositionPoses(props.templateId, Math.max(1, personCount)) : [];
-  const choices = step === 'pose' && allPoses
-    ? selectablePoseCatalog.filter(item => item.category === '人物' || autoCaptureReferenceJoints(item.id))
-    : suggested;
   const title = steps[step];
 
   return <View pointerEvents="box-none" style={[styles.position, {
@@ -93,7 +90,8 @@ export function RecommendationPanel(props: Props) {
           onPress={() => setAllPoses(value => !value)} style={styles.toggle}>
           <Text style={styles.optionTitle}>{allPoses ? '只看推薦姿勢' : '查看其他姿勢'}</Text>
         </Pressable>}
-        {step === 'pose' && choices.map(pose => {
+        {step === 'pose' && allPoses && <OtherPoseBrowser onSelect={props.onSelectPose} />}
+        {step === 'pose' && !allPoses && suggested.map(pose => {
           const supported = Platform.OS === 'ios'
             ? !isGroupReferencePose(pose.id) && (pose.category === '人物' || Boolean(autoCaptureReferenceArtwork(pose.id)))
             : pose.category === '人物' || Boolean(autoCaptureReferenceJoints(pose.id));
@@ -106,7 +104,7 @@ export function RecommendationPanel(props: Props) {
             <ChevronRight size={18} color={colors.textSecondary} />
           </Pressable>;
         })}
-        {step === 'pose' && !choices.length && <Pressable accessibilityRole="button" onPress={() => props.onSelectPose('full-body')} style={styles.option}>
+        {step === 'pose' && !allPoses && !suggested.length && <Pressable accessibilityRole="button" onPress={() => props.onSelectPose('full-body')} style={styles.option}>
           <PersonStanding size={20} color={colors.primary} />
           <Text style={styles.copyText}>自然站姿</Text>
           <ChevronRight size={18} color={colors.textSecondary} />

@@ -1,3 +1,8 @@
+import {Vibration} from 'react-native';
+import {supportsLineAlignment} from '../../utils/compositionAlignment';
+import {decodeCompositionFrame} from '../../utils/compositionFrame';
+import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
+import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
 import {recommendationRevision} from '../../components/RemoteCamera/remoteRecommendations';
 import type {SilhouettePlacementReader, SilhouettePlacementWriter} from '../../components/Silhouette/Silhouette';
@@ -101,6 +106,7 @@ export function CameraScreen() {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const [guideRequested, setGuideRequested] = useState(false);
+  const [captureHeaderBottom, setCaptureHeaderBottom] = useState(0);
   const [dockHeight, setDockHeight] = useState(212);
   const [bannerHeight, setBannerHeight] = useState(insets.top + 41);
   const [saveNotice, setSaveNotice] = useState<'saved' | null>(null);
@@ -708,6 +714,43 @@ export function CameraScreen() {
     }
   }, [appActive, cameraReady]);
 
+  const edgeGuideVisible = smartCompositionActive && !isDetecting &&
+    !videoMode && !remote && appActive && cameraReady && !pendingPhotoPath && !trial.plansVisible && !autoCountdown;
+  const lineGuideActive = edgeGuideVisible && supportsLineAlignment(templateIndex);
+  const onLineAligned = useCallback(() => Vibration.vibrate(16), []);
+  const lineGuide = useCompositionEdgeGuide(lineGuideActive, templateIndex);
+  const showEdgeGuide = edgeGuideVisible || Boolean(autoCountdown && smartCompositionActive && !videoMode && appActive && !pendingPhotoPath);
+  const edgeAlignment = autoCountdown ? {direction: 'aligned' as const, strength: 0}
+    : alignmentFromFramingHint(smartHint) ?? lineGuide.alignment;
+  const updateLineGuide = lineGuide.update;
+  const showLineScan = lineGuide.showScan;
+  useEffect(() => {
+    if (!lineGuideActive) return;
+    let cancelled = false;
+    let sampling = false;
+    const sample = async () => {
+      if (sampling || captureLock.current) return;
+      sampling = true;
+      try {
+        const encoded = await samplePreviewJpeg(128, 90);
+        if (cancelled || !encoded) return;
+        const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
+        try {
+          const frame = decodeCompositionFrame(data);
+          if (!cancelled) updateLineGuide(frame);
+        } finally {data.dispose();}
+      } catch {
+        if (!cancelled) updateLineGuide(null);
+      } finally {sampling = false;}
+    };
+    void sample();
+    const timer = setInterval(() => {void sample();}, 650);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [lineGuideActive, updateLineGuide, samplePreviewJpeg, position]);
+
   const sampleFilterPreview = useCallback(async () => {
     const encoded = await samplePreviewJpeg(240, 85);
     if (!encoded) return null;
@@ -1131,6 +1174,7 @@ export function CameraScreen() {
             objectDetection.status === 'available' ? '' : '景物位置辨識暫不可用，本次提供基本構圖建議',
           ].filter(Boolean).join('；'));
           const geometryImage = geometryResult.status === 'fulfilled' ? geometryResult.value : null;
+          showLineScan(geometryImage, position === 'front');
           const skeleton = detectedSkeleton(nextPose);
           const normalizedFaces = normalizeFaceBounds(bounds, oriented.width, oriented.height);
           const personPoints = [
@@ -1254,6 +1298,7 @@ export function CameraScreen() {
     recoverCaptureError,
     removeTemporaryJpeg,
     viewfinderSize,
+    showLineScan,
     landscapePhoto,
   ]);
 
@@ -1618,6 +1663,10 @@ export function CameraScreen() {
     : guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '';
 
   const remoteCapturePaused = !appActive || Boolean(editor || trial.plansVisible);
+  const viewfinderTop = landscapePhoto || inlineTrial ? 0 : bannerHeight + 8;
+  const scoreTop = Platform.OS === 'android'
+    ? Math.max(insets.top, landscapePhoto ? 0 : captureHeaderBottom, viewfinderTop) - viewfinderTop + 8
+    : undefined;
   const samplePausedPreview = async () => null;
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
     <View style={styles.container}>
@@ -1686,6 +1735,16 @@ export function CameraScreen() {
           />
         </View>
 
+        {!videoMode && <CompositionEdgeGuide
+          onAligned={onLineAligned}
+          brightness={lineGuide.brightness}
+          safeTop={insets.top}
+          top={scoreTop === undefined ? undefined : scoreTop + 4}
+          visible={showEdgeGuide}
+          alignment={showEdgeGuide ? edgeAlignment : null}
+          onLayout={lineGuide.onLayout}
+          scanLines={smartCompositionActive ? lineGuide.scanLines : []}
+        />}
         {videoMode ? videoGuides && <>
           <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={compositionTemplates[0].guides} /></View>
           <SmartCompositionHint text={videoHint} notice="" />
@@ -1696,6 +1755,7 @@ export function CameraScreen() {
           template={smartCompositionActive ? baseTemplate : template}
           referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
           showPendingScore={androidSmartComposition}
+          scoreTop={scoreTop}
           guidesVisible={guideVisible}
           silhouetteVisible={visibleSilhouette}
           onOutlinePlacementReader={registerOutlinePlacement}
@@ -1825,6 +1885,7 @@ export function CameraScreen() {
         } : undefined}
         onOpenLibrary={photoPicker ? openPhotoLibrary : undefined}
         onShowOnboarding={() => {setLandscapeToolsVisible(false); setGuideRequested(true);}}
+        onCaptureHeaderBottom={setCaptureHeaderBottom}
         onDockHeight={setDockHeight}
         remoteCameraAction={remoteAction}
         premiumAction={inlineTrial ? trialPanel : undefined}

@@ -110,6 +110,12 @@ public class BFCamPoseDetectorModule: Module {
       default: return nil
       }
     }.runOnQueue(.main)
+    AsyncFunction("alignmentFeedback") {
+      DispatchQueue.main.async {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      }
+    }
+
     AsyncFunction("foodGravityZ") { () -> Double? in
       self.readGravity().map { -$0.z }
     }.runOnQueue(.main)

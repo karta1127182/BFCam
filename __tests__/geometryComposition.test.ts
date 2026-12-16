@@ -1,3 +1,5 @@
+import {measureLineAlignment} from '../src/utils/compositionAlignment';
+import {measureLineAlignment as measureExpoLineAlignment} from '../apps/BFCamExpo/src/utils/compositionAlignment';
 import {extractDominantLines, recommendLineComposition, recommendSkeletonComposition, type GrayImage} from '../src/utils/geometryComposition';
 import {buildSubjectRecommendations} from '../src/utils/subjectComposition';
 import type {NormalizedPose, PoseLandmarkName} from '../src/utils/poseDetection';
@@ -228,5 +230,29 @@ test('orients the golden-ratio anchor at the detected intersection on either sid
       expect(templates[first.templateIndex].id).toBe('golden-ratio');
       expect(first.mirrorComposition).toBe(x < .5);
     }
+  }
+});
+
+test('a strong vanishing point can guide a single-person portrait without removing its outline', () => {
+  const frame = image([[.15, .95, .5, .28], [.85, .95, .5, .28]]);
+  const input = {faces: [{x: 430, y: 230, width: 140, height: 180}], width: 1000, height: 1000,
+    pose: skeleton(), labels: [], objects: [], mirrored: false, geometryImage: frame};
+  for (const recommend of [buildSubjectRecommendations, buildExpoRecommendations]) {
+    const result = recommend(input)[0];
+    expect(id(result)).toBe('leading-lines');
+    expect(result.silhouette).toBeDefined();
+  }
+});
+
+test('line coaching gives camera movement directions and follows the visible mirror', () => {
+  const viewport = {width: 96, height: 96};
+  const thirds = compositionTemplates.findIndex(template => template.id === 'rule-of-thirds');
+  const centered = compositionTemplates.findIndex(template => template.id === 'centered');
+  for (const measure of [measureLineAlignment, measureExpoLineAlignment]) {
+    expect(measure(image([[.05, .43, .95, .43]]), thirds, viewport)?.direction).toBe('down');
+    expect(measure(image([[.05, .33, .95, .33]]), thirds, viewport)?.direction).toBe('aligned');
+    expect(measure(image([]), thirds, viewport)).toBeNull();
+    expect(measure(image([[.7, .1, .7, .9]]), centered, viewport)?.direction).toBe('right');
+    expect(measure(image([[.7, .1, .7, .9]]), centered, viewport, true)?.direction).toBe('left');
   }
 });
