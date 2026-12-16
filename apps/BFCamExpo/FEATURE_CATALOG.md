@@ -16,7 +16,7 @@
 | CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 收合／展開按鈕只顯示箭頭，保留 VoiceOver 操作標籤與展開狀態。收合工具仍可使用取景上的浮動倍率；Android 收合工具時同步收起倍率。 |
 | CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。停止錄影後回到拍照，並短暫顯示儲存結果。錄影時隱藏上方模式切換。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 清單沒有可存取的照片時提供系統設定及重試入口，方便更新個別照片授權後重新讀取。 重新匯入時沿用同一相簿項目的識別（PRO-001）。 |
-| CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[BFCamRemoteCameraModule.swift](modules/bfcam-pose-detector/ios/BFCamRemoteCameraModule.swift) | iPhone 直拍畫面的遠端拍攝按鈕產生 QR code。另一台手機加入同一個 Wi-Fi 後，可從 BFCam 掃碼看取景、構圖線及參考姿勢輪廓，並遙控拍照、選構圖、拖曳縮放參考輪廓、切鏡頭及調倍率。掃碼成功後關閉掃描視窗，既有相機畫面直接切換取景及工具列目的地；中斷即恢復本機相機。配對期間提高取景更新頻率。直橫轉換、照片編輯與錄影時保留配對，暫時收不到取景時繼續重試。任一端可手動斷線，App 到背景時關閉該端連線。iPhone 控制端在直向及橫向都可點按快門旁的錄影按鈕開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。區網 HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 |
+| CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[BFCamRemoteCameraModule.swift](modules/bfcam-pose-detector/ios/BFCamRemoteCameraModule.swift) | iPhone 直拍畫面的遠端拍攝按鈕產生 QR code。另一台手機加入同一個 Wi-Fi 後，可從 BFCam 掃碼看取景、構圖線及參考姿勢輪廓，並遙控拍照、選構圖、拖曳縮放參考輪廓、切鏡頭及調倍率。掃碼成功後關閉掃描視窗，既有相機畫面直接切換取景及工具列目的地；中斷即恢復本機相機。配對期間提高取景更新頻率。直橫轉換、照片編輯與錄影時保留配對，暫時收不到取景時繼續重試。任一端可手動斷線，App 到背景時關閉該端連線。iPhone 控制端在直向及橫向都可點按快門旁的錄影按鈕開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。區網 HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 智慧構圖時由拍攝端傳送方向、強度及四邊色調，遙控端於取景解碼後繪製金色邊光、遠近箭頭及對齊綠光，並觸發對齊震動。等待影格、清除、停止連線或舊版未提供狀態時隱藏邊光（CMP-011、CMP-013）。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | 取景與構圖卡使用固定細線寬及柔和暖白。保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 兩版均提供 24 個模板，既有模板索引保留。 構圖面板可左右反轉參考線與站位。 |
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 專用場景、線條與人物建議一起排序，移除重複模板。高低角度使用手機重力與場景線索。 視線留白、極簡留白及單手伸展依取景左右對稱推薦。 |
@@ -507,3 +507,6 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 - CMP-011、CMP-013，相關 CMP-007。方向與距離提示沿整條邊保留漸層底光，中央高光隨偏差縮放並在兩端淡出。
 
 - CMP-014、OVL-004，相關 CMP-008。智慧構圖的「查看其他姿勢」新增全部、站姿、坐姿、趴姿、情侶與對鏡拍篩選，保留原構圖。iOS 開發簽署版已安裝，手機操作待驗收。
+
+- CMP-011、CMP-013。手機驗收版採自適應金色邊光。暗景以香檳金點亮，亮景使用深銅金，暖色背景加入深紫描邊；全長亮邊保留深色襯線。偏差增大時光暈集中、加深並加速，人物拉遠時雙側箭頭與光波向內，靠近時向外。對齊時薄荷綠四邊亮起後收柔，保留原有震動與減少動態效果設定。雙平台型別檢查及 347 項測試通過，Android APK 與 iOS 開發簽署版已安裝，實機取景待驗收，未產出新版 AAB。 原青紫粉版 1.0.2（53）已上傳 App Store Connect，依指示暫緩 TestFlight 分發及正式送審。
+- CAM-011，相關 CMP-011、CMP-013。遙控取景同步智慧構圖光效與對齊回饋。雙平台型別檢查、289 項 Jest 及 59 項 Expo 檢查通過。Android APK 與 iOS 開發簽署版已安裝，雙機掃碼互控及實際光效、震動待驗收。未產出新版 AAB。

@@ -1,3 +1,4 @@
+import {CompositionEdgeGuide} from "../src/components/CompositionEdgeGuide/CompositionEdgeGuide";
 import {bytesToBase64} from '../src/utils/base64';
 import React, {useSyncExternalStore} from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
@@ -488,6 +489,75 @@ test('does not retry a pinch started on the previous camera facing', async () =>
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     responder.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+test('remote edge guidance follows decoded frames, clears stale cues and gives one alignment haptic', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const session = createRemoteCameraSession();
+  const onAligned = jest.fn();
+  const brightness = {left: 'warm', right: 'bright', up: 'dark', down: 'dark'};
+  const state = {template: 'centered', templateIds: ['centered'], zoom: 1, zoomOptions: [1],
+    facing: 'back', smart: true, edge: {brightness, alignment: {direction: 'farther', strength: .8}} as unknown};
+  let status = 200;
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue('bfcam-remote://192.168.1.10:30000/#' + 'b'.repeat(32)),
+    requestRemote: jest.fn(async () => ({status, jpeg: 'remote', cameraState: JSON.stringify(state)})),
+  };
+  let tree!: ReactTestRenderer;
+  const tick = () => act(async () => {await jest.advanceTimersByTimeAsync(85);});
+  const decode = () => act(async () => {
+    const images = tree.root.findAllByType(Image);
+    images[images.length - 1].props.onLoad({nativeEvent: {source: {width: 640, height: 960}}});
+  });
+  const guide = () => tree.root.findByType(CompositionEdgeGuide);
+  const layout = {nativeEvent: {layout: {width: 320, height: 480}}};
+  try {
+    await act(async () => {
+      tree = create(<OriginalCameraHarness session={session} transport={transport} sample={async () => 'scan'} onAligned={onAligned} />);
+    });
+    await act(async () => {
+      tree.root.findAllByType(Pressable).find(n => n.props.accessibilityLabel === '連接拍攝手機')!.props.onPress();
+    });
+    await decode();
+    await act(async () => tree.root.findAllByType(View).find(n => n.props.onMoveShouldSetResponder)!.props.onLayout(layout));
+    await act(async () => guide().find(n => n.props.pointerEvents === 'none' && !!n.props.onLayout).props.onLayout(layout));
+    expect(guide().props).toMatchObject({visible: true, brightness, alignment: {direction: 'farther'}});
+    state.edge = {brightness, alignment: {direction: 'aligned', strength: 0}};
+    await tick();
+    expect(guide().props.visible).toBe(false);
+    expect(onAligned).not.toHaveBeenCalled();
+    await decode();
+    await tick();
+    await decode();
+    expect(onAligned).toHaveBeenCalledTimes(1);
+    status = 204;
+    await tick();
+    expect(guide().props.visible).toBe(false);
+    status = 200;
+    for (const edge of [undefined, {brightness, alignment: {direction: 'invalid', strength: .5}},
+      {brightness: {...brightness, up: 'bad'}, alignment: null}]) {
+      state.edge = edge;
+      await tick();
+      await decode();
+      expect(guide().props.visible).toBe(false);
+      expect(session.getControls()?.ready).toBe(true);
+    }
+    state.edge = {brightness, alignment: {direction: 'closer', strength: .8}};
+    await tick();
+    await decode();
+    expect(guide().props.alignment.direction).toBe('closer');
+    state.smart = false;
+    state.facing = 'front';
+    await tick();
+    expect(guide().props.visible).toBe(false);
+    status = 403;
+    await tick();
+    expect(tree.root.findAllByType(CompositionEdgeGuide)).toHaveLength(0);
+  } finally {
+    await act(async () => tree?.unmount());
     jest.useRealTimers();
   }
 });

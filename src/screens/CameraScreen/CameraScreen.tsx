@@ -725,7 +725,7 @@ export function CameraScreen() {
   const updateLineGuide = lineGuide.update;
   const showLineScan = lineGuide.showScan;
   useEffect(() => {
-    if (!lineGuideActive) return;
+    if (!edgeGuideVisible) return;
     let cancelled = false;
     let sampling = false;
     const sample = async () => {
@@ -749,7 +749,7 @@ export function CameraScreen() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [lineGuideActive, updateLineGuide, samplePreviewJpeg, position]);
+  }, [edgeGuideVisible, updateLineGuide, samplePreviewJpeg, position]);
 
   const sampleFilterPreview = useCallback(async () => {
     const encoded = await samplePreviewJpeg(240, 85);
@@ -2068,6 +2068,7 @@ export function CameraScreen() {
       guides={guideVisible && !foodComposition ? (smartCompositionActive ? baseTemplate : template).guides : []}
       readOutline={readRemoteOutline}
       cameraState={{
+        edge: showEdgeGuide && !remoteCapturePaused ? {alignment: edgeAlignment ?? null, brightness: lineGuide.brightness} : undefined,
         autoShutter: !videoMode && !remoteCapturePaused ? autoCaptureEnabled : undefined,
         autoShutterPriority: true,
         autoShutterAcknowledgement,
@@ -2193,7 +2194,7 @@ export function CameraScreen() {
       }}
     >
       {remoteAction => <>
-        {remoteCamera && <RemoteCameraViewer transport={remoteCamera} session={remoteSession} sample={sampleRemotePreview} />}
+        {remoteCamera && <RemoteCameraViewer onAligned={onLineAligned} safeTop={insets.top} transport={remoteCamera} session={remoteSession} sample={sampleRemotePreview} />}
         {renderCamera(remoteAction)}
       </>}
     </RemoteCamera>

@@ -12,32 +12,42 @@ const labels = {
 };
 const edgeRotation = {up: '0deg', down: '180deg', left: '-90deg', right: '90deg'};
 type Edge = keyof typeof edgeRotation;
-type Brightness = Record<Edge, boolean>;
-const darkEdges: Brightness = {up: false, down: false, left: false, right: false};
+type EdgeTone = 'dark' | 'bright' | 'warm';
+export type EdgeTones = Record<Edge, EdgeTone>;
+const darkEdges: EdgeTones = {up: 'dark', down: 'dark', left: 'dark', right: 'dark'};
+const palette = {
+  dark: {colors: ['#FFAD47', '#FFD68A', '#FFB75E'], arrow: '#FFF1C6', outline: '#201704', wave: '#FFF1C6'},
+  bright: {colors: ['#9B530D', '#C47A31', '#8C4709'], arrow: '#FFF1C6', outline: '#643100', wave: '#FFD68A'},
+  warm: {colors: ['#FCE1A3', '#624065', '#FCE1A3'], arrow: '#FFF1C6', outline: '#492951', wave: '#FCE1A3'},
+};
 
 // Sample a narrow strip just inside each visible edge, including centre cropping.
-function edgeBrightness(image: GrayImage, viewport: {width: number; height: number}, previous: Brightness, mirrored: boolean) {
-  const {width, height, pixels} = image;
+export function sampleEdgeTones(image: GrayImage, viewport: {width: number; height: number}, previous: EdgeTones, mirrored: boolean) {
+  const {width, height, pixels, warmth} = image;
   if (!viewport.width || !viewport.height) return previous;
   const scale = Math.max(viewport.width / width, viewport.height / height);
   const read = (x: number, y: number) => {
     const px = Math.floor(width / 2 + (mirrored ? -x : x) * viewport.width / scale);
     const py = Math.floor(height / 2 + y * viewport.height / scale);
-    return pixels[py * width + px];
+    return py * width + px;
   };
-  const sums = {left: 0, right: 0, up: 0, down: 0};
-  for (let i = 0; i < 24; i++) {
-    const t = (i + .5) / 24 - .5;
-    sums.left += read(-.46, t);
-    sums.right += read(.46, t);
-    sums.up += read(t, -.46);
-    sums.down += read(t, .46);
-  }
   const next = {...previous};
-  for (const edge of Object.keys(sums) as Edge[]) {
-    next[edge] = sums[edge] / 24 > (previous[edge] ? 136 : 166);
+  const edges: Record<Edge, (t: number) => number> = {
+    left: t => read(-.46, t), right: t => read(.46, t),
+    up: t => read(t, -.46), down: t => read(t, .46),
+  };
+  for (const edge of Object.keys(edges) as Edge[]) {
+    let light = 0;
+    let warmPixels = 0;
+    for (let i = 0; i < 24; i++) {
+      const index = edges[edge]((i + .5) / 24 - .5);
+      light += pixels[index];
+      warmPixels += warmth?.[index] ?? 0;
+    }
+    if (warmPixels >= (previous[edge] === 'warm' ? 8 : 13)) next[edge] = 'warm';
+    else next[edge] = light / 24 > (previous[edge] === 'bright' ? 136 : 166) ? 'bright' : 'dark';
   }
-  return next;
+  return (Object.keys(edges) as Edge[]).every(edge => next[edge] === previous[edge]) ? previous : next;
 }
 
 function useReducedMotion() {
@@ -59,13 +69,15 @@ function AlignedFrame() {
   useEffect(() => {
     if (reduced) return;
     progress.setValue(0);
-    const sweep = Animated.timing(progress, {toValue: 1, duration: 640, useNativeDriver: true, isInteraction: false});
+    const sweep = Animated.timing(progress, {toValue: 1, duration: 720, useNativeDriver: true, isInteraction: false});
     sweep.start();
     return () => sweep.stop();
   }, [progress, reduced]);
-  const spread = reduced ? 1 : progress.interpolate({inputRange: [0, 1], outputRange: [0, 1]});
+  const glow = reduced ? .52 : progress.interpolate({
+    inputRange: [0, .18, 1], outputRange: [.76, 1, .46],
+  });
   return <View style={StyleSheet.absoluteFill}>
-    <View style={styles.confirmation} />
+    <Animated.View style={[StyleSheet.absoluteFill, {opacity: glow}]}>
     <Svg width="100%" height="100%">
       <Defs>
         {(['left', 'right', 'top', 'bottom'] as const).map(edge =>
@@ -82,29 +94,32 @@ function AlignedFrame() {
       <Rect width="100%" height="7%" fill="url(#top)" />
       <Rect y="93%" width="100%" height="7%" fill="url(#bottom)" />
     </Svg>
-    <Animated.View style={[StyleSheet.absoluteFill, {
-    opacity: reduced ? .82 : progress.interpolate({inputRange: [0, .65, 1], outputRange: [.65, 1, .8]}),
-  }]}>
-    <Animated.View style={[styles.rim, {top: 0, height: 4, width: '100%', transform: [{scaleX: spread}]}]} />
-    <Animated.View style={[styles.rim, {bottom: 0, height: 4, width: '100%', transform: [{scaleX: spread}]}]} />
-    <Animated.View style={[styles.rim, {left: 0, width: 4, height: '100%', transform: [{scaleY: spread}]}]} />
-    <Animated.View style={[styles.rim, {right: 0, width: 4, height: '100%', transform: [{scaleY: spread}]}]} />
     </Animated.View>
+    <Animated.View style={[styles.confirmation, {
+      opacity: reduced ? .8 : progress.interpolate({inputRange: [0, .18, 1], outputRange: [.85, 1, .72]}),
+    }]} />
   </View>;
+}
+
+// Local Y runs from the edge toward the centre, before the edge rotation.
+export function edgeFlow(inward: boolean, depth: number) {
+  const wave = [-.08 * depth, .52 * depth];
+  const arrow = [0, 1];
+  return inward ? {wave, arrow} : {wave: wave.reverse(), arrow: arrow.reverse()};
 }
 
 function DirectionLight({direction, strength, brightness, width, height, safeTop, distance}: {
   distance?: 'closer' | 'farther';
   direction: Exclude<Alignment['direction'], 'aligned'>;
   strength: number;
-  brightness: Brightness;
+  brightness: EdgeTones;
   width: number;
   height: number;
   safeTop: number;
 }) {
   const side = direction === 'rotate-left' || direction === 'rotate-right' ? 'up' : direction;
   const horizontal = side === 'up' || side === 'down';
-  const bright = brightness[side];
+  const {colors, arrow: arrowColor, outline, wave} = palette[brightness[side]];
   const reduced = useReducedMotion();
   // The first 3.8% of positional error is already inside the alignment tolerance.
   const intensity = Math.min(1, Math.max(0, (strength - .21) / .79));
@@ -112,7 +127,7 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
   const depth = Math.min(90, (horizontal ? height : width) * .32);
   const level = useRef(new Animated.Value(intensity)).current;
   const pulse = useRef(new Animated.Value(0)).current;
-  const duration = intensity > .67 ? 720 : intensity > .3 ? 1100 : 1650;
+  const duration = intensity > .67 ? 910 : intensity > .3 ? 1280 : 1850;
   useEffect(() => {
     if (reduced) {level.setValue(intensity); return;}
     const transition = Animated.timing(level, {toValue: intensity, duration: 330, useNativeDriver: true, isInteraction: false});
@@ -127,10 +142,9 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
     return () => flow.stop();
   }, [duration, pulse, reduced]);
   const inputRange = [0, .3, .67, 1];
-  const spread = level.interpolate({inputRange, outputRange: [1, .9, .72, .55]});
-  const reach = level.interpolate({inputRange, outputRange: [12 / depth, 1 / 3, 2 / 3, 1]});
-  const opacity = level.interpolate({inputRange, outputRange: [.4, .6, .8, 1]});
-  const colors = bright ? ['#003BB5', '#7300D7', '#B50067'] : ['#39EDFF', '#A48AFF', '#FF70B8'];
+  const spread = level.interpolate({inputRange, outputRange: [1, .94, .77, .53]});
+  const reach = level.interpolate({inputRange, outputRange: [.21, .44, .74, 1]});
+  const opacity = level.interpolate({inputRange, outputRange: [.48, .66, .85, 1]});
   const arrow = direction === 'rotate-right' ? 'M 4 21 Q 10 3 30 13 M 23 4 L 30 13 L 19 16'
     : direction === 'rotate-left' ? 'M 30 21 Q 24 3 4 13 M 11 4 L 4 13 L 15 16'
     : 'M 6 18 L 17 7 L 28 18';
@@ -139,32 +153,29 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
   const inset = side === 'up' ? Math.max(6, Math.min(24, safeTop - 24)) : 2;
   const positions = side === 'down' ? [.09, .91] : [.19, .81];
   const inward = distance === 'farther';
-  const travel = inward ? [0, 24] : [24, 0];
-  const slide = pulse.interpolate({inputRange: [0, 1], outputRange: side === 'left' ? travel : travel.map(v => -v)});
+  const flow = edgeFlow(inward, depth);
+  const moving = !!distance && !reduced;
+  const slide = Animated.multiply(
+    pulse.interpolate({inputRange: [0, 1], outputRange: flow.arrow}),
+    level.interpolate({inputRange: [0, 1], outputRange: side === 'left' ? [5, 27] : [-5, -27]}),
+  );
   return <View accessible={!distance} accessibilityLabel={distance ? undefined : labels[direction]} style={StyleSheet.absoluteFill}>
     <View style={{position: 'absolute', left: centerX - span / 2, top: centerY - depth / 2,
       width: span, height: depth, transform: [{rotate: edgeRotation[side]}]}}>
       {/* Only the highlight contracts. The rim and its soft falloff always span the entire edge. */}
-      <Animated.View style={[StyleSheet.absoluteFill, {opacity}]}>
+      <View style={StyleSheet.absoluteFill}>
         <Svg width={span} height={depth}>
           <Defs>
-            <LinearGradient id="rim" x1="0%" x2="100%" y1="0%" y2="0%">
-              <Stop offset="0" stopColor={colors[0]} stopOpacity={.6} />
-              <Stop offset="0.24" stopColor={colors[0]} />
-              <Stop offset="0.5" stopColor={colors[1]} />
-              <Stop offset="0.76" stopColor={colors[2]} />
-              <Stop offset="1" stopColor={colors[2]} stopOpacity={.6} />
-            </LinearGradient>
             <LinearGradient id="falloff" x1="0%" x2="0%" y1="0%" y2="100%">
-              <Stop offset="0" stopColor={colors[1]} stopOpacity={.48} />
-              <Stop offset="0.32" stopColor={colors[1]} stopOpacity={.16} />
+              <Stop offset="0" stopColor={colors[1]} stopOpacity={.36} />
+              <Stop offset="0.32" stopColor={colors[1]} stopOpacity={.11} />
               <Stop offset="1" stopColor={colors[1]} stopOpacity={0} />
             </LinearGradient>
           </Defs>
           <Rect width={span} height={depth * .42} fill="url(#falloff)" />
-          <Rect width={span} height={3} fill="url(#rim)" />
+
         </Svg>
-      </Animated.View>
+      </View>
       <Animated.View style={{opacity, transformOrigin: 'center top', transform: [{scaleX: spread}, {scaleY: reach}]}}>
         <Svg width={span} height={depth}>
           <Defs>
@@ -179,13 +190,13 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
           {colors.map((_, i) => <Rect key={i} width={span} height={depth} fill={'url(#bloom' + i + ')'} />)}
         </Svg>
         {!reduced && <Animated.View style={[StyleSheet.absoluteFill, {
-          opacity: pulse.interpolate({inputRange: [0, .45, 1], outputRange: [0, .65, 0]}),
-          transform: [{translateY: pulse.interpolate({inputRange: [0, 1], outputRange: [depth * .52, -depth * .08]})}],
+          opacity: pulse.interpolate({inputRange: [0, .45, 1], outputRange: [0, .87, 0]}),
+          transform: [{translateY: pulse.interpolate({inputRange: [0, 1], outputRange: flow.wave})}],
         }]}>
           <Svg width={span} height={depth * .22}>
             <Defs>
               <RadialGradient id="wave" cx="50%" cy="50%" rx="50%" ry="50%">
-                <Stop offset="0" stopColor={bright ? '#3B00AF' : '#D6FCFF'} />
+                <Stop offset="0" stopColor={wave} />
                 <Stop offset="1" stopColor={colors[1]} stopOpacity={0} />
               </RadialGradient>
             </Defs>
@@ -193,18 +204,22 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
           </Svg>
         </Animated.View>}
       </Animated.View>
+      <View style={[styles.keyline, {backgroundColor: outline}]}>
+        <View style={styles.core} />
+      </View>
     </View>
     {(horizontal ? positions : [.5]).map(position => <Animated.View key={position} style={{
       position: 'absolute',
       left: horizontal ? position * width - 17 : side === 'left' ? 3 : width - 37,
       top: horizontal ? side === 'up' ? inset : height - 28 : height / 2 - 13,
-      transform: [{translateX: distance && !reduced ? slide : 0},
+      opacity: moving ? pulse.interpolate({inputRange: [0, .14, .76, 1], outputRange: [.18, 1, 1, .18]}) : 1,
+      transform: [{translateX: moving ? slide : 0},
         {rotate: inward ? edgeRotation[side === 'left' ? 'right' : 'left'] : edgeRotation[side]}],
     }}>
       <Svg width={34} height={26}>
-        <Path d={arrow} fill="none" stroke={bright ? '#FFFFFF' : '#080D21'} strokeOpacity={.8} strokeWidth={5}
+        <Path d={arrow} fill="none" stroke={outline} strokeOpacity={.94} strokeWidth={6}
           strokeLinecap="round" strokeLinejoin="round" />
-        <Path d={arrow} fill="none" stroke={bright ? '#24155C' : '#FFFFFF'} strokeWidth={3}
+        <Path d={arrow} fill="none" stroke={arrowColor} strokeWidth={3}
           strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
     </Animated.View>)}
@@ -212,7 +227,7 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
 }
 
 export function useCompositionEdgeGuide(active: boolean, templateIndex: number) {
-  const [brightness, setBrightness] = useState(darkEdges);
+  const [brightness, setEdgeTones] = useState(darkEdges);
   const [alignment, setAlignment] = useState<Alignment | null>(null);
   const [scanLines, setScanLines] = useState<Guide[]>([]);
   useEffect(() => {
@@ -232,14 +247,15 @@ export function useCompositionEdgeGuide(active: boolean, templateIndex: number) 
     clear();
   }, [clear]);
   const showScan = useCallback((image: GrayImage | null, mirrored = false) => {
-    if (image) setBrightness(last => edgeBrightness(image, viewport.current, last, mirrored));
+    if (image) setEdgeTones(last => sampleEdgeTones(image, viewport.current, last, mirrored));
     setScanLines(image ? projectCompositionLines(image, viewport.current, mirrored).map(({a, b}) => ({
       type: 'line', startX: a.x, startY: a.y, endX: b.x, endY: b.y,
     })) : []);
   }, []);
   const update = useCallback((image: GrayImage | null, mirrored = false) => {
-    if (!active || !image) {clear(); return;}
-    setBrightness(last => edgeBrightness(image, viewport.current, last, mirrored));
+    if (!image) {clear(); return;}
+    setEdgeTones(last => sampleEdgeTones(image, viewport.current, last, mirrored));
+    if (!active) {clear(); return;}
     const next = measureLineAlignment(image, templateIndex, viewport.current, mirrored);
     if (next && next.direction === previous.current?.direction) setAlignment(next);
     else setAlignment(null);
@@ -250,7 +266,7 @@ export function useCompositionEdgeGuide(active: boolean, templateIndex: number) 
 
 export function CompositionEdgeGuide({alignment, onLayout, scanLines, visible = false, top = 72, brightness, safeTop, onAligned}: {
   onAligned: () => void;
-  brightness: Brightness;
+  brightness: EdgeTones;
   safeTop: number;
   visible?: boolean;
   top?: number;
@@ -297,7 +313,8 @@ const corners = [
 ];
 const styles = StyleSheet.create({
   layer: {...StyleSheet.absoluteFill, zIndex: 8},
-  confirmation: {...StyleSheet.absoluteFill, borderWidth: 4, borderColor: '#75FFCD'},
-  rim: {position: 'absolute', backgroundColor: '#75FFCD'},
+  keyline: {position: 'absolute', top: 0, left: 0, right: 0, height: 4},
+  core: {height: 2, backgroundColor: '#FFF1C6'},
+  confirmation: {...StyleSheet.absoluteFill, borderWidth: 3, borderColor: '#75FFCD'},
   corner: {position: 'absolute', width: 20, height: 20, borderColor: '#FFCE78AA', borderRadius: 3},
 });

@@ -3,6 +3,8 @@ import {AppState, BackHandler, Image, Modal, PanResponder, ScrollView, StyleShee
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Pressable, Text, View} from '../../i18n/components';
 import type {Guide, SilhouetteDefinition} from '../../types/composition';
+import {CompositionEdgeGuide, type EdgeTones} from '../CompositionEdgeGuide/CompositionEdgeGuide';
+import type {FramingAlignment} from '../../utils/compositionAlignment';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {RemoteOutlineGesture} from './RemoteOutlineGesture';
 import type {RemoteRecommendations} from './remoteRecommendations';
@@ -14,7 +16,18 @@ export type RemoteAction = 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutte
   | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}`
   | `zoom/${number}` | `focus/${number}/${number}` | `placement/${string}`;
 
+type RemoteEdge = {alignment: FramingAlignment | null; brightness: EdgeTones};
+const ignoreLayout = () => {};
+const directions = ['left', 'right', 'up', 'down', 'rotate-left', 'rotate-right', 'closer', 'farther', 'aligned'];
+function validEdge(edge?: RemoteEdge) {
+  if (!edge || !(['left', 'right', 'up', 'down'] as const).every(side =>
+    ['bright', 'dark', 'warm'].includes(edge.brightness?.[side]))) return false;
+  const a = edge.alignment;
+  return a === null || (a && directions.includes(a.direction) && Number.isFinite(a.strength) && a.strength >= 0);
+}
+
 export type RemoteCameraState = {
+  edge?: RemoteEdge;
   remoteVideo?: 'available' | 'recording' | 'paused';
   template: string;
   templateIds: string[];
@@ -72,7 +85,7 @@ export type RemoteViewerTransport = {
   }>;
 };
 
-type Frame = {jpeg: string; guides: Guide[]; outline?: RemoteOutline};
+type Frame = {edge?: RemoteEdge; jpeg: string; guides: Guide[]; outline?: RemoteOutline};
 type PendingFrame = Frame & {id: number};
 type VisibleFrame = PendingFrame & {source: {width: number; height: number}};
 type Preview = {visible?: VisibleFrame; pending?: PendingFrame};
@@ -116,13 +129,17 @@ function readCameraState(value?: string): RemoteCameraState | undefined {
         !['scene', 'composition', 'pose'].includes(camera.recommendation.step))) {
       delete camera.recommendation;
     }
+    if (camera.smart !== true || camera.remoteVideo === 'recording' || camera.remoteVideo === 'paused' ||
+        !validEdge(camera.edge)) delete camera.edge;
     return camera;
   } catch {
     return undefined;
   }
 }
 
-export function RemoteCameraViewer({transport, session, sample}: {
+export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, sample}: {
+  onAligned?: () => void;
+  safeTop?: number;
   transport: RemoteViewerTransport;
   session: RemoteCameraSession;
   sample: () => Promise<string | null>;
@@ -135,6 +152,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
   const frameId = useRef(0);
   const [status, setStatus] = useState('');
   const [camera, setCamera] = useState<RemoteCameraState>();
+  const currentEdge = useRef<RemoteEdge | undefined>(undefined);
   const cameraStateRaw = useRef<string | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [size, setSize] = useState(emptySize);
@@ -159,6 +177,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
     setVisible(false);
     setPairing(undefined);
     setCamera(undefined);
+    currentEdge.current = undefined;
     cameraStateRaw.current = undefined;
     setPreview({});
     setStatus('');
@@ -183,7 +202,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
     };
     stopUpdates.current = stop;
     const queueFrame = (frame: Frame) => {
-      const pending = {...frame, id: ++frameId.current};
+      const pending = {...frame, edge: pairing ? currentEdge.current : undefined, id: ++frameId.current};
       setPreview(currentPreview => currentPreview.pending ? currentPreview : {...currentPreview, pending});
     };
     const update = async () => {
@@ -208,7 +227,9 @@ export function RemoteCameraViewer({transport, session, sample}: {
           if (stopped) return;
           if ((response.status === 200 || response.status === 204) && response.cameraState !== cameraStateRaw.current) {
             cameraStateRaw.current = response.cameraState;
-            setCamera(readCameraState(response.cameraState));
+            const state = readCameraState(response.cameraState);
+            currentEdge.current = state?.edge;
+            setCamera(state);
           }
           if (response.status === 200 && response.jpeg) {
             queueFrame(readFrame(response.jpeg, response.guides, response.outline));
@@ -217,6 +238,7 @@ export function RemoteCameraViewer({transport, session, sample}: {
             invalidateCommands();
             setPreview({});
             setCamera(undefined);
+            currentEdge.current = undefined;
             cameraStateRaw.current = undefined;
             setStatus('配對已失效，請關閉後重新掃碼');
             stopped = true;
@@ -321,6 +343,9 @@ export function RemoteCameraViewer({transport, session, sample}: {
   const width = source.width * scale;
   const height = source.height * scale;
   const outline = frame?.outline;
+  // Only animate decoded frames. Retire a stale direction as soon as the host changes it.
+  const edge = previewReady && camera?.edge && frame?.edge &&
+    camera.edge.alignment?.direction === frame.edge.alignment?.direction ? frame.edge : undefined;
 
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
@@ -451,6 +476,10 @@ export function RemoteCameraViewer({transport, session, sample}: {
     {focusEnabled && <Pressable accessible={false} style={StyleSheet.absoluteFill}
       onTouchStart={event => {multipleFocusTouches.current = event.nativeEvent.touches.length > 1;}}
       onPress={focusOnPress} />}
+    {onAligned && <CompositionEdgeGuide visible={!!edge} alignment={edge?.alignment ?? null}
+      brightness={edge?.brightness ?? {up: 'dark', down: 'dark', left: 'dark', right: 'dark'}}
+      safeTop={Math.max(0, safeTop - (size.height - height) / 2)} onLayout={ignoreLayout}
+      scanLines={[]} onAligned={onAligned} />}
     {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x * width - 24, top: focusPoint.y * height - 24}]} />}
     {outline && <RemoteOutlineGesture key={outline.variant} outline={outline} width={width} height={height}
       enabled={adjusting && previewReady && canSend}

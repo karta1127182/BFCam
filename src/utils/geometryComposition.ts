@@ -3,7 +3,7 @@ import {compositionTemplates} from '../templates';
 import {classifyHumanPosture} from './humanOutline';
 
 export type GeometryDecision = {templateIndex: number; title: string; reason: string; mirrorComposition?: boolean};
-export type GrayImage = {width: number; height: number; pixels: number[]};
+export type GrayImage = {width: number; height: number; pixels: number[]; warmth?: Uint8Array};
 type Point = {x: number; y: number};
 export type ImageLine = {a: Point; b: Point; strength: number};
 export const decision = (id: string, title: string, reason: string): GeometryDecision => ({

@@ -5,6 +5,8 @@ import Animated, {useAnimatedStyle, useSharedValue, type SharedValue} from 'reac
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Pressable, Text, View} from '../../i18n/components';
 import type {Guide, SilhouetteDefinition} from '../../types/composition';
+import {CompositionEdgeGuide, type EdgeTones} from '../CompositionEdgeGuide/CompositionEdgeGuide';
+import type {FramingAlignment} from '../../utils/compositionAlignment';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {RemoteOutlineGesture} from './RemoteOutlineGesture';
 import type {RemoteRecommendations} from './remoteRecommendations';
@@ -16,7 +18,18 @@ export type RemoteAction = 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutte
   | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}`
   | `zoom/${number}` | `focus/${number}/${number}` | `placement/${string}`;
 
+type RemoteEdge = {alignment: FramingAlignment | null; brightness: EdgeTones};
+const ignoreLayout = () => {};
+const directions = ['left', 'right', 'up', 'down', 'rotate-left', 'rotate-right', 'closer', 'farther', 'aligned'];
+function validEdge(edge?: RemoteEdge) {
+  if (!edge || !(['left', 'right', 'up', 'down'] as const).every(side =>
+    ['bright', 'dark', 'warm'].includes(edge.brightness?.[side]))) return false;
+  const a = edge.alignment;
+  return a === null || (a && directions.includes(a.direction) && Number.isFinite(a.strength) && a.strength >= 0);
+}
+
 export type RemoteCameraState = {
+  edge?: RemoteEdge;
   remoteVideo?: 'available' | 'recording' | 'paused';
   template: string;
   templateIds: string[];
@@ -75,7 +88,7 @@ export type RemoteViewerTransport = {
   }>;
 };
 
-type Frame = {jpeg: string; guides: Guide[]; outline?: RemoteOutline; zoom?: number};
+type Frame = {edge?: RemoteEdge; jpeg: string; guides: Guide[]; outline?: RemoteOutline; zoom?: number};
 type PendingFrame = Frame & {id: number; receivedAt: number; lens?: string};
 type VisibleFrame = PendingFrame & {source: {width: number; height: number}};
 type Preview = {visible?: VisibleFrame; pending?: PendingFrame; wider?: VisibleFrame};
@@ -156,13 +169,17 @@ function readCameraState(value?: string): RemoteCameraState | undefined {
         !['scene', 'composition', 'pose'].includes(camera.recommendation.step))) {
       delete camera.recommendation;
     }
+    if (camera.smart !== true || camera.remoteVideo === 'recording' || camera.remoteVideo === 'paused' ||
+        !validEdge(camera.edge)) delete camera.edge;
     return camera;
   } catch {
     return undefined;
   }
 }
 
-export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
+export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, sample, stopSampling}: {
+  onAligned?: () => void;
+  safeTop?: number;
   transport: RemoteViewerTransport;
   session: RemoteCameraSession;
   sample: () => Promise<string | null>;
@@ -178,6 +195,7 @@ export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
   const [camera, setCamera] = useState<RemoteCameraState>();
   const fastZoom = useRef(false);
   const pinching = useRef(false);
+  const currentEdge = useRef<RemoteEdge | undefined>(undefined);
   const cameraStateRaw = useRef<string | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [size, setSize] = useState(emptySize);
@@ -202,6 +220,7 @@ export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
     setVisible(false);
     setPairing(undefined);
     setCamera(undefined);
+    currentEdge.current = undefined;
     cameraStateRaw.current = undefined;
     fastZoom.current = false;
     setPreview({});
@@ -228,7 +247,7 @@ export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
     stopUpdates.current = stop;
     let lens: string | undefined;
     const queueFrame = (frame: Frame) => {
-      const pending = {...frame, id: ++frameId.current, receivedAt: Date.now(), lens};
+      const pending = {...frame, edge: pairing ? currentEdge.current : undefined, id: ++frameId.current, receivedAt: Date.now(), lens};
       setPreview(currentPreview => currentPreview.pending ? currentPreview : {...currentPreview, pending});
     };
     const update = async () => {
@@ -256,6 +275,7 @@ export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
             const state = readCameraState(response.cameraState);
             lens = state && [state.facing, !!state.ultraWideActive, !!state.telephotoActive].join('/');
             fastZoom.current = state?.fastZoom === true;
+            currentEdge.current = state?.edge;
             setCamera(state);
           }
           if (response.status === 200 && response.jpeg) {
@@ -265,6 +285,7 @@ export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
             invalidateCommands();
             setPreview({});
             setCamera(undefined);
+            currentEdge.current = undefined;
             cameraStateRaw.current = undefined;
             fastZoom.current = false;
             setStatus('配對已失效，請關閉後重新掃碼');
@@ -372,6 +393,9 @@ export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
   const width = source.width * scale;
   const height = source.height * scale;
   const outline = frame?.outline;
+  // Only animate decoded frames. Retire a stale direction as soon as the host changes it.
+  const edge = previewReady && camera?.edge && frame?.edge &&
+    camera.edge.alignment?.direction === frame.edge.alignment?.direction ? frame.edge : undefined;
   const previewBounds = {width, height, left: (size.width - width) / 2, top: (size.height - height) / 2};
   const previewTarget = useSharedValue(0);
   const previewReset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -520,6 +544,10 @@ export function RemoteCameraViewer({transport, session, sample, stopSampling}: {
   {!!pairing && !!frame && width > 0 && height > 0 && <View pointerEvents="box-none"
     style={[styles.overlay, previewBounds]}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={frame.guides} /></View>
+    {onAligned && <CompositionEdgeGuide visible={!!edge} alignment={edge?.alignment ?? null}
+      brightness={edge?.brightness ?? {up: 'dark', down: 'dark', left: 'dark', right: 'dark'}}
+      safeTop={Math.max(0, safeTop - (size.height - height) / 2)} onLayout={ignoreLayout}
+      scanLines={[]} onAligned={onAligned} />}
     {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x * width - 24, top: focusPoint.y * height - 24}]} />}
     {outline && <RemoteOutlineGesture key={outline.variant} outline={outline} width={width} height={height}
       enabled={adjusting && previewReady && canSend}

@@ -16,11 +16,16 @@ export function decodeCompositionFrame(data: SkData): GrayImage | null {
       canvas.drawImage(image, 0, 0);
       const rgba = canvas.readPixels(0, 0, {width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque});
       if (!rgba || rgba.length !== width * height * 4) return null;
+      const warmth = new Uint8Array(width * height);
       const pixels = Array.from({length: width * height}, (_, index) => {
         const offset = index * 4;
+        const red = rgba[offset];
+        const green = rgba[offset + 1];
+        const blue = rgba[offset + 2];
+        warmth[index] = red > 110 && green > 65 && red >= green - 8 && green - blue >= 18 && red - blue >= 36 ? 1 : 0;
         return Math.round(.299 * rgba[offset] + .587 * rgba[offset + 1] + .114 * rgba[offset + 2]);
       });
-      return {width, height, pixels};
+      return {width, height, pixels, warmth};
     } finally {
       surface.dispose();
     }

@@ -41,7 +41,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | CAM-008 | 工具面板收合開關 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | [__tests__/cameraControls.test.tsx](__tests__/cameraControls.test.tsx) | 主畫面可收合／展開工具列與倍率選擇，收合時關閉已開啟選單；保留快門、閃光、翻轉、構圖輔助與目前設定。Android 以向上／向下箭頭展開或收合，智慧構圖、濾鏡與倍率收合時可用。依收合後面板高度更新取景區，不持久保存收合狀態；不停止智慧構圖。 |
 | CAM-009 | 錄影與即時構圖引導 | [src/components/Camera/VideoControls.tsx](src/components/Camera/VideoControls.tsx)<br>[src/hooks/useVideoRecording.ts](src/hooks/useVideoRecording.ts) | [__tests__/videoRecording.test.tsx](__tests__/videoRecording.test.tsx) | 相機可切至 16:9 MP4 錄影，預設以 1080p 為目標，可在錄影開始前切至 720p，並保留偏好。授權麥克風後可錄音。三分線與人物方向提示可關閉，僅顯示於預覽。錄影快門維持圓環，待錄時中央為紅圓，錄影時為置中的紅色圓角方塊。停止錄影後回到拍照，並短暫顯示儲存結果。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [PhotoPickerModule.kt](android/app/src/main/java/com/bfcam/PhotoPickerModule.kt)<br>[CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 相機控制畫面與 Android 實機相片選擇器 | Android 從快門左側開啟系統相片選擇器，匯入保留原始像素尺寸的工作副本，原始相簿照片保留。另存副本使用現有輸出流程（EDT-001、OUT-001）。 匯入時以原始檔內容識別同一照片（PRO-001）。 |
-| CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[RemoteCameraModule.kt](android/app/src/main/java/com/bfcam/RemoteCameraModule.kt) | 同一 Wi-Fi 的拍攝與控制手機 | Android 直拍時，遠端拍攝與掃碼連線圖示位在「調整輪廓」旁。控制端可在 BFCam 掃碼後查看取景、構圖及參考輪廓，並送出快門與構圖指令。照片沿用拍後編輯，可在拍攝手機另存。直橫轉換、進入照片編輯或切換錄影時會保留配對。等待取景時會繼續更新。任一端可手動斷線，個別 App 到背景時關閉該端連線。支援錄影的拍攝端可由控制端點按快門旁的錄影按鈕，在直向或橫向開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。BFCam 專用配對碼每次重建，限信任的區網，HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 |
+| CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[RemoteCameraModule.kt](android/app/src/main/java/com/bfcam/RemoteCameraModule.kt) | 同一 Wi-Fi 的拍攝與控制手機 | Android 直拍時，遠端拍攝與掃碼連線圖示位在「調整輪廓」旁。控制端可在 BFCam 掃碼後查看取景、構圖及參考輪廓，並送出快門與構圖指令。照片沿用拍後編輯，可在拍攝手機另存。直橫轉換、進入照片編輯或切換錄影時會保留配對。等待取景時會繼續更新。任一端可手動斷線，個別 App 到背景時關閉該端連線。支援錄影的拍攝端可由控制端點按快門旁的錄影按鈕，在直向或橫向開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。BFCam 專用配對碼每次重建，限信任的區網，HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 智慧構圖時由拍攝端傳送方向、強度及四邊色調，遙控端於取景解碼後繪製金色邊光、遠近箭頭及對齊綠光，並觸發對齊震動。等待影格、清除、停止連線或舊版未提供狀態時隱藏邊光（CMP-011、CMP-013）。 |
 
 ## CMP — 構圖與場景推薦
 
@@ -170,6 +170,8 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-16 | CMP-011、CMP-013，相關 CMP-007 | 手機驗收版採自適應金色邊光。暗景以香檳金點亮，亮景使用深銅金，暖色背景加入深紫描邊；全長亮邊保留深色襯線。偏差增大時光暈集中、加深並加速，人物拉遠時雙側箭頭與光波向內，靠近時向外。對齊時薄荷綠四邊亮起後收柔，保留原有震動與減少動態效果設定。雙平台型別檢查及 347 項測試通過，Android APK 與 iOS 開發簽署版已安裝，實機取景待驗收，未產出新版 AAB。 | 金色版供本機驗收，暫緩送審。 |
+| 2026-12-16 | CAM-011，相關 CMP-011、CMP-013 | 遙控取景同步智慧構圖光效與對齊回饋。 | 雙平台型別檢查、289 項 Jest 及 59 項 Expo 檢查通過。Android APK 與 iOS 開發簽署版已安裝，雙機掃碼互控及實際光效、震動待驗收。未產出新版 AAB。 |
 | 2026-12-16 | CMP-014、OVL-004，相關 CMP-008 | 智慧構圖的「查看其他姿勢」沿用人物姿勢分類，支援全部、站姿、坐姿、趴姿、情侶與對鏡拍。變更分類時保留原構圖。 | 雙平台型別檢查及 62 項相關測試通過。Android APK 與 iOS 開發簽署版已安裝，手機操作待驗收。未產出 AAB。 |
 | 2026-12-16 | CMP-011、CMP-013，相關 CMP-007 | 方向與距離提示沿整條邊保留漸層底光，中央高光隨偏差縮放並在兩端淡出。 | 已檢查拉近、拉遠與對齊的元件預覽，實拍待驗收。 |
 | 2026-12-16 | CMP-007、CMP-013，相關 CMP-011 | 人像構圖穩定時以同一狀態觸發綠色邊光與輕震。拉近、拉遠在兩側顯示向外、向內的動態箭頭。 | 雙平台型別檢查、285 項 Jest 與 59 項 Expo 測試通過。實拍待驗收，暫緩送審。 |

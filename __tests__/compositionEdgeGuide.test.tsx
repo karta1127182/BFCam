@@ -1,7 +1,7 @@
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {AccessibilityInfo} from 'react-native';
-import {CompositionEdgeGuide} from '../src/components/CompositionEdgeGuide/CompositionEdgeGuide';
+import {CompositionEdgeGuide, edgeFlow, sampleEdgeTones} from '../src/components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {alignmentFromFramingHint} from '../src/utils/compositionAlignment';
 import {alignmentFromFramingHint as expoAlignment} from '../apps/BFCamExpo/src/utils/compositionAlignment';
 
@@ -12,7 +12,7 @@ test('distance cues use both sides and stable framing mounts the green frame wit
     const alignment = alignmentFromFramingHint(hint);
     expect(expoAlignment(hint)).toEqual(alignment);
     return <CompositionEdgeGuide alignment={alignment} visible scanLines={[]} onAligned={onAligned}
-      onLayout={() => {}} safeTop={24} brightness={{up: false, down: false, left: false, right: false}} />;
+      onLayout={() => {}} safeTop={24} brightness={{up: 'dark', down: 'dark', left: 'dark', right: 'dark'}} />;
   };
   let tree!: ReactTestRenderer;
   try {
@@ -34,4 +34,26 @@ test('distance cues use both sides and stable framing mounts the green frame wit
     await act(async () => tree?.unmount());
     motion.mockRestore();
   }
+});
+
+
+test('amber contrast uses warm, bright and dark palettes per edge and respects mirroring', () => {
+  const previous = {up: 'dark', down: 'dark', left: 'dark', right: 'dark'} as const;
+  const width = 32;
+  const height = 32;
+  const pixels = Array.from({length: width * height}, (_, i) => i % width < 16 ? 88 : 218);
+  const warmth = Uint8Array.from(pixels, value => value > 200 ? 1 : 0);
+  expect(sampleEdgeTones({width, height, pixels, warmth}, {width, height}, previous, false))
+    .toMatchObject({left: 'dark', right: 'warm'});
+  expect(sampleEdgeTones({width, height, pixels, warmth}, {width, height}, previous, true))
+    .toMatchObject({left: 'warm', right: 'dark'});
+  expect(sampleEdgeTones({width, height, pixels}, {width, height}, previous, false))
+    .toMatchObject({left: 'dark', right: 'bright'});
+});
+
+test.each([true, false])('distance wave follows the arrow (inward=%s)', inward => {
+  const {wave, arrow} = edgeFlow(inward, 90);
+  const sign = inward ? 1 : -1;
+  expect(Math.sign(wave[1] - wave[0])).toBe(sign);
+  expect(Math.sign(arrow[1] - arrow[0])).toBe(sign);
 });

@@ -682,7 +682,7 @@ export function CameraScreen() {
   useEffect(() => {
     setAdvisory('');
     const tracking = smartStep === 'tracking' && smartPose !== null;
-    const lineOnly = lineGuideActive && !tracking;
+    const lineOnly = edgeGuideVisible && !tracking;
     const analyzingScene = smartStep === 'scene';
     const previewScoring = isIOS && zoomCapabilities.previewFrames &&
       (smartStep === 'composition' || smartStep === 'pose');
@@ -814,9 +814,9 @@ export function CameraScreen() {
           }
 
           const needsAdvisoryImage = isIOS && zoomCapabilities.previewFrames && normalizedFaces.length === 1;
-          const lineFrame = lineGuideActive || needsAdvisoryImage ? await readCompositionFrame(uri) : null;
+          const lineFrame = edgeGuideVisible || needsAdvisoryImage ? await readCompositionFrame(uri) : null;
           if (cancelled) return;
-          if (lineGuideActive) updateLineGuide(lineFrame);
+          if (edgeGuideVisible) updateLineGuide(lineFrame);
           const advisoryImage = needsAdvisoryImage ? lineFrame : null;
           const {frame, groupFrame} = await poseAnalysis;
           if (cancelled) return;
@@ -932,7 +932,7 @@ export function CameraScreen() {
     };
   }, [videoMode, isIOS, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, autoCaptureMinimum, groupedAutoCapturePose, silhouetteLocked, silhouetteVisible, templateIndex, compositionMirrored, scoringTemplateIndex, scoringMirrored, autoCaptureEnabled, appActive, cameraReady,
     pendingPhotoPath, position, selectedLens, cameraSession, flashEnabled, libraryVisible, onboardingVisible,
-    analysisRevision, zoomCapabilities.previewFrames, landscape, lineGuideActive, updateLineGuide, showLineScan]);
+    analysisRevision, zoomCapabilities.previewFrames, landscape, edgeGuideVisible, lineGuideActive, updateLineGuide, showLineScan]);
   useEffect(()=>{
     const foodActive = !smartCompositionActive && foodComposition?.angle === 'auto' && appActive && !videoMode && !pendingPhotoPath;
     if (!foodActive) {
@@ -2241,6 +2241,7 @@ export function CameraScreen() {
       guides={photoGuidesVisible ? template.guides : []}
       readOutline={readRemoteOutline}
       cameraState={{
+        edge: showEdgeGuide && !remoteCapturePaused ? {alignment: edgeAlignment ?? null, brightness: lineGuide.brightness} : undefined,
         autoShutter: !videoMode && !remoteCapturePaused ? autoCaptureEnabled : undefined,
         autoShutterPriority: true,
         autoShutterAcknowledgement,
@@ -2354,7 +2355,7 @@ export function CameraScreen() {
       stopSampling={stopRemotePreview}
     >
       {remoteAction => <>
-        {isIOS && remoteCamera && <RemoteCameraViewer transport={remoteCamera} session={remoteSession}
+        {isIOS && remoteCamera && <RemoteCameraViewer onAligned={onLineAligned} safeTop={insets.top} transport={remoteCamera} session={remoteSession}
           sample={sampleRemotePreview} stopSampling={stopRemotePreview} />}
         {renderCamera(remoteAction)}
       </>}
