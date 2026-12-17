@@ -2,7 +2,7 @@ import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from
 import {poseCatalog, type SilhouetteCatalogItem} from '../silhouettes/catalog';
 import {smartPoseTemplates} from '../silhouettes/smartPoseTemplates';
 import {analysisNow, compositionResultTtl} from '../utils/compositionAnalysis';
-import {compositionPlacementForPose} from '../utils/posePlacement';
+import {smartPosePlacement} from '../utils/posePlacement';
 import {
   classifyPose, comparePose, rankPoses,
   type ClassifiedPose, type PoseCandidate, type PoseMode, type PoseObservation,
@@ -16,6 +16,10 @@ type Placement = {x: number; y: number; scale?: number};
 type State = 'waiting' | 'empty' | 'group' | 'low' | 'paused' | 'ready';
 type Reading = {state: State; pose: ClassifiedPose | null};
 type Choice = PoseRecommendation<Id>;
+// Cards are suggestions only. Never extend the 500 ms validity of input
+// frames, selected-pose alignment, or automatic capture.
+// Three 400 ms samples plus up to 500 ms inference and scheduling jitter.
+const cardHoldMs = 1800;
 const empty: Reading = {state: 'waiting', pose: null};
 // Eligibility comes from the inspected template list; the manual picker keeps its own filters.
 const byId = new Map(poseCatalog.filter(item => item.category === '人物').map(item => [item.id, item]));
@@ -39,6 +43,7 @@ function useStableReading(active: boolean, session: string) {
   const [reading, setReading] = useState<Reading>(empty);
   const candidate = useRef<Stable | null>(null);
   const latestReading = useRef<Reading>(empty);
+  const misses = useRef(0);
   const latestCapture = useRef(-Infinity);
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -51,6 +56,7 @@ function useStableReading(active: boolean, session: string) {
 
   const reset = useCallback((state: State = 'waiting') => {
     clearTimeout(expiry.current);
+    misses.current = 0;
     candidate.current = null;
     display({state, pose: null});
   }, [display]);
@@ -63,18 +69,26 @@ function useStableReading(active: boolean, session: string) {
 
   const observe = useCallback((input: PoseObservation) => {
     if (!active || input.capturedAt <= latestCapture.current) return;
-    const remaining = compositionResultTtl - (analysisNow() - input.capturedAt);
-    if (!Number.isFinite(remaining) || remaining <= 0 || remaining > compositionResultTtl) return;
+    const age = analysisNow() - input.capturedAt;
+    if (!Number.isFinite(age) || age < 0 || age >= compositionResultTtl) return;
     latestCapture.current = input.capturedAt;
-    if (input.people === 0 || (input.people ?? 0) > 1) {
-      reset(input.people === 0 ? 'empty' : 'group');
-      return;
-    }
     const pose = classifyPose(input);
     if (!pose) {
-      reset(input.landmarks.length || input.people === 1 ? 'low' : 'empty');
+      // A single occluded frame should not collapse the carousel or reset
+      // its page. The previous timer still runs even if analysis stops.
+      // Close selfies can retain a face while shoulder joints drop out.
+      // Keep the last suggestions only until their existing deadline.
+      if (latestReading.current.pose && input.people === 1) {
+        misses.current = 0;
+        return;
+      }
+      misses.current += 1;
+      if (latestReading.current.pose && misses.current < 2) return;
+      reset((input.people ?? 0) > 1 ? 'group' : input.people === 0 ? 'empty'
+        : input.landmarks.length || input.people === 1 ? 'low' : 'empty');
       return;
     }
+    misses.current = 0;
 
     const accepted = candidate.current;
     const same = accepted && sameSubject(accepted.pose, pose) &&
@@ -92,14 +106,21 @@ function useStableReading(active: boolean, session: string) {
     const next = same ? {pose: smoothed, count: accepted.count + 1, since: accepted.since}
       : {pose, count: 1, since: input.capturedAt};
     candidate.current = next;
+    const shown = latestReading.current.pose;
+    const matchesShown = shown && sameSubject(shown, pose) &&
+      shown.poseClass === pose.poseClass && shown.framing === pose.framing;
+    const stable = next.count >= 3 && input.capturedAt - next.since >= 300;
+    if (!stable && !matchesShown) {
+      // Keep the old cards while checking a new classification, without
+      // extending their lifetime on an unconfirmed change.
+      if (!shown) display(empty);
+      return;
+    }
     clearTimeout(expiry.current);
-    expiry.current = setTimeout(() => {
-      // Discard the displayed recommendations at TTL. A later sample will
-      // restart classification if it missed the allowed interval.
-      if (latestReading.current.state !== 'paused') display(empty);
-    }, Math.ceil(remaining));
-    if (next.count >= 3 && input.capturedAt - next.since >= 300) display({state: 'ready', pose: next.pose});
-    else if (!same || latestReading.current.state !== 'ready') display(empty);
+    // A new classification may already have two samples when the old
+    // cards expire. Its own 850 ms continuity check guards the next sample.
+    expiry.current = setTimeout(() => display(empty), Math.ceil(cardHoldMs - age));
+    display({state: 'ready', pose: next.pose});
   }, [active, display, reset]);
 
   return {reading, observe, unavailable: reset};
@@ -113,41 +134,31 @@ function useSteadyOrder(next: Choice[], filter: string) {
     const now = analysisNow();
     const current = shown.choices[0];
     const incoming = next[0];
-    const currentRank = current && next.find(item => item.id === current.id && item.mirror === current.mirror);
-    const assign = (choices: Choice[]) => {
+    const assign = () => {
       pending.current = undefined;
       switchAt.current = now;
-      setShown({filter, choices});
+      setShown({filter, choices: next});
     };
-    if (filter !== shown.filter || !currentRank || !incoming) {
-      if (next.length || shown.choices.length || filter !== shown.filter) assign(next);
+    if (filter !== shown.filter || !current) {
+      if (next.length || filter !== shown.filter) assign();
       return;
     }
-    if (incoming.id === currentRank.id && incoming.mirror === currentRank.mirror) {
-      pending.current = undefined;
-      const sameOrder = shown.choices.length === next.length && shown.choices.every((item, index) =>
-        item.id === next[index].id && item.mirror === next[index].mirror && item.mode === next[index].mode);
-      if (!sameOrder) setShown({filter, choices: next});
-      return;
-    }
-    const challenger = `${incoming.id}:${incoming.mirror}`;
-    if (incoming.score - currentRank.score < 8) {
+    // Stabilise every card, including its mirror direction and reason.
+    // Score-only changes should never reorder the carousel.
+    const signature = (items: Choice[]) => items.map(item =>
+      `${item.id}:${item.mirror}:${item.mode}`).join('|');
+    const challenger = signature(next);
+    const currentRank = next.find(item => item.id === current.id && item.mirror === current.mirror);
+    if (challenger === signature(shown.choices) ||
+        (incoming && currentRank && incoming !== currentRank && incoming.score - currentRank.score < 8)) {
       pending.current = undefined;
       return;
     }
     if (pending.current?.id !== challenger) pending.current = {id: challenger, since: now};
-    if (now - pending.current.since >= 500 && now - switchAt.current >= 1500) assign(next);
+    if (now - pending.current.since >= 500 && now - switchAt.current >= 1500) assign();
   }, [filter, next, shown]);
 
-  if (!next.length || shown.filter !== filter || shown.choices.length === 0) return next;
-  const eligible = new Map(next.map(item => [`${item.id}:${item.mirror}`, item]));
-  const stable = shown.choices.flatMap(item => {
-    const value = eligible.get(`${item.id}:${item.mirror}`);
-    if (!value) return [];
-    eligible.delete(`${item.id}:${item.mirror}`);
-    return [value];
-  });
-  return [...stable, ...eligible.values()];
+  return shown.filter === filter && shown.choices.length ? shown.choices : next;
 }
 
 export function useSmartPoseGuide({
@@ -166,9 +177,7 @@ export function useSmartPoseGuide({
   const {reading, observe, unavailable} = useStableReading(active, session);
   const {x, y, scale = 1} = target;
   const candidates = useMemo(() => library.map(({pose, ...entry}): PoseCandidate<Id> => {
-    const sized = {...pose, width: pose.width * scale, height: pose.height * scale};
-    const anchor = compositionPlacementForPose(pose, {x, y});
-    return {...entry, id: pose.id, placement: {...anchor, width: sized.width, height: sized.height}};
+    return {...entry, id: pose.id, placement: smartPosePlacement(pose, {x, y}, scale)};
   }), [scale, x, y]);
   const current = active ? reading.pose : null;
   const ranked = useMemo(() => current ? rankPoses(current, candidates, {

@@ -1,4 +1,9 @@
-import {compositionPlacementForPose} from '../src/utils/posePlacement';
+import {smartPosePlacement as iosPlacement} from '../apps/BFCamExpo/src/utils/posePlacement';
+import {compositionTemplates} from '../src/templates';
+import {poseCatalog} from '../src/silhouettes/catalog';
+import {smartPoseTemplates} from '../src/silhouettes/smartPoseTemplates';
+import {orientComposition} from '../src/utils/compositionMirror';
+import {compositionPlacementForPose, smartPosePlacement} from '../src/utils/posePlacement';
 
 describe('pose composition placement', () => {
   it('keeps a standing pose on the template third and aligns its feet low', () => {
@@ -40,5 +45,34 @@ describe('pose composition placement', () => {
     );
     expect(placement.x).toBe(.5);
     expect(placement.y).toBeCloseTo(.57);
+  });
+});
+
+describe('CMP-014 fixed smart outline', () => {
+  it('keeps both axes for seated, wide and normally centered poses on either third', () => {
+    for (const mirror of [true, false]) {
+      const target = orientComposition(compositionTemplates[0], mirror).silhouette;
+      for (const id of ['full-body', 'ref-male-selfie-collar', 'sitting', 'couple-facing']) {
+        const pose = poseCatalog.find(item => item.id === id)!;
+        const fixed = smartPosePlacement(pose, target);
+        expect(fixed.x).toBeCloseTo(mirror ? 1 / 3 : 2 / 3);
+        expect(fixed.y).toBe(target.y);
+        expect(iosPlacement(pose, target)).toEqual(fixed);
+      }
+    }
+  });
+
+  it('fits every recommended pose without shifting the target or stretching artwork', () => {
+    for (const item of smartPoseTemplates) {
+      const pose = poseCatalog.find(entry => entry.id === item.id)!;
+      for (const {silhouette, subjectScale} of compositionTemplates) {
+        const {x, y, width, height} = smartPosePlacement(pose, silhouette, subjectScale);
+        if (x !== silhouette.x || y !== silhouette.y || width <= 0 || height <= 0 ||
+          Math.min(x-width/2, 1-x-width/2, y-height/2, 1-y-height/2) < .02499 ||
+          Math.abs(width / height - pose.width / pose.height) > 1e-6) {
+          throw new Error(item.id + ' outside ' + silhouette.id);
+        }
+      }
+    }
   });
 });

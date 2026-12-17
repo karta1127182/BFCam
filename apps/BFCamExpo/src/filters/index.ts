@@ -1,3 +1,4 @@
+import {filmStocks, type Film} from './film';
 import type {VerticalStretch} from './verticalStretchModel';
 
 export const identity = [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0];
@@ -89,7 +90,10 @@ export const filters = [
   {name: '冬雪', category: '季節', matrix: tone(.95,1.03,1.12,.045,.05,.06)},
   {name: '聖誕', category: '季節', matrix: [1.16,0,0,0,-.012, 0,1.08,0,0,-.02, 0,0,.86,0,.005, 0,0,0,1,0]},
   {name: '櫻花', category: '季節', matrix: tone(1.1,.99,1.02,.042,.038,.045)},
+  ...filmStocks,
 ];
+export const filterCategories = ['底片', ...Array.from(new Set(filters.map(filter => filter.category))).filter(category => category !== '底片')];
+
 export function filterMatrix(index: number, strength: number) {
   const amount = Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 0;
   return (filters[index] ?? filters[0]).matrix.map((value, i) => identity[i] + (value - identity[i]) * amount);
@@ -108,7 +112,7 @@ export type ManualBrushStroke = {tool: ManualBrushTool; points: RetouchPoint[]; 
 export type ManualWarpStroke = {tool: ManualWarpTool; x: number; y: number; dx: number; dy: number; radius: number; strength: number};
 export type FaceRetouchSettings = {region: FaceRegion; skinMask?: SkinMask; eyes: FaceRegion[]; nose?: FaceRegion; mouth?: FaceRegion; underEyes: FaceRegion[]; smoothing: number; whitening: number; rosy: number; brightEyes: number; teethWhitening: number; darkCircle: number; slimFace: number; chin: number; largeEyes: number; smallNose: number};
 export type RetouchSettings = {faces: FaceRetouchSettings[]; healSpots: HealSpot[]; brushStrokes: ManualBrushStroke[]; warpStrokes: ManualWarpStroke[]; feather: number};
-export type ExportOptions = {quality: 85 | 95 | 100; maxDimension: 2048 | 4096 | null; preserveMetadata?: boolean; includeLocation?: boolean};
+export type ExportOptions = {film?: Film; quality: 85 | 95 | 100; maxDimension: 2048 | 4096 | null; preserveMetadata?: boolean; includeLocation?: boolean};
 export function outputDimensions(width: number, height: number, maxDimension: ExportOptions['maxDimension']) {
   const safeWidth = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeHeight = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));

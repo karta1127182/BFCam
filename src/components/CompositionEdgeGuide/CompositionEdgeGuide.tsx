@@ -1,4 +1,5 @@
-import {analysisNow, createGuidanceExpiry} from '../../utils/compositionAnalysis';
+import {analysisNow, compositionResultTtl} from '../../utils/compositionAnalysis';
+import {createOverlayHistory} from '../../utils/trackingDisplay';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import Svg, {Defs, LinearGradient, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
@@ -238,14 +239,13 @@ export function useCompositionEdgeGuide(active: boolean, templateIndex: number) 
   }, [scanLines]);
   const viewport = useRef({width: 0, height: 0});
   const previous = useRef<{alignment: Alignment; capturedAt: number} | null>(null);
-  const expire = useMemo(() => createGuidanceExpiry(() => setAlignment(null)), []);
+  const history = useMemo(() => createOverlayHistory<Alignment>(setAlignment), []);
   const clear = useCallback(() => {
     previous.current = null;
-    expire.clear();
-    setAlignment(null);
-  }, [expire]);
+    history.clear();
+  }, [history]);
   useEffect(clear, [active, templateIndex, clear]);
-  useEffect(() => expire.clear, [expire]);
+  useEffect(() => history.clear, [history]);
   const onLayout = useCallback(({nativeEvent: {layout}}: LayoutChangeEvent) => {
     viewport.current = layout;
     clear();
@@ -259,14 +259,16 @@ export function useCompositionEdgeGuide(active: boolean, templateIndex: number) 
   const update = useCallback((image: GrayImage | null, mirrored = false, capturedAt = analysisNow()) => {
     if (!image) {clear(); return;}
     setEdgeTones(last => sampleEdgeTones(image, viewport.current, last, mirrored));
-    if (!active || !expire.refresh(capturedAt)) {clear(); return;}
+    if (!active) {clear(); return;}
+    const age = analysisNow() - capturedAt;
+    if (!Number.isFinite(age) || age < 0 || age >= compositionResultTtl) return;
     const next = measureLineAlignment(image, templateIndex, viewport.current, mirrored);
     const last = previous.current;
     if (next && last?.alignment.direction === next.direction &&
-        capturedAt > last.capturedAt && capturedAt - last.capturedAt < 1000) setAlignment(next);
-    else setAlignment(null);
+        capturedAt > last.capturedAt && capturedAt - last.capturedAt < 1000) history.observe(next, capturedAt);
+    else if (next) history.clear();
     previous.current = next && {alignment: next, capturedAt};
-  }, [active, clear, expire, templateIndex]);
+  }, [active, clear, history, templateIndex]);
   return {brightness, alignment: active ? alignment : null, update, onLayout, scanLines, showScan};
 }
 

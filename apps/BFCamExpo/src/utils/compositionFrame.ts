@@ -17,15 +17,21 @@ export function decodeCompositionFrame(data: SkData): GrayImage | null {
       const rgba = canvas.readPixels(0, 0, {width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque});
       if (!rgba || rgba.length !== width * height * 4) return null;
       const warmth = new Uint8Array(width * height);
+      let brightness = 0, cast = 0, sky = 0;
       const pixels = Array.from({length: width * height}, (_, index) => {
         const offset = index * 4;
         const red = rgba[offset];
         const green = rgba[offset + 1];
         const blue = rgba[offset + 2];
         warmth[index] = red > 110 && green > 65 && red >= green - 8 && green - blue >= 18 && red - blue >= 36 ? 1 : 0;
-        return Math.round(.299 * rgba[offset] + .587 * rgba[offset + 1] + .114 * rgba[offset + 2]);
+        const value = Math.round(.299 * red + .587 * green + .114 * blue);
+        brightness += value;
+        cast += red - blue;
+        if (index < width * height / 2 && blue > 145 && blue - red > 35 && green > red && blue > green) sky++;
+        return value;
       });
-      return {width, height, pixels, warmth};
+      const n = pixels.length;
+      return {width, height, pixels, warmth, filmLight: {brightness: brightness / n, warmth: cast / n, sky: 2 * sky / n}};
     } finally {
       surface.dispose();
     }

@@ -1,3 +1,5 @@
+import {selectFilm} from '../../filters/film';
+import {FilmLayer} from '../../filters/filmRender';
 import {RetouchLoupe, BrushRing} from '../../components/Filters/RetouchLoupe';
 import {CompareRow} from '../../components/Filters/CompareRow';
 import {EditorHeader} from '../../components/Filters/EditorHeader';
@@ -15,7 +17,7 @@ import {useCanvasRef, BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, 
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {detectFaces} from '../../utils/faceDetection';
-import {cropAspectRatio, darkCircleMatrix, editMatrix, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
+import {cropAspectRatio, darkCircleMatrix, editMatrix, filterCategories, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {faceReshapeEffect, faceReshapeUniformBatches} from '../../filters/faceReshape';
 import {mapOutputPointToReshapeSource, reshapePreviewBounds} from '../../filters/faceReshapeModel';
 import {isSkinBrush, darkCircleLayers, addBrushDabs, appendBrushPoint, BRUSH_FEATHER_LAYERS, cancelDraftBrushForTouches, commitDraftBrush, eraseManualRetouch, featherLayerOpacity, healBlendLayers, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius} from '../../filters/manualRetouch';
@@ -198,8 +200,8 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   const [cropMenu, setCropMenu] = useState<'aspect' | 'transform' | 'perspective' | 'position'>('aspect');
   const [filterStrengthOpen, setFilterStrengthOpen] = useState(false);
   const [retouchSettingsOpen, setRetouchSettingsOpen] = useState(false);
-  const categories = useMemo(() => ['全部', '收藏', '最近', ...Array.from(new Set(filters.map(filter => filter.category)))], []);
-  const visibleFilters = category === '全部' ? filters : category === '收藏' ? favoriteFilterNames.map(name => filters.find(filter => filter.name === name)).filter((filter): filter is typeof filters[number] => Boolean(filter)) : category === '最近' ? recentFilterNames.map(name => filters.find(filter => filter.name === name)).filter((filter): filter is typeof filters[number] => Boolean(filter)) : filters.filter(filter => filter.category === category);
+  const categories = useMemo(() => ['全部', '收藏', '最近', ...filterCategories], []);
+  const visibleFilters = category === '全部' ? filters : category === '收藏' ? favoriteFilterNames.map(name => filters.find(filter => filter.name === name)).filter((filter): filter is typeof filters[number] => Boolean(filter)) : category === '最近' ? recentFilterNames.map(name => filters.find(filter => filter.name === name)).filter((filter): filter is typeof filters[number] => Boolean(filter)) : filters.filter(filter => filter.category === category || (category === '底片' && filter === filters[0]));
   useEffect(() => {
     Promise.all([AsyncStorage.getItem(FAVORITE_FILTERS_KEY), AsyncStorage.getItem(RECENT_FILTERS_KEY)]).then(([favorites, recent]) => {
       try {if (favorites) setFavoriteFilterNames(JSON.parse(favorites));} catch {}
@@ -214,7 +216,9 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   const previewStrength = colorDraft?.target === 'strength' ? colorDraft.value : strength;
   const previewAdjustments = useMemo(() => colorDraft && colorDraft.target !== 'strength'
     ? {...adjustments, [colorDraft.target]: colorDraft.value} : adjustments, [adjustments, colorDraft]);
-  const matrix = useMemo(() => editMatrix(filterIndex, previewStrength, previewAdjustments), [filterIndex, previewAdjustments, previewStrength]);
+  const film = useMemo(() => selectFilm(filters[filterIndex].name, previewStrength), [filterIndex, previewStrength]);
+  const matrixIndex = film ? 0 : filterIndex;
+  const matrix = useMemo(() => editMatrix(matrixIndex, previewStrength, previewAdjustments), [matrixIndex, previewAdjustments, previewStrength]);
   useEffect(() => {setColorDraft(null);}, [section, toolsExpanded, adjustmentTool, filterStrengthOpen]);
   const retouchActive = toolsExpanded && section === 'retouch';
   const availableHeight = height - insets.top - insets.bottom;
@@ -420,7 +424,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     try {
       await saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()});
       const options={quality:exportQuality,maxDimension:exportMaxDimension,preserveMetadata,includeLocation};
-      (operation === 'save' ? onSave : onShare)(matrix,geometry,retouchSettings,options);
+      (operation === 'save' ? onSave : onShare)(matrix,geometry,retouchSettings,{...options, film});
     } catch {
       Alert.alert('無法保存草稿', '編輯仍保留在畫面，請釋放儲存空間後重試。');
     } finally {
@@ -854,6 +858,8 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     <View style={[styles.cropPreview, {width: cropPreview.width, height: cropPreview.height}]}>
     <Canvas ref={photoCanvas} style={StyleSheet.absoluteFill}>
       {/* Apply the image filter in device pixels while keeping photo geometry in layout points. */}
+      <FilmLayer film={comparing ? undefined : film} width={cropPreview.width * editZoom} height={stretchHeight}
+        x={(cropPreview.width * (1 - editZoom)) / 2 + editPan.x} y={stretchTop}>
       <Group transform={stretchLayer ? [{scale: 1 / previewPixelRatio}] : undefined}>
       <Group layer={stretchLayer}>
       <Group transform={stretchLayer ? [{scale: previewPixelRatio}] : undefined}>
@@ -902,6 +908,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       </Group>
       </Group>
       </Group>
+      </FilmLayer>
       {image && splitCompare && !comparing && <>
         <Group clip={Skia.XYWHRect(0, 0, splitViewportX, cropPreview.height)}>
           <Group transform={previewPlacement}>
@@ -977,6 +984,8 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
         renderItem={({item: filter}) => {
           const index = filters.indexOf(filter);
           const favorite = favoriteFilterNames.includes(filter.name);
+          const amount = index === filterIndex ? previewStrength : previewStrength || 1;
+          const thumbnailFilm = selectFilm(filter.name, amount);
           return <Pressable accessibilityRole="button" accessibilityLabel={`${filter.name}${favorite ? '，已收藏' : ''}`}
             accessibilityHint="長按切換收藏" accessibilityState={{selected: filterIndex === index}}
             onPress={() => selectFilter(index)} onLongPress={() => toggleFavoriteFilter(filter.name)}
@@ -984,9 +993,11 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
             <Text style={styles.filterFavorite}>{favorite ? '★' : '☆'}</Text>
             <View style={styles.filterSwatch}>
               {image ? <Canvas style={StyleSheet.absoluteFill}>
+                <FilmLayer film={thumbnailFilm} width={50} height={36}>
                 <SkiaImage image={image} x={0} y={0} width={50} height={36} fit="cover">
-                  <ColorMatrix matrix={filterMatrix(index, index === filterIndex ? previewStrength : previewStrength || 1)} />
+                  <ColorMatrix matrix={filterMatrix(thumbnailFilm ? 0 : index, amount)} />
                 </SkiaImage>
+                </FilmLayer>
               </Canvas> : <Text style={styles.filterPlaceholder}>{filter.name.slice(0, 1)}</Text>}
             </View>
             <Text style={styles.buttonText}>{filter.name}</Text>

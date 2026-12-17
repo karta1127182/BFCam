@@ -7,7 +7,7 @@ import {FoodCompositionDrawing} from '../FoodComposition/FoodCompositionDrawing'
 import type {FoodAngle, FoodComposition} from '../../utils/foodComposition';
 import {DetectionOverlay} from '../DetectionOverlay/DetectionOverlay';
 import {CompositionScoreBadge} from '../CompositionScoreBadge/CompositionScoreBadge';
-import {scoreFaceComposition} from '../../utils/compositionScore';
+import {scoreFaceComposition, type CompositionScore} from '../../utils/compositionScore';
 import {mirrorFaceBounds} from '../../utils/sceneComposition';
 import type {CompositionTemplate, SilhouetteDefinition} from '../../types/composition';
 import type {NormalizedFaceBounds} from '../../utils/compositionRecommender';
@@ -20,6 +20,7 @@ type Props = {
   detectedFoodAngle?: FoodAngle;
   template: CompositionTemplate;
   referenceSilhouette?: SilhouetteDefinition;
+  heldScore?: CompositionScore | null;
   showPendingScore?: boolean;
   scoreTop?: number;
   onScoreHeightChange?: (height: number) => void;
@@ -51,7 +52,7 @@ export function CompositionOverlay(props: Props) {
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
       {props.smartCompositionActive && !reference && props.silhouetteVisible && props.smartGeometry &&
         <PoseDetectionOverlay geometry={props.smartGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}
-      <CompositionScoreBadge onHeightChange={props.onScoreHeightChange} score={score} showPending={props.showPendingScore} top={props.scoreTop} />
+      <CompositionScoreBadge onHeightChange={props.onScoreHeightChange} score={score ?? props.heldScore ?? null} showPending={props.showPendingScore} top={props.scoreTop} />
       {props.foodComposition && props.silhouetteVisible && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, {opacity: props.silhouetteOpacity}]}><FoodCompositionDrawing config={props.foodComposition} detectedAngle={props.detectedFoodAngle} /></View>
       )}

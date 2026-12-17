@@ -7,6 +7,9 @@ import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {useSmartPoseGuide as useAndroidGuide} from '../src/hooks/useSmartPoseGuide';
 import {useSmartPoseGuide as useIOSGuide} from '../apps/BFCamExpo/src/hooks/useSmartPoseGuide';
+import {createTrackingDisplay as androidDisplay} from '../src/utils/trackingDisplay';
+import {createTrackingDisplay as iosDisplay} from '../apps/BFCamExpo/src/utils/trackingDisplay';
+import {alignmentFromFramingHint} from '../src/utils/compositionAlignment';
 import {analysisNow} from '../src/utils/compositionAnalysis';
 
 // The standalone Expo package installs its own React. Both hooks use the
@@ -160,7 +163,7 @@ describe('bundled smart pose templates', () => {
 });
 
 describe.each([['Android', useAndroidGuide], ['iOS', useIOSGuide]] as const)('%s recommendation lifecycle', (_, useGuide) => {
-  it('opens on demand, waits for three stable samples, and expires the cards after 500 ms', async () => {
+  it('keeps cards through slow frames, one dropout and brief reclassification, then expires them', async () => {
     jest.useFakeTimers();
     (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
     let control!: ReturnType<typeof useGuide>;
@@ -174,10 +177,10 @@ describe.each([['Android', useAndroidGuide], ['iOS', useIOSGuide]] as const)('%s
       await act(async () => { tree = create(React.createElement(Probe)); });
       expect(control.active).toBe(false);
       await act(async () => { control.setExpanded(true); });
-      const capture = async (advance: number) => {
+      const capture = async (advance: number, observation: PoseObservation = standing, delay = 0) => {
         await act(async () => {
           jest.advanceTimersByTime(advance);
-          control.observe({...standing, capturedAt: analysisNow()});
+          control.observe({...observation, capturedAt: analysisNow() - delay});
         });
       };
       await capture(0);
@@ -186,10 +189,50 @@ describe.each([['Android', useAndroidGuide], ['iOS', useIOSGuide]] as const)('%s
       await capture(200);
       expect(control.choices.length).toBeGreaterThan(0);
       expect(control.choices.length).toBeLessThanOrEqual(3);
+      const cards = () => control.choices.map(choice => [choice.id, choice.mirror]);
+      const initial = cards();
+      // The next capture starts 400 ms later, then inference takes 220 ms.
+      await act(async () => { jest.advanceTimersByTime(610); });
+      expect(cards()).toEqual(initial);
+      await capture(10, standing, 220);
+      await capture(400, {...standing, people: 0, landmarks: []}, 220);
+      expect(cards()).toEqual(initial);
+      await capture(400, standing, 220);
+      // Close-up screen recording: face still present, shoulders briefly lost.
+      await capture(400, {...standing, landmarks: []}, 220);
+      await capture(400, {...standing, landmarks: []}, 220);
+      expect(cards()).toEqual(initial);
+      await capture(400, standing, 220);
+      await capture(400, seated, 220);
+      expect(cards()).toEqual(initial);
+      await capture(400, standing, 220);
+      expect(cards()).toEqual(initial);
       await act(async () => { control.setStyle('feminine'); });
       expect(control.choices.every(choice => /^(ref-final-(11|14|25))$|^full-body$/.test(choice.id))).toBe(true);
-      await act(async () => { jest.advanceTimersByTime(500); });
+      await capture(900, standing, 550); // stale frames cannot renew the display
+      await act(async () => { jest.advanceTimersByTime(679); });
+      expect(control.state).toBe('ready');
+      await act(async () => { jest.advanceTimersByTime(1); });
       expect(control.choices).toHaveLength(0);
+      expect(control.state).toBe('waiting');
+      await capture(400);
+      await capture(400);
+      await capture(400);
+      expect(control.state).toBe('ready');
+      // A real change gets three samples without a blank row in between.
+      for (let i = 0; i < 3; i++) {
+        await capture(i === 0 ? 700 : 400, seated, 300);
+        expect(control.state).toBe('ready');
+      }
+      await capture(400, {...standing, people: 0});
+      await capture(400, {...standing, people: 0});
+      expect(control.state).toBe('empty');
+      expect(cards()).toHaveLength(0);
+      await capture(400);
+      await capture(400);
+      await capture(400);
+      await act(async () => { control.setExpanded(false); });
+      expect(cards()).toHaveLength(0);
       expect(control.state).toBe('waiting');
     } finally {
       await act(async () => { tree?.unmount(); });
@@ -198,5 +241,41 @@ describe.each([['Android', useAndroidGuide], ['iOS', useIOSGuide]] as const)('%s
       jest.useRealTimers();
       expect(remainingTimers).toBe(0);
     }
+  });
+});
+
+describe.each([['Android', androidDisplay], ['iOS', iosDisplay]] as const)('%s recommendation display', (_, createDisplay) => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('keeps green and the badge together across 400 ms sampling and delayed face results', () => {
+    const publish = jest.fn();
+    const display = createDisplay(publish);
+    const score = {total: 87, hint: '構圖穩定，可以拍攝。', position: 39, size: 23, safety: 25};
+    for (let i = 0; i < 20; ++i) {
+      const capturedAt = analysisNow();
+      jest.advanceTimersByTime(260);
+      display.observe(i % 5 === 4 ? null : score, capturedAt);
+      jest.advanceTimersByTime(140);
+      expect(publish).not.toHaveBeenCalledWith(null);
+      expect(alignmentFromFramingHint(publish.mock.lastCall![0].hint)?.direction).toBe('aligned');
+    }
+    jest.advanceTimersByTime(699);
+    expect(publish).toHaveBeenLastCalledWith(score);
+    jest.advanceTimersByTime(1);
+    expect(publish).toHaveBeenLastCalledWith(null);
+  });
+
+  it('updates a real direction change immediately and discards history on reset', () => {
+    const publish = jest.fn();
+    const display = createDisplay(publish);
+    const score = {total: 85, hint: '構圖穩定，可以拍攝。', position: 38, size: 22, safety: 25};
+    display.observe(score, analysisNow());
+    jest.advanceTimersByTime(400);
+    display.observe({...score, hint: '再靠近人物一點。'}, analysisNow());
+    expect(alignmentFromFramingHint(publish.mock.lastCall![0].hint)?.direction).toBe('closer');
+    display.clear();
+    expect(publish).toHaveBeenLastCalledWith(null);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

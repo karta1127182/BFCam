@@ -47,3 +47,19 @@ export function compositionPlacementForPose(
 
   return {x, y};
 }
+
+// The selected composition owns the centre. Only scale the artwork down if
+// necessary, so wide and seated poses keep the same target as standing ones.
+export function smartPosePlacement(
+  pose: {width: number; height: number},
+  {x, y}: Anchor,
+  subjectScale = 1,
+) {
+  const inset = .025;
+  const scale = Math.min(
+    subjectScale,
+    2 * (Math.min(x, 1 - x) - inset) / pose.width,
+    2 * (Math.min(y, 1 - y) - inset) / pose.height,
+  );
+  return {x, y, width: pose.width * scale, height: pose.height * scale};
+}

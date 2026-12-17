@@ -500,3 +500,46 @@ test('small diagonal jitter retains the direction until the dominant axis change
   assert.equal(score(.61).hint, '人物往上一點。');
   assert.equal(score(.61).total, score(.61, '人物往左一點。').total);
 });
+
+const {createTrackingDisplay} = require('../src/utils/trackingDisplay.ts');
+const {createGuidanceExpiry} = require('../src/utils/compositionAnalysis.ts');
+const {alignmentFromFramingHint} = require('../src/utils/compositionAlignment.ts');
+
+test('iOS keeps the score and frame through a delayed sample without extending shutter eligibility', t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: 1200});
+  t.mock.method(performance, 'now', () => Date.now());
+  let shown = null;
+  const display = createTrackingDisplay(score => {shown = score;});
+  const shutter = createGuidanceExpiry(() => {});
+  const aligned = {total: 91, hint: '構圖穩定，可以拍攝。'};
+  display.observe(aligned, 1000);
+  assert.equal(shutter.refresh(1000), true);
+  t.mock.timers.tick(300);
+  assert.equal(shutter.isFresh(), false);
+  display.observe(null, 1400);
+  t.mock.timers.tick(100);
+  assert.equal(shown.total, 91);
+  assert.equal(alignmentFromFramingHint(shown.hint).direction, 'aligned');
+  display.observe({total: 67, hint: '再靠近人物一點。'}, 1400);
+  assert.equal(alignmentFromFramingHint(shown.hint).direction, 'closer');
+  t.mock.timers.tick(900);
+  assert.equal(shown.total, 67);
+  display.observe(aligned, 1900);
+  display.observe(null, 2450);
+  t.mock.timers.tick(399);
+  assert.equal(shown.total, 67);
+  t.mock.timers.tick(1);
+  assert.equal(shown, null);
+});
+
+test('iOS rejects late or duplicate scores and drops the display on a camera change', t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'Date'], now: 1200});
+  t.mock.method(performance, 'now', () => Date.now());
+  const scores = [];
+  const display = createTrackingDisplay(score => scores.push(score?.total ?? null));
+  display.observe({total: 86}, 1000);
+  for (const stamp of [900, 1000, NaN, 1201]) display.observe({total: 99}, stamp);
+  display.clear();
+  t.mock.timers.tick(2000);
+  assert.deepEqual(scores, [86, null]);
+});

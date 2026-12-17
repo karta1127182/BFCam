@@ -1,3 +1,4 @@
+import {filmStocks} from './film';
 import type {VerticalStretch} from './verticalStretchModel';
 
 export const identity = [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0];
@@ -89,7 +90,10 @@ export const filters = [
   {name: '冬雪', category: '季節', matrix: tone(.95,1.03,1.12,.045,.05,.06)},
   {name: '聖誕', category: '季節', matrix: [1.16,0,0,0,-.012, 0,1.08,0,0,-.02, 0,0,.86,0,.005, 0,0,0,1,0]},
   {name: '櫻花', category: '季節', matrix: tone(1.1,.99,1.02,.042,.038,.045)},
+  ...filmStocks,
 ];
+export const filterCategories = ['底片', ...Array.from(new Set(filters.map(filter => filter.category))).filter(category => category !== '底片')];
+
 export function filterMatrix(index: number, strength: number) {
   const amount = Number.isFinite(strength) ? Math.max(0, Math.min(1, strength)) : 0;
   return (filters[index] ?? filters[0]).matrix.map((value, i) => identity[i] + (value - identity[i]) * amount);

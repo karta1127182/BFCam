@@ -29,7 +29,6 @@ export function remoteCameraControlProps(
     checkPose: async () => undefined,
     stopPoseCheck: () => undefined,
     smartHint: '',
-    smartCompositionReady: !!camera?.smart,
     hideFloatingZoom: false,
     onLongPressShutter: undefined,
     onStartRemoteVideo: startVideo,

@@ -1,3 +1,4 @@
+import {renderFilm} from './filmRender';
 import {renderVerticalStretch} from './verticalStretch';
 import {clipBrushToFeature, drawWithSkinFeather, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from './skinMaskPath';
 import {ClipOp, FilterMode, ImageFormat, MipmapMode, Skia} from '@shopify/react-native-skia';
@@ -212,12 +213,14 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
      target.flush(); await checkpoint(runtime,.9);
      const snapshot=target.makeImageSnapshot();
      let stretched = snapshot;
+     let finished = snapshot;
      try {
       stretched = renderVerticalStretch(snapshot, geometry.verticalStretch);
-      const bytes=stretched.encodeToBytes(ImageFormat.JPEG,options.quality);
+      finished = renderFilm(stretched, options.film);
+      const bytes=finished.encodeToBytes(ImageFormat.JPEG,options.quality);
       output=new File(Paths.cache,`bfcam-edited-${Date.now()}.jpg`);
       output.create({overwrite:true}); output.write(bytes);
-     } finally {if (stretched !== snapshot) stretched.dispose(); snapshot.dispose();}
+     } finally {if (finished !== snapshot && finished !== stretched) finished.dispose(); if (stretched !== snapshot) stretched.dispose(); snapshot.dispose();}
     } finally {target.dispose();}
    } finally {edited.dispose();}
   } finally {reshapeLayers.forEach(layer=>{layer.paint.dispose();layer.filter.dispose();});paint.dispose();colorFilter.dispose();surface.dispose();}

@@ -9,11 +9,12 @@ type Props = {
   score: CompositionScore | null; showPending?: boolean; top?: number};
 
 export function CompositionScoreBadge({onHeightChange, score, showPending, top}: Props) {
-  if (!score && !showPending) return null;
-  const tone = !score ? styles.pending : score.total >= autoCaptureCompositionMinimum ? styles.good : score.total >= 60 ? styles.fair : styles.needsWork;
+  const value = score?.total;
+  if (value === undefined && !showPending) return null;
+  const tone = value === undefined ? styles.pending : value >= autoCaptureCompositionMinimum ? styles.good : value >= 60 ? styles.fair : styles.needsWork;
   return <View onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}
     pointerEvents="none" style={[styles.badge, tone, top !== undefined && {top}]}>
-    <View style={styles.row}><Text style={styles.label}>構圖</Text><Text style={styles.score}>{score?.total ?? '—'}</Text><Text style={styles.maximum}>/100</Text></View>
+    <View style={styles.row}><Text style={styles.label}>構圖</Text><Text style={styles.score}>{value ?? '—'}</Text><Text style={styles.maximum}>/100</Text></View>
   </View>;
 }
 

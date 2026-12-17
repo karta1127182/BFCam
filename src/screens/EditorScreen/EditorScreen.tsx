@@ -1,3 +1,5 @@
+import {selectFilm} from '../../filters/film';
+import {FilmLayer} from '../../filters/filmRender';
 import {RetouchLoupe, BrushRing} from '../../components/Filters/RetouchLoupe';
 import {CompareRow} from '../../components/Filters/CompareRow';
 import {EditorHeader} from '../../components/Filters/EditorHeader';
@@ -16,7 +18,7 @@ import {useCanvasRef, BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, 
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
-import {darkCircleMatrix, orientedCropRect, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, cropAspectRatio, editMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, type CropAspect, type FaceRegion, type HealSpot, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
+import {darkCircleMatrix, orientedCropRect, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, cropAspectRatio, editMatrix, filterCategories, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, type CropAspect, type FaceRegion, type HealSpot, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {FilterStrip} from '../../components/Filters/FilterStrip';
 import {ColorSlider} from '../../components/Filters/ColorSlider';
 import {mapOutputPointToReshapeSource, reshapePreviewBounds} from '../../filters/faceReshapeModel';
@@ -180,7 +182,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const [comparing, setComparing] = useState(false);
   const [filterStrengthOpen, setFilterStrengthOpen] = useState(false);
   const [retouchSettingsOpen, setRetouchSettingsOpen] = useState(false);
-  const categories = useMemo(() => ['全部', ...Array.from(new Set(filters.map(filter => filter.category)))], []);
+  const categories = useMemo(() => ['全部', ...filterCategories], []);
 
   const {filterIndex, strength, adjustments, geometry} = edit;
   const [geometryDraft, setGeometryDraft] = useState<{key: 'straighten' | 'perspectiveVertical' | 'perspectiveHorizontal'; value: number} | null>(null);
@@ -195,7 +197,9 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const previewStrength = colorDraft?.target === 'strength' ? colorDraft.value : strength;
   const previewAdjustments = useMemo(() => colorDraft && colorDraft.target !== 'strength'
     ? {...adjustments, [colorDraft.target]: colorDraft.value} : adjustments, [adjustments, colorDraft]);
-  const matrix = useMemo(() => editMatrix(filterIndex, previewStrength, previewAdjustments), [filterIndex, previewStrength, previewAdjustments]);
+  const film = useMemo(() => selectFilm(filters[filterIndex].name, previewStrength), [filterIndex, previewStrength]);
+  const matrixIndex = film ? 0 : filterIndex;
+  const matrix = useMemo(() => editMatrix(matrixIndex, previewStrength, previewAdjustments), [matrixIndex, previewStrength, previewAdjustments]);
   const availableHeight = height - insets.top - insets.bottom;
   // Reserve room for the first brush slider above the fixed tabs on shorter screens.
   const previewRatio = retouchActive && availableHeight >= 740 ? .43 : .32;
@@ -733,14 +737,16 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
     <EditorHeader trialPanel={trialPanel} backLabel={importedPhoto ? '返回相機' : '重拍'} saveLabel={importedPhoto ? '另存副本' : '儲存'}
       saving={saving} sharing={sharing} disabled={!image || !!colorDraft || !!stretchDraft || geometryDraft !== null}
-      onBack={requestDiscard} onShare={() => onShare(matrix, geometry, retouchSettings, exportOptions)}
-      onSave={() => onSave(matrix, geometry, retouchSettings, exportOptions)} />
+      onBack={requestDiscard} onShare={() => onShare(matrix, geometry, retouchSettings, {...exportOptions, film})}
+      onSave={() => onSave(matrix, geometry, retouchSettings, {...exportOptions, film})} />
     <View onLayout={({nativeEvent: {layout}}) => {
       setPreviewHeight(Math.max(1, layout.height));
     }} style={[styles.preview, {minHeight: previewMinimum}]}>
     <View style={[styles.cropPreview, {width: cropPreview.width, height: cropPreview.height}]}>
     <Canvas ref={photoCanvas} style={StyleSheet.absoluteFill}>
       {/* Apply the image filter in device pixels while keeping photo geometry in layout points. */}
+      <FilmLayer film={comparing ? undefined : film} width={cropPreview.width * editZoom} height={stretchHeight}
+        x={(cropPreview.width * (1 - editZoom)) / 2 + clampedPan.x} y={stretchTop}>
       <Group transform={stretchLayer ? [{scale: 1 / previewPixelRatio}] : undefined}>
       <Group layer={stretchLayer}>
       <Group transform={stretchLayer ? [{scale: previewPixelRatio}] : undefined}>
@@ -779,6 +785,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       </Group>
       </Group>
       </Group>
+      </FilmLayer>
       {image && splitCompare && !comparing && <>
         <Group clip={Skia.XYWHRect(0, 0, splitViewportX, cropPreview.height)}>
           <Group transform={previewPlacement}>

@@ -12,17 +12,18 @@ import {CompositionPoseSuggestions} from './CompositionPoseSuggestions';
 import {colors, radii, typography} from '../../theme';
 
 type Props = {
+  filmInset?: number;
   smartPoseGuide?: SmartPoseGuide;
   onSelectSmartPose?: (pose: SilhouetteDefinition['variant'], mirror: boolean) => void;
   analyzing?: boolean; step?: 'scene' | 'composition' | 'pose'; hint?: string; onBack?: () => void; onRetry?: () => void; landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
 
-export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry, smartPoseGuide, onSelectSmartPose}: Props) {
+export function RecommendationPanel({filmInset = 0, recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry, smartPoseGuide, onSelectSmartPose}: Props) {
   const [allPoses, setAllPoses] = useState(false);
   const posePersonCount = personCount === 0 ? 1 : personCount;
   const showPoses = (step ? step === 'pose' : !landscapeFrame || recommendations.length === 0) && posePersonCount !== null &&
     (Boolean(smartPoseGuide && onSelectSmartPose) || suggestedCompositionPoses(templateId, posePersonCount).length > 0);
   if (!step && !analyzing && !recommendations.length && !showPoses) return null;
-  return <View pointerEvents="box-none" style={[styles.overlay, landscapeFrame]}>
+  return <View pointerEvents="box-none" style={[styles.overlay, landscapeFrame, {bottom: (landscapeFrame?.bottom ?? 68) + filmInset}]}>
     <ScrollView style={[styles.panel, landscapeFrame && styles.landscapePanel]} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <View>

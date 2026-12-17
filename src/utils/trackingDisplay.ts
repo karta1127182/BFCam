@@ -1,0 +1,31 @@
+import {analysisNow, compositionResultTtl} from './compositionAnalysis';
+import type {CompositionScore} from './compositionScore';
+
+// Only the local photo overlay may use this history. Capture eligibility
+// and pose matching always use the original frame and their own expiry.
+export const trackingDisplayMs = 1500;
+
+export function createTrackingDisplay(publish: (score: CompositionScore | null) => void) {
+  return createOverlayHistory<CompositionScore>(publish);
+}
+
+export function createOverlayHistory<T>(publish: (value: T | null) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let latest = -Infinity;
+  function clear() {
+    clearTimeout(timer);
+    timer = undefined;
+    latest = -Infinity;
+    publish(null);
+  }
+  function observe(value: T | null, capturedAt: number) {
+    const age = analysisNow() - capturedAt;
+    // A miss must not renew the last good result.
+    if (value === null || !Number.isFinite(age) || age < 0 || age >= compositionResultTtl || capturedAt <= latest) return;
+    clearTimeout(timer);
+    latest = capturedAt;
+    timer = setTimeout(clear, Math.ceil(trackingDisplayMs - age));
+    publish(value);
+  }
+  return {observe, clear};
+}

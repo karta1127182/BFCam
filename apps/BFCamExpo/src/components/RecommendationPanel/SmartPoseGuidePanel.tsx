@@ -56,6 +56,7 @@ export function SmartPoseGuidePanel({guide, onSelect, onBrowse}: {
           <Text style={styles.text}>對鏡拍</Text>
         </Pressable>
       </View>
+      <View style={styles.results}>
       {guide.choices.length > 0
         ? <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cards}>
           {guide.choices.map(choice => <Pressable key={choice.id} accessibilityRole="button" accessibilityLabel={choice.label}
@@ -68,6 +69,7 @@ export function SmartPoseGuidePanel({guide, onSelect, onBrowse}: {
           </Pressable>)}
         </ScrollView>
         : <Text accessibilityLiveRegion="polite" style={styles.detail}>{statusText[guide.state]}</Text>}
+      </View>
       <View style={styles.options}>
         {guide.canAdvance && <Pressable accessibilityRole="button" onPress={guide.nextBatch} style={styles.option}>
           <Text style={styles.text}>換一組</Text>
@@ -88,6 +90,7 @@ const styles = StyleSheet.create({
   option: {minHeight: 48, minWidth: 48, paddingHorizontal: 9, justifyContent: 'center', alignItems: 'center',
     backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: radii.medium},
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
+  results: {minHeight: 136, justifyContent: 'center'},
   cards: {gap: 8},
   card: {width: 108, minHeight: 88, padding: 8, gap: 4, backgroundColor: colors.card, borderRadius: radii.medium},
   artwork: {height: 65, alignSelf: 'stretch'},

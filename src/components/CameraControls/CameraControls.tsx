@@ -30,7 +30,7 @@ import {filterPoseCatalog, poseScenes, type PoseSceneId} from '../../silhouettes
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
 import {FoodCompositionPicker} from '../FoodComposition/FoodCompositionPicker';
 import type {FoodAngle, FoodComposition} from '../../utils/foodComposition';
-import {filters} from '../../filters';
+import {filterCategories as categories, filters} from '../../filters';
 import {ColorSlider} from '../Filters/ColorSlider';
 import type {SkImage} from '@shopify/react-native-skia';
 import {FilterStrip} from '../Filters/FilterStrip';
@@ -368,16 +368,7 @@ export function CameraControls(
     results: [],
   };
 
-  const filterCategories = [
-    '全部',
-    ...Array.from(
-      new Set(
-        filters.map(
-          filter => filter.category,
-        ),
-      ),
-    ),
-  ];
+  const filterCategories = ['全部', ...categories];
 
   const button = (
     label: string,

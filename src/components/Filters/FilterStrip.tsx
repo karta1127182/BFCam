@@ -1,3 +1,5 @@
+import {selectFilm} from '../../filters/film';
+import {FilmLayer} from '../../filters/filmRender';
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Canvas, ColorMatrix, Image, type SkImage} from '@shopify/react-native-skia';
 import {FlatList, Platform, StyleSheet} from 'react-native';
@@ -25,12 +27,16 @@ type Props = {
 type SwatchProps = {image?: SkImage | null; index: number; strength: number; width: number; height: number; adjustments?: PhotoAdjustments};
 
 const FilterSwatch = memo(function FilterSwatch({image, index, strength, width, height, adjustments}: SwatchProps) {
-  const matrix = adjustments ? editMatrix(index, strength, adjustments) : filterMatrix(index, strength);
+  const film = !image ? undefined : selectFilm(filters[index].name, strength);
+  const baseIndex = film ? 0 : index;
+  const matrix = adjustments ? editMatrix(baseIndex, strength, adjustments) : filterMatrix(baseIndex, strength);
   return <>{image ? <Canvas style={StyleSheet.absoluteFill}>
+      <FilmLayer film={film} width={width} height={height}>
       <Image image={image} x={0} y={0} width={width}
         height={height} fit="cover">
         <ColorMatrix matrix={matrix} />
       </Image>
+      </FilmLayer>
     </Canvas> : sampleColors.map(([red, green, blue], colorIndex) => {
       const channels = [0, 5, 10].map(row => Math.round(Math.max(0, Math.min(255,
         matrix[row] * red + matrix[row + 1] * green + matrix[row + 2] * blue + matrix[row + 4] * 255))));

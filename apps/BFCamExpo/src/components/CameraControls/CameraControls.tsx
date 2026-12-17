@@ -28,7 +28,7 @@ import {
   matchesSilhouetteCategory,
   type SilhouetteCategory,
 } from '../../silhouettes/catalog';
-import {filters} from '../../filters';
+import {filterCategories as categories, filters} from '../../filters';
 import {FilterStrip} from '../Filters/FilterStrip';
 import type {SkImage} from '@shopify/react-native-skia';
 import {
@@ -122,7 +122,6 @@ type Props = {
    */
   smartCompositionActive: boolean;
   smartHint: string;
-  smartCompositionReady: boolean;
 
   onCapture: () => void;
   onLongPressShutter?: () => void;
@@ -322,16 +321,7 @@ export function CameraControls(
     results: [],
   };
 
-  const filterCategories = [
-    '全部',
-    ...Array.from(
-      new Set(
-        filters.map(
-          filter => filter.category,
-        ),
-      ),
-    ),
-  ];
+  const filterCategories = ['全部', ...categories];
 
 
   const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
@@ -871,10 +861,9 @@ export function CameraControls(
           styles.shutterOuter,
           props.remoteRecording && styles.recordingShutterOuter,
           isIOS && styles.iosShutterOuter,
-          props.smartCompositionReady && styles.shutterReady,
           shutterDisabled && styles.disabled,
         ]}>
-        <View style={props.remoteRecording ? styles.stopSquare : [styles.shutterInner, props.smartCompositionReady && styles.shutterInnerReady]}>
+        <View style={props.remoteRecording ? styles.stopSquare : styles.shutterInner}>
           {props.remoteCancelsCountdown && <X size={25} color={colors.background} />}
         </View>
       </Pressable>
@@ -1400,8 +1389,6 @@ const styles =
     },
 
     iosShutterOuter: {width: 70, height: 70, borderRadius: 35, shadowOpacity: .12},
-    shutterReady: {borderColor: colors.primary, backgroundColor: colors.primaryMuted, shadowColor: colors.primary},
-    shutterInnerReady: {backgroundColor: colors.primarySoft},
 
     disabled: {
       opacity: 0.5,

@@ -1,3 +1,4 @@
+import {renderFilm} from './filmRender';
 import {perspectiveMatrix} from '../utils/perspective';
 import {mapSkinMask} from './skinMask';
 import {renderVerticalStretch} from './verticalStretch';
@@ -40,6 +41,7 @@ export async function saveFilteredPhoto(photo: Photo, matrix: number[]) {
 }
 
 export type PhotoExportOptions = {
+  film?: import('./film').Film;
   quality: 85 | 95 | 100;
   maxDimension: 2048 | 4096 | null;
 };
@@ -311,15 +313,18 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
         })();
         let stretched = snapshot;
         let resized = snapshot;
+        let finished = snapshot;
         let encoded: {buffer: ArrayBuffer; width: number; height: number; imageFormat: 'png'};
         try {
           stretched = renderVerticalStretch(snapshot, geometry.verticalStretch);
           resized = resizeForExport(stretched, options.maxDimension);
+          finished = renderFilm(resized, options.film);
           encoded = {
-            buffer: new Uint8Array(resized.encodeToBytes(ImageFormat.PNG, 100)).buffer,
+            buffer: new Uint8Array(finished.encodeToBytes(ImageFormat.PNG, 100)).buffer,
             width: resized.width(), height: resized.height(), imageFormat: 'png',
           };
         } finally {
+          if (finished !== snapshot && finished !== resized) finished.dispose();
           if (resized !== snapshot && resized !== stretched) resized.dispose();
           if (stretched !== snapshot) stretched.dispose();
           snapshot.dispose();
