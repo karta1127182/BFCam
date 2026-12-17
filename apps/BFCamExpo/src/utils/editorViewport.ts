@@ -37,3 +37,24 @@ export function centerEditorPoint(
     zoom, viewport.width, viewport.height, Math.max(5, zoom),
   );
 }
+
+type LensPosition = {left: number; top: number; size: number};
+
+export function loupeLayout(
+  viewport: {width: number; height: number},
+  photo: {width: number; height: number},
+  point: {x: number; y: number},
+  previous?: LensPosition,
+): LensPosition {
+  const size = Math.floor(Math.min(112, viewport.width * .32, viewport.height * .48));
+  const x = point.x + (viewport.width - photo.width) / 2;
+  const y = point.y + (viewport.height - photo.height) / 2;
+  if (previous && previous.size === size && previous.left + size <= viewport.width &&
+      previous.top + size <= viewport.height) {
+    const distance = Math.hypot(x - previous.left - size / 2, y - previous.top - size / 2);
+    if (distance > size / 2 + 32) return previous;
+  }
+  const left = x < viewport.width / 2 ? viewport.width - size - 8 : 8;
+  const top = y < viewport.height / 2 ? viewport.height - size - 8 : 8;
+  return {size, left, top};
+}

@@ -1,0 +1,161 @@
+import {classify, createGuide, createLightingRate, createLightingTracker, decodeLighting, histogram} from '../src/utils/lighting';
+
+function region(...values: number[]) {
+  const bins = Array(67).fill(0);
+  for (const value of values) {
+    bins[Math.min(63, Math.floor(value * 64))] += 400;
+    if (value <= .08) bins[64] += 400;
+    if (value >= .96) bins[65] += 400;
+    bins[66] += value * 400;
+  }
+  return bins;
+}
+const scene = (value: number) => [...region(value), ...Array(201).fill(0)];
+test('scene clipping and contrast', () => {
+  expect(histogram(region(.08,.96)).mean).toBeCloseTo(.52);
+  expect(classify(scene(.05))).toBe('dark');
+  expect(classify(scene(.98))).toBe('bright');
+  expect(classify([...region(.01,.99), ...Array(201).fill(0)])).toBe('contrast');
+  expect(classify(scene(.5))).toBe('good');
+  expect(classify([])).toBe('unknown');
+});
+test('face loss and background evidence are both required', () => {
+  const face = (background: number, left: number, right: number) =>
+    classify([...region(.5), ...region(background), ...region(left), ...region(right)]);
+  expect(face(.95,.05,.05)).toBe('backlight');
+  expect(face(.95,.35,.35)).toBe('good');
+  expect(face(.5,.05,.05)).toBe('unknown');
+  expect(face(.5,.1,.45)).toBe('uneven');
+});
+test('warmup, persistence, cooldown and stale reset', () => {
+  const sample = createGuide();
+  for (const time of [0,200,400,600,800]) expect(sample(scene(.01), time)).toBe('unknown');
+  expect(sample(scene(.01),1000)).toBe('dark');
+  expect(sample(scene(.99),1200)).toBe('dark');
+  expect(sample(scene(.99),2000)).toBe('unknown');
+});
+
+test('insufficient samples, uncertain range and truncated input stay quiet', () => {
+  expect(classify(Array(268).fill(0))).toBe('unknown');
+  expect(classify(scene(.01), 'unknown', .5)).toBe('unknown');
+  expect(classify(scene(.5).slice(1))).toBe('unknown');
+  const tiny = region(.01).map(n => n / 10);
+  expect(classify([...region(.5), ...region(.99), ...tiny, ...tiny])).toBe('unknown');
+});
+
+test('face movement resets history and reverse timestamps cannot change a hint', () => {
+  const guide = createGuide();
+  const frame = [...region(.5), ...region(.96), ...region(.05), ...region(.05)];
+  for (let time = 0; time < 1000; time += 200) guide(frame, time, 1, .25, .5);
+  expect(guide(frame, 1000, 1, .25, .5)).toBe('backlight');
+  expect(guide(scene(.99), 800)).toBe('backlight');
+  expect(guide(frame, 1200, 1, .7, .5)).toBe('unknown');
+});
+
+test('both platforms agree on portrait and mirrored fixtures', () => {
+  const ios = require('../apps/BFCamExpo/src/utils/lighting') as typeof import('../src/utils/lighting');
+  for (const [a,b] of [[.05,.05],[.1,.5],[.5,.1],[.3,.3],[.97,.97]]) {
+    const frame = [...region(.5), ...region(.95), ...region(a), ...region(b)];
+    expect(ios.classify(frame)).toBe(classify(frame));
+    expect(ios.histogram(frame, 134)).toEqual(histogram(region(a)));
+  }
+});
+
+function pack(...values: number[]) {
+  const data = region(...values);
+  const result = [];
+  for (let i=0; i<66; i+=3) result.push(data[i] + 65536 * data[i+1] + 4294967296 * data[i+2]);
+  return [...result, data[66]];
+}
+
+const portrait = (x: number, a: number, b: number) => [x,.5,.25,.35,...pack(a),...pack(b),a,a,b,b];
+const samplePacket = (...people: number[][]) =>
+  [.95,0,12,20,100,...pack(.5),...pack(.95),...people.flat()];
+
+test('packed native histograms preserve clipping, crop coordinates and stale rejection', () => {
+  const packet = samplePacket(portrait(.3,.05,.99));
+  const frame = decodeLighting(packet, true)!;
+  expect(frame.faces[0].x).toBeCloseTo(.7);
+  expect(frame.faces[0].cheeks).toEqual([...region(.05), ...region(.99)]);
+  expect(decodeLighting(packet.slice(1), false)).toBeNull();
+  packet[3] = 701;
+  expect(decodeLighting(packet, false)).toBeNull();
+});
+
+test('selected face takes precedence over central face on mirrored preview', () => {
+  const packet = samplePacket(portrait(.2,.15,.45), portrait(.55,.4,.4));
+  const frame = decodeLighting(packet, true)!;
+  const guide = createLightingTracker({x:.8, y:.5});
+  const automatic = createLightingTracker();
+  for (let t=0; t<1000; t+=200) {
+    guide({...frame,timestamp:t});
+    automatic({...frame,timestamp:t});
+  }
+  expect(guide({...frame,timestamp:1000})).toBe('uneven');
+  expect(automatic({...frame,timestamp:1000})).toBe('good');
+});
+
+test('group disagreement suppresses individual exposure instructions', () => {
+  const frame = decodeLighting(samplePacket(portrait(.2,.04,.04), portrait(.6,.42,.42)), false)!;
+  const guide = createLightingTracker();
+  for (let t=0; t<1000; t+=200) guide({...frame,timestamp:t});
+  expect(guide({...frame,timestamp:1000})).toBe('group');
+});
+
+test('temporary change of dominant face leaves the current person selected', () => {
+  const guide = createLightingTracker();
+  const original = decodeLighting(samplePacket(portrait(.25,.15,.42)), false)!;
+  const group = decodeLighting(samplePacket(portrait(.25,.15,.42), portrait(.55,.4,.4)), false)!;
+  for (let t=0; t<=1000; t+=200) guide({...original,timestamp:t});
+  expect(guide({...group,timestamp:1200})).toBe('uneven');
+  expect(guide({...group,timestamp:1600})).toBe('uneven');
+  expect(guide({...group,timestamp:1800})).toBe('unknown');
+});
+
+test('rate follows sustained load, recovers gradually and stops under critical heat', () => {
+  const rate = createLightingRate();
+  expect(rate(100,120,0)).toBe(200);
+  expect(rate(2100,130,0)).toBe(350);
+  expect(rate(4100,130,0)).toBe(1000);
+  expect(rate(4300,20,0)).toBe(1000);
+  expect(rate(9400,20,0)).toBe(350);
+  expect(rate(14500,20,0)).toBe(200);
+  expect(rate(14600,20,3)).toBe(1000);
+  expect(rate(14700,20,4)).toBe(0);
+});
+
+test('matching shadows across both cheeks are stable in both apps', () => {
+  const ios = require('../apps/BFCamExpo/src/utils/lighting') as typeof import('../src/utils/lighting');
+  const packet = samplePacket([.5,.5,.3,.3,...pack(.15,.5),...pack(.15,.5),.15,.5,.15,.5]);
+  const frame = decodeLighting(packet, false)!;
+  expect(ios.decodeLighting(packet, false)).toEqual(frame);
+  const androidGuide = createLightingTracker();
+  const iosGuide = ios.createLightingTracker();
+  for (let timestamp = 0; timestamp <= 30000; timestamp += 200) {
+    const input = {...frame, timestamp};
+    const result = androidGuide(input);
+    expect(iosGuide(input)).toBe(result);
+    if (timestamp >= 1000) expect(result).toBe('upperShadow');
+  }
+});
+
+test('mixed or occluded cheek regions fall back to the scene', () => {
+  const obscured = [.5,.5,.3,.3,...pack(.01,.95),...pack(.3),.01,.95,.3,.3];
+  expect(decodeLighting(samplePacket(obscured), false)?.faces).toHaveLength(0);
+});
+
+test('distinguishes gentle exposure advice, clipping and facial highlights', () => {
+  const empty = Array(201).fill(0);
+  expect(classify([...region(.12,.22,.38), ...empty])).toBe('dim');
+  expect(classify([...region(.58,.78,.92), ...empty])).toBe('glare');
+  expect(classify([...region(.5), ...region(.65), ...region(.05), ...region(.05)])).toBe('faceDark');
+  expect(classify([...region(.5), ...region(.65), ...region(.98), ...region(.98)])).toBe('faceBright');
+  expect(classify([...region(.5), ...region(.65), ...region(.25), ...region(.25)])).toBe('good');
+});
+
+test('shadows below the nose have a separate correction from shadows over the eyes', () => {
+  const frame = decodeLighting(samplePacket([.5,.5,.3,.3,...pack(.15,.5),...pack(.15,.5),.5,.15,.5,.15]), false)!;
+  const guide = createLightingTracker();
+  for (let timestamp = 0; timestamp < 1000; timestamp += 200) guide({...frame, timestamp});
+  expect(guide({...frame, timestamp:1000})).toBe('lowerShadow');
+});

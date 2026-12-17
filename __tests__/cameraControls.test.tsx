@@ -218,6 +218,12 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('全部姿態').props.accessibilityState.selected).toBe(true);
     await act(async () => {button('返回上一層').props.onPress();});
     expect(button('全部輪廓').props.accessibilityState.selected).toBe(true);
+    await act(async () => {button('多人輪廓').props.onPress();});
+    await act(async () => {button('多人 · 三人輪廓').props.onPress();});
+    expect(button('三人貼近自拍')).toBeDefined();
+    expect(button('自拍對鏡')).toBeDefined();
+    await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('返回上一層').props.onPress();});
     await act(async () => {button('美食輪廓').props.onPress();});
     expect(button('全部場景')).toBeUndefined();
     expect(props.onSelectPose).not.toHaveBeenCalled();

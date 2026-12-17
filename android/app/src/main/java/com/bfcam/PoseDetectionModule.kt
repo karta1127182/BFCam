@@ -15,6 +15,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import com.google.android.gms.tasks.Tasks
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -30,6 +32,11 @@ import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 
 class PoseDetectionModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+  private companion object {
+    val poseInFlight = AtomicBoolean(false)
+    val poseExecutor = Executors.newSingleThreadExecutor { work -> Thread(work, "BFCamPoseAnalysis") }
+  }
+
   @ReactMethod
   @Suppress("DEPRECATION")
   fun landscapeShutterEdge(promise: Promise) {
@@ -185,28 +192,55 @@ class PoseDetectionModule(private val context: ReactApplicationContext) : ReactC
 
   @ReactMethod
   fun detect(uri: String, promise: Promise) {
-    try {
-      val bitmap = analysisBitmap(Uri.parse(uri))
-      val image = InputImage.fromBitmap(bitmap, 0)
-      val detector = PoseDetection.getClient(PoseDetectorOptions.Builder()
-        .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build())
-      detector.process(image).addOnSuccessListener { pose ->
-        val landmarks = Arguments.createArray()
-        val names = mapOf(
-          PoseLandmark.NOSE to "nose", PoseLandmark.LEFT_SHOULDER to "leftShoulder", PoseLandmark.RIGHT_SHOULDER to "rightShoulder",
-          PoseLandmark.LEFT_ELBOW to "leftElbow", PoseLandmark.RIGHT_ELBOW to "rightElbow", PoseLandmark.LEFT_WRIST to "leftWrist", PoseLandmark.RIGHT_WRIST to "rightWrist",
-          PoseLandmark.LEFT_HIP to "leftHip", PoseLandmark.RIGHT_HIP to "rightHip", PoseLandmark.LEFT_KNEE to "leftKnee", PoseLandmark.RIGHT_KNEE to "rightKnee",
-          PoseLandmark.LEFT_ANKLE to "leftAnkle", PoseLandmark.RIGHT_ANKLE to "rightAnkle")
-        names.forEach { (type, name) -> pose.getPoseLandmark(type)?.let { point ->
-          landmarks.pushMap(Arguments.createMap().apply {
-            putString("name", name); putDouble("x", point.position.x.toDouble()); putDouble("y", point.position.y.toDouble())
-            putDouble("z", point.position3D.z.toDouble()); putDouble("confidence", point.inFrameLikelihood.toDouble())
-          })
-        }}
-        promise.resolve(Arguments.createMap().apply {putInt("width", image.width); putInt("height", image.height); putArray("landmarks", landmarks)})
-        detector.close(); bitmap.recycle()
-      }.addOnFailureListener { error -> detector.close(); bitmap.recycle(); promise.reject("POSE_DETECTION_FAILED", error) }
-    } catch (error: Exception) { promise.reject("POSE_IMAGE_INVALID", error) }
+    if (!poseInFlight.compareAndSet(false, true)) {
+      promise.reject("POSE_BUSY", "Previous pose analysis is still running")
+      return
+    }
+    poseExecutor.execute {
+      var bitmap: Bitmap? = null
+      var detector: com.google.mlkit.vision.pose.PoseDetector? = null
+      fun release() {
+        try {
+          detector?.close()
+        } finally {
+          try { bitmap?.recycle() } finally { poseInFlight.set(false) }
+        }
+      }
+      try {
+        val owned = analysisBitmap(Uri.parse(uri))
+        bitmap = owned
+        val image = InputImage.fromBitmap(owned, 0)
+        val client = PoseDetection.getClient(PoseDetectorOptions.Builder()
+          .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build())
+        detector = client
+        client.process(image).addOnCompleteListener(poseExecutor) { task ->
+          val result = runCatching {
+            try {
+              val pose = task.result
+              val landmarks = Arguments.createArray()
+              val names = mapOf(
+                PoseLandmark.NOSE to "nose", PoseLandmark.LEFT_SHOULDER to "leftShoulder", PoseLandmark.RIGHT_SHOULDER to "rightShoulder",
+                PoseLandmark.LEFT_ELBOW to "leftElbow", PoseLandmark.RIGHT_ELBOW to "rightElbow", PoseLandmark.LEFT_WRIST to "leftWrist", PoseLandmark.RIGHT_WRIST to "rightWrist",
+                PoseLandmark.LEFT_HIP to "leftHip", PoseLandmark.RIGHT_HIP to "rightHip", PoseLandmark.LEFT_KNEE to "leftKnee", PoseLandmark.RIGHT_KNEE to "rightKnee",
+                PoseLandmark.LEFT_ANKLE to "leftAnkle", PoseLandmark.RIGHT_ANKLE to "rightAnkle")
+              names.forEach { (type, name) -> pose.getPoseLandmark(type)?.let { point ->
+                landmarks.pushMap(Arguments.createMap().apply {
+                  putString("name", name); putDouble("x", point.position.x.toDouble()); putDouble("y", point.position.y.toDouble())
+                  putDouble("z", point.position3D.z.toDouble()); putDouble("confidence", point.inFrameLikelihood.toDouble())
+                })
+              }}
+              Arguments.createMap().apply {
+                putInt("width", image.width); putInt("height", image.height); putArray("landmarks", landmarks)
+              }
+            } finally { release() }
+          }
+          result.fold(promise::resolve) { error -> promise.reject("POSE_DETECTION_FAILED", error) }
+        }
+      } catch (error: Exception) {
+        runCatching { release() }
+        promise.reject("POSE_IMAGE_INVALID", error)
+      }
+    }
   }
 
   @ReactMethod

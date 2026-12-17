@@ -1,5 +1,5 @@
-import {appendEditorHistory, centerEditorPoint, clampEditorPan, clampEditorZoom, zoomFromPinch} from '../src/utils/editorViewport';
-import {appendEditorHistory as appendIOSHistory} from '../apps/BFCamExpo/src/utils/editorViewport';
+import {loupeLayout, appendEditorHistory, centerEditorPoint, clampEditorPan, clampEditorZoom, zoomFromPinch} from '../src/utils/editorViewport';
+import {loupeLayout as iosLoupeLayout, appendEditorHistory as appendIOSHistory} from '../apps/BFCamExpo/src/utils/editorViewport';
 
 test('pinch zoom supports a second finger added after the gesture starts', () => {
   expect(zoomFromPinch(1, 100, 200)).toBe(2);
@@ -41,4 +41,17 @@ test('both editors keep only their 30 most recent history entries, in order', ()
   const edits = Array.from({length: 36}, (_, index) => index + 1);
   expect(edits.reduce((history, edit) => appendEditorHistory(history, edit), [] as number[])).toEqual(edits.slice(-30));
   expect(edits.reduce((history, edit) => appendIOSHistory(history, edit), [] as number[])).toEqual(edits.slice(-30));
+});
+
+test.each([loupeLayout, iosLoupeLayout])('loupe avoids the finger and stays put across the photo centre', layout => {
+  const viewport = {width: 320, height: 212};
+  const photo = {width: 140, height: 210};
+  const first = layout(viewport, photo, {x: 120, y: 12});
+  expect(first.left).toBe(8);
+  expect(first.top + first.size).toBeLessThan(viewport.height);
+  expect(layout(viewport, photo, {x: 68, y: 100}, first)).toBe(first);
+  const moved = layout(viewport, photo, {x: 2, y: 158}, first);
+  expect(moved.left).toBeGreaterThan(160);
+  expect(moved.left + moved.size).toBeLessThan(viewport.width);
+  expect(moved.top).toBe(8);
 });

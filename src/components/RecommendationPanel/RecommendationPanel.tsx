@@ -1,3 +1,5 @@
+import {SmartPoseGuidePanel} from './SmartPoseGuidePanel';
+import type {SmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {OtherPoseBrowser} from './OtherPoseBrowser';
 import {CameraPanelTransition} from '../CameraControls/CameraPanelTransition';
 import {Pressable, Text, View} from '../../i18n/components';
@@ -9,12 +11,16 @@ import type {SilhouetteDefinition} from '../../types/composition';
 import {CompositionPoseSuggestions} from './CompositionPoseSuggestions';
 import {colors, radii, typography} from '../../theme';
 
-type Props = {analyzing?: boolean; step?: 'scene' | 'composition' | 'pose'; hint?: string; onBack?: () => void; onRetry?: () => void; landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
+type Props = {
+  smartPoseGuide?: SmartPoseGuide;
+  onSelectSmartPose?: (pose: SilhouetteDefinition['variant'], mirror: boolean) => void;
+  analyzing?: boolean; step?: 'scene' | 'composition' | 'pose'; hint?: string; onBack?: () => void; onRetry?: () => void; landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
 
-export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry}: Props) {
+export function RecommendationPanel({recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry, smartPoseGuide, onSelectSmartPose}: Props) {
   const [allPoses, setAllPoses] = useState(false);
   const posePersonCount = personCount === 0 ? 1 : personCount;
-  const showPoses = (step ? step === 'pose' : !landscapeFrame || recommendations.length === 0) && posePersonCount !== null && suggestedCompositionPoses(templateId, posePersonCount).length > 0;
+  const showPoses = (step ? step === 'pose' : !landscapeFrame || recommendations.length === 0) && posePersonCount !== null &&
+    (Boolean(smartPoseGuide && onSelectSmartPose) || suggestedCompositionPoses(templateId, posePersonCount).length > 0);
   if (!step && !analyzing && !recommendations.length && !showPoses) return null;
   return <View pointerEvents="box-none" style={[styles.overlay, landscapeFrame]}>
     <ScrollView style={[styles.panel, landscapeFrame && styles.landscapePanel]} contentContainerStyle={styles.content}>
@@ -38,11 +44,16 @@ export function RecommendationPanel({recommendations, onApply, onDismiss, person
         <Text style={styles.apply}>重試</Text>
       </Pressable>}
       {showPoses && <>
-        {!allPoses && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
-        <Pressable accessibilityRole="button" accessibilityState={{expanded: allPoses}}
+        {!allPoses && smartPoseGuide && onSelectSmartPose && <SmartPoseGuidePanel guide={smartPoseGuide}
+          onSelect={onSelectSmartPose} onBrowse={() => {
+            smartPoseGuide.setExpanded(false);
+            setAllPoses(true);
+          }} />}
+        {!allPoses && !smartPoseGuide?.expanded && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
+        {(!smartPoseGuide?.expanded || allPoses) && <Pressable accessibilityRole="button" accessibilityState={{expanded: allPoses}}
           onPress={() => setAllPoses(value => !value)} style={{minHeight: 44, justifyContent: 'center'}}>
           <Text style={styles.apply}>{allPoses ? '只看推薦姿勢' : '查看其他姿勢'}</Text>
-        </Pressable>
+        </Pressable>}
         {allPoses && <OtherPoseBrowser onSelect={onSelectPose} />}
       </>}
       {(!step || step === 'composition') && recommendations.map((recommendation, index) => <Pressable key={`${recommendation.templateIndex}-${recommendation.title}`} accessibilityRole="button" onPress={() => onApply(recommendation)} style={[styles.option, index === 0 && styles.best]}>

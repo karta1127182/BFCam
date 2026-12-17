@@ -1,3 +1,6 @@
+import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
+import {analysisNow, compositionAnalysisUnavailable, compositionResultTtl, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
+import {LightingGuide, LightingNotice} from '../../components/Camera/LightingGuide';
 import {supportsLineAlignment} from '../../utils/compositionAlignment';
 import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
@@ -18,6 +21,7 @@ import {CameraPermission} from '../../components/Camera/CameraPermission';
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -140,6 +144,8 @@ async function saveToBFCamAlbum(path: string) {
   }
 }
 
+const compositionAnalysisGate = createAnalysisGate(__DEV__);
+
 export function CameraScreen() {
   const [remoteSession] = useState(createRemoteCameraSession);
   const remote = useSyncExternalStore(remoteSession.subscribeControls, remoteSession.getControls);
@@ -172,6 +178,58 @@ export function CameraScreen() {
   const [cameraError, setCameraError] = useState('');
   const [zoomCapabilities, setZoomCapabilities] = useState<ZoomCapabilities>(fallbackCameraCapabilities);
   const cameraRef = useRef<CameraView>(null);
+  const lightingFaces = useRef({time: -Infinity, boxes: [] as number[]});
+  const shareFaces = (uri: string, result: Awaited<ReturnType<typeof detectFaces>>) => {
+    const stamp = Number(uri.match(/-(\d+)\.jpg$/)?.[1]) / 1000;
+    if (!Number.isFinite(stamp)) return;
+    const bounds = normalizeFaceBounds(result.faces.map(face => face.bounds), result.width, result.height);
+    const boxes = bounds.flatMap((box, i) => {
+      const face = result.faces[i];
+      return [box.x, box.y, box.width, box.height, face.yawAngle ?? 0, face.pitchAngle ?? 0, face.rollAngle ?? 0];
+    });
+    lightingFaces.current = {time: performance.now(), boxes: [stamp, ...boxes]};
+  };
+  const [exposureWarningsOnly, setExposureWarningsOnly] = useState(false);
+  const [lightingEnabled, setLightingEnabled] = useState(false);
+  const [meteringRevision, setMeteringRevision] = useState(0);
+  const [meterPoint, setMeterPoint] = useState<{x: number; y: number}>();
+  const resetMetering = useCallback((x?: number, y?: number) => {
+    if (x !== undefined && y !== undefined) setMeterPoint({x, y});
+    setMeteringRevision(value => value + 1);
+  }, []);
+  const [lightingIntroduced, setLightingIntroduced] = useState(false);
+  const [scoreHeight, setScoreHeight] = useState(50);
+  const [lightingUnavailableVisible, setLightingUnavailableVisible] = useState(false);
+  useEffect(() => {
+    if (!lightingUnavailableVisible) return;
+    const timeout = setTimeout(() => setLightingUnavailableVisible(false), 2200);
+    return () => clearTimeout(timeout);
+  }, [lightingUnavailableVisible]);
+  const toggleLighting = () => {
+    setLightingUnavailableVisible(false);
+    if (!lightingEnabled && !lightingIntroduced) {
+      Alert.alert('光線', '提示會顯示在取景畫面上方。點選人臉可指定主角，長按光線可切換模式。');
+      setLightingIntroduced(true);
+    }
+    setLightingEnabled(!lightingEnabled);
+  };
+  const showLightingOptions = () => {
+    const selectMode = (warningsOnly: boolean) => {
+      setExposureWarningsOnly(warningsOnly);
+      setLightingIntroduced(true);
+      setLightingUnavailableVisible(false);
+      setLightingEnabled(true);
+    };
+    Alert.alert('光線', exposureWarningsOnly ? '目前只提示全畫面曝光問題。' : '人像與場景模式可點選人臉，優先判斷該人物的光線。', [
+      {text: '人像與場景', onPress: () => selectMode(false)},
+      {text: '僅曝光警告', onPress: () => selectMode(true)},
+      {text: '取消', style: 'cancel'},
+    ]);
+  };
+  const lightingUnavailable = useCallback(() => {
+    setLightingEnabled(false);
+    setLightingUnavailableVisible(true);
+  }, []);
   const [recordingResolution, setRecordingResolution] = useState(defaultCameraPreferences.recordingResolution);
   const reduceOutlineMotion = useRef(true);
   const [outlineFeedback, setOutlineFeedback] = useState('');
@@ -319,6 +377,8 @@ export function CameraScreen() {
   const [overlayOpacity, setOverlayOpacity] = useState(0.4);
   const [templateIndex, setTemplateIndex] = useState(0);
   const [compositionMirrored, setCompositionMirrored] = useState(false);
+  const [selectedSmartPose, setSelectedSmartPose] = useState<SilhouetteDefinition['variant'] | null>(null);
+  const [poseRecommendationStyle, setPoseRecommendationStyle] = useState(defaultCameraPreferences.poseRecommendationStyle);
   const [poseMirrored, setPoseMirrored] = useState(false);
   const [silhouetteAnchor, setSilhouetteAnchor] = useState(() => ({
     x: compositionTemplates[0].silhouette.x,
@@ -344,6 +404,9 @@ export function CameraScreen() {
   const [smartStep, setSmartStep] = useState<'scene' | 'composition' | 'pose' | 'tracking'>('scene');
   const [smartGuideOnly, setSmartGuideOnly] = useState(false);
   const [smartPersonCount, setSmartPersonCount] = useState(0);
+  useEffect(() => {
+    lightingFaces.current = {time: -Infinity, boxes: []};
+  }, [cameraSession, position, selectedLens, landscape, appActive, smartCompositionActive]);
   const smartPose = smartStep === 'tracking' && !smartGuideOnly ? pose : null;
   const groupedAutoCapturePose = smartPose !== null && isGroupReferencePose(smartPose);
   const autoCaptureMinimum = isIOS ? iPhoneAutoCaptureCompositionMinimum : autoCaptureCompositionMinimum;
@@ -500,6 +563,10 @@ export function CameraScreen() {
           : {x: hydratedTemplate.silhouette.x, y: hydratedTemplate.silhouette.y});
 
         setPose(preferences.pose);
+        setPoseRecommendationStyle(preferences.poseRecommendationStyle);
+        setExposureWarningsOnly(preferences.exposureWarningsOnly);
+        setLightingEnabled(preferences.lightingEnabled);
+        setLightingIntroduced(preferences.lightingIntroduced);
         setRecordingResolution(preferences.recordingResolution);
         setFoodComposition(preferences.foodComposition ?? null);
 
@@ -550,6 +617,10 @@ export function CameraScreen() {
 
     scheduleCameraPreferencesSave({
       version: 1,
+      poseRecommendationStyle,
+      exposureWarningsOnly,
+      lightingEnabled,
+      lightingIntroduced,
       recordingResolution,
 
       templateId:
@@ -578,8 +649,11 @@ export function CameraScreen() {
     followZoom,
     guideVisible,
     overlayOpacity,
-    pose,
+    pose, poseRecommendationStyle,
     preferencesHydrated,
+    exposureWarningsOnly,
+    lightingEnabled,
+    lightingIntroduced,
     recordingResolution,
     silhouetteVisible,
     templateIndex,
@@ -674,24 +748,54 @@ export function CameraScreen() {
   const lineGuide = useCompositionEdgeGuide(lineGuideActive, scoringTemplateIndex);
   const showEdgeGuide = edgeGuideVisible && (countdown === 0 || autoCountdown.current);
   const faceAlignment = smartStep === 'tracking' && smartGuideOnly ? null : alignmentFromFramingHint(trackingScore?.hint);
-  const edgeAlignment = autoCountdown.current && countdown > 0 ? {direction: 'aligned' as const, strength: 0}
+  const framingAlignment = autoCountdown.current && countdown > 0 && smartReady ? {direction: 'aligned' as const, strength: 0}
     : faceAlignment ?? lineGuide.alignment;
   const updateLineGuide = lineGuide.update;
   const showLineScan = lineGuide.showScan;
-  const smartAnalysisInFlight = useRef(false);
-  useEffect(() => {
+  const trackingGuidance = useMemo(() => createGuidanceExpiry(() => {
+    setTrackingScore(null);
+    setSmartReady(false);
+    setSmartHint(hint => hint === compositionAnalysisUnavailable ? hint : '');
+    setAdvisory('');
+  }), []);
+  const localCamera = !remote;
+  const guideTemplate = compositionTemplates[scoringTemplateIndex];
+  const smartPoseGuide = useSmartPoseGuide({
+    available: localCamera && cameraReady && appActive && smartCompositionActive && smartStep === 'pose' &&
+      Boolean(zoomCapabilities.previewFrames) && !videoMode && !pendingPhotoPath && !libraryVisible && !onboardingVisible,
+    session: `${cameraSession}/${position}/${selectedLens}/${zoomLevel}/${landscape}/${window.width}/${window.height}/${photoDockHeight}`,
+    target: {
+      ...guideTemplate.silhouette,
+      x: scoringMirrored ? 1 - guideTemplate.silhouette.x : guideTemplate.silhouette.x,
+      scale: guideTemplate.subjectScale,
+    },
+    style: poseRecommendationStyle,
+    setStyle: setPoseRecommendationStyle,
+  });
+  const {active: sampleRecommendationPose, observe: observeRecommendationPose, unavailable: pauseRecommendationPose} = smartPoseGuide;
+
+  const smartPoseFitSelected = selectedSmartPose === pose && smartCompositionActive && smartStep === 'tracking';
+  const smartPoseFitActive = smartPoseFitSelected && silhouetteVisible && silhouetteLocked && localCamera && appActive && cameraReady && !videoMode && !pendingPhotoPath;
+  const {aligned: smartPoseAligned, observe: observeSelectedSmartPose, reset: clearSelectedSmartPoseMatch} =
+    useSelectedSmartPoseMatch(smartPoseFitActive ? selectedSmartPose : null,
+      `${cameraSession}/${position}/${selectedLens}/${zoomLevel}/${window.width}/${window.height}`,
+      poseMirrored, normalizeRotation((guideTemplate.silhouette.rotation ?? 0) + silhouetteRotationOffset));
+  const edgeAlignment = smartPoseFitSelected && framingAlignment?.direction === 'aligned' && !smartPoseAligned
+    ? null : framingAlignment;
+  useLayoutEffect(() => {
     setAdvisory('');
     const tracking = smartStep === 'tracking' && smartPose !== null;
     const lineOnly = edgeGuideVisible && !tracking;
     const analyzingScene = smartStep === 'scene';
     const previewScoring = isIOS && zoomCapabilities.previewFrames &&
       (smartStep === 'composition' || smartStep === 'pose');
-    if (!smartCompositionActive || (!tracking && !analyzingScene && !previewScoring && !lineOnly) ||
-        videoMode || !appActive || pendingPhotoPath || libraryVisible || onboardingVisible || !cameraReady) {
+    if (!smartCompositionActive || (!tracking && !analyzingScene && !previewScoring && !lineOnly && !sampleRecommendationPose) ||
+        !localCamera || videoMode || !appActive || pendingPhotoPath || libraryVisible || onboardingVisible || !cameraReady) {
       readyStreak.current = 0;
       autoCapturePaused.current = false;
       setSmartReady(false);
-      if (tracking) {
+      setIsDetecting(false);
+      if (tracking || analyzingScene || previewScoring) {
         setDetectedFaces([]); setTrackingScore(null);
         setSubjectGeometry(null);
       }
@@ -717,67 +821,152 @@ export function CameraScreen() {
     const camera = cameraRef.current;
     let cancelled = false;
     let sceneFinished = false;
+    let currentJob: ReturnType<typeof compositionAnalysisGate.start>;
+    const sessionStartedAt = analysisNow();
     let previewWaitStartedAt: number | null = null;
     let advisoryCandidate: string | null = null;
     let advisoryFrames = 0;
     let previousFramingHint = '';
+    let seenNativeCapture = -Infinity;
+    let fallbackVisible = false;
     const reference = smartPose ? autoCaptureReferenceArtwork(smartPose) : undefined;
     const group = smartPose ? groupReferenceJoints[smartPose] : undefined;
+    const fallback = () => {
+      if (fallbackVisible) return;
+      fallbackVisible = true;
+      trackingGuidance.clear();
+      if (sampleRecommendationPose) pauseRecommendationPose('paused');
+      if (smartPoseFitActive) clearSelectedSmartPoseMatch();
+      if (edgeGuideVisible) updateLineGuide(null);
+      readyStreak.current = 0;
+      lastAnalysisAt.current = 0;
+      if (autoCountdown.current) clearCountdown();
+      setSmartReady(false);
+      setDetectedFaces([]); setTrackingScore(null);
+      setSubjectGeometry(null);
+      setSmartHint(compositionAnalysisUnavailable);
+      setAdvisory('');
+      advisoryCandidate = null;
+      advisoryFrames = 0;
+      if (analyzingScene) {
+        sceneFinished = true;
+        setIsDetecting(false);
+      }
+    };
+
     const sample = async () => {
-      if (cancelled || smartAnalysisInFlight.current || sceneFinished || !readyRef.current || captureLock.current ||
+      if (cancelled || sceneFinished || !readyRef.current || captureLock.current ||
           (countdownTimer.current && !autoCountdown.current)) return;
-      smartAnalysisInFlight.current = true;
+      const job = compositionAnalysisGate.start(analyzingScene ? sceneAnalysisTimeout : liveAnalysisTimeout,
+        fallback, analyzingScene);
+      if (!job) {
+        if ((!currentJob && compositionAnalysisGate.unavailable) || (analyzingScene && analysisNow() - sessionStartedAt >= sceneAnalysisTimeout)) fallback();
+        return;
+      }
+      currentJob = job;
       let uri: string | undefined;
       let waitingForPreview = false;
+      let failed = false;
+      let capturedAt = analysisNow();
+      let nativeCapture: number | undefined;
+      const fresh = () => job.canPublish() && analysisNow() - capturedAt < compositionResultTtl;
       try {
-        captureLock.current = true;
-        try {
-          if (zoomCapabilities.previewFrames) {
-            try {
-              previewWaitStartedAt ??= Date.now();
-              uri = await camera?.previewBFCamAsync() ?? undefined;
-              // The native output can be running before its first JPEG is available.
-              waitingForPreview = !uri && Date.now() - previewWaitStartedAt < 2000;
-              if (waitingForPreview) return;
-              if (!uri) throw new Error('Preview frame unavailable');
-              previewWaitStartedAt = null;
-            } catch (error) {
-              if (!cancelled) setZoomCapabilities(value => ({...value, previewFrames: false}));
-              throw error;
-            }
-          } else {
-            uri = (await camera?.takePictureAsync({quality: .4, shutterSound: false}))?.uri;
-          }
-        } finally {
-          captureLock.current = false;
+        if (__DEV__) await debugCompositionAnalysis();
+        if (!job.canPublish() || !readyRef.current || captureLock.current) {
+          waitingForPreview = true;
+          return;
         }
-        if (cancelled) return;
+        capturedAt = analysisNow();
+        if (zoomCapabilities.previewFrames) {
+          try {
+            previewWaitStartedAt ??= analysisNow();
+            if (isIOS) {
+              const frame = await camera?.compositionPreviewBFCamAsync();
+              uri = frame?.uri;
+              if (frame) {
+                if (!Number.isFinite(frame.ageMs) || frame.ageMs < 0 || !Number.isFinite(frame.captureId)) {
+                  throw new Error('Invalid frame metadata');
+                }
+                capturedAt -= frame.ageMs;
+                nativeCapture = frame.captureId;
+              }
+            } else {
+              uri = await camera?.previewBFCamAsync() ?? undefined;
+            }
+            // The capture output may be running before the first JPEG is ready.
+            waitingForPreview = !uri && analysisNow() - previewWaitStartedAt < 2000;
+            if (waitingForPreview) return;
+            if (!uri) throw new Error('Preview frame unavailable');
+            previewWaitStartedAt = null;
+          } catch (error) {
+            if (job.canPublish()) setZoomCapabilities(value => ({...value, previewFrames: false}));
+            throw error;
+          }
+        } else {
+          captureLock.current = true;
+          try {
+            uri = (await camera?.takePictureAsync({quality: .4, shutterSound: false}))?.uri;
+          } finally {
+            captureLock.current = false;
+          }
+        }
+        if (!job.canPublish()) return;
         if (!uri) throw new Error('Missing analysis frame');
+        if (!analyzingScene && (!fresh() || (nativeCapture !== undefined && nativeCapture <= seenNativeCapture))) return;
+        if (nativeCapture !== undefined) seenNativeCapture = nativeCapture;
+        fallbackVisible = false;
+
+        if (sampleRecommendationPose && smartStep === 'pose') {
+          const [faces, poseFrame, lines] = await Promise.allSettled([
+            detectFaces(uri),
+            detectPoseFrame(uri),
+            edgeGuideVisible ? readCompositionFrame(uri) : null,
+          ]);
+          if (!fresh()) return;
+          if (poseFrame.status === 'rejected') {
+            failed = true;
+            pauseRecommendationPose('paused');
+          } else {
+            const frame = poseFrame.value;
+            const people = faces.status === 'fulfilled' ? faces.value.faces.length : null;
+            observeRecommendationPose({
+              capturedAt, width: frame.width, height: frame.height, front: position === 'front',
+              people: people === 0 && frame.pose ? null : people,
+              landmarks: frame.pose?.landmarks ?? [],
+            });
+          }
+          if (lines.status === 'fulfilled' && edgeGuideVisible) updateLineGuide(lines.value, false, capturedAt);
+          if (faces.status === 'fulfilled' && trackingGuidance.refresh(capturedAt)) {
+            const faceFrame = faces.value;
+            const normalized = normalizeFaceBounds(faceFrame.faces.map(face => face.bounds), faceFrame.width, faceFrame.height);
+            shareFaces(uri, faceFrame);
+            setTrackingScore(scoreFaceComposition(normalized, orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored)));
+          }
+          return;
+        }
 
         if (lineOnly) {
           const lineFrame = await readCompositionFrame(uri);
-          if (cancelled) return;
-          updateLineGuide(lineFrame);
+          if (!fresh()) return;
+          updateLineGuide(lineFrame, false, capturedAt);
           if (!previewScoring) return;
         }
 
         if (previewScoring) {
           const result = await detectFaces(uri);
-          if (cancelled) return;
+          if (!fresh() || !trackingGuidance.refresh(capturedAt)) return;
           const faces = normalizeFaceBounds(result.faces.map(face => face.bounds), result.width, result.height);
+          shareFaces(uri, result);
           setTrackingScore(scoreFaceComposition(faces, orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored)));
           return;
         }
 
         if (tracking) {
           const faces = await detectFaces(uri);
-          if (cancelled) return;
-          const groupTracking = Boolean(group && isGroupPoseAvailable);
-          const poseAnalysis = groupTracking
-            ? detectGroupPoseFrame(uri).catch(() => null).then(groupFrame => ({frame: null, groupFrame}))
-            : detectPoseFrame(uri).catch(() => null).then(frame => ({frame, groupFrame: null}));
+          if (!fresh() || !trackingGuidance.refresh(capturedAt)) return;
           const outline = outlinePlacementReader.current?.();
           const normalizedFaces = normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height);
+          shareFaces(uri, faces);
           const project = outline ? makeCoverProjection(faces, outline.viewport) : null;
           const projectedFaces = project ? normalizedFaces.map(face => {
             const start = project(face);
@@ -814,12 +1003,24 @@ export function CameraScreen() {
           }
 
           const needsAdvisoryImage = isIOS && zoomCapabilities.previewFrames && normalizedFaces.length === 1;
-          const lineFrame = edgeGuideVisible || needsAdvisoryImage ? await readCompositionFrame(uri) : null;
-          if (cancelled) return;
-          if (edgeGuideVisible) updateLineGuide(lineFrame);
+          const groupTracking = Boolean(group && isGroupPoseAvailable);
+          const poseAnalysis = groupTracking
+            ? detectGroupPoseFrame(uri).catch(() => null).then(groupFrame => ({frame: null, groupFrame}))
+            : detectPoseFrame(uri).catch(() => null).then(frame => ({frame, groupFrame: null}));
+          const [{frame, groupFrame}, lineFrame] = await Promise.all([
+            poseAnalysis,
+            edgeGuideVisible || needsAdvisoryImage ? readCompositionFrame(uri).catch(() => null) : null,
+          ]);
+          if (!fresh()) return;
+          if (smartPoseFitActive && frame) {
+            observeSelectedSmartPose({
+              capturedAt, width: frame.width, height: frame.height, front: position === 'front',
+              people: normalizedFaces.length || (frame.pose ? null : 0),
+              landmarks: frame.pose?.landmarks ?? [],
+            });
+          } else if (smartPoseFitActive) clearSelectedSmartPoseMatch();
+          if (edgeGuideVisible) updateLineGuide(lineFrame, false, capturedAt);
           const advisoryImage = needsAdvisoryImage ? lineFrame : null;
-          const {frame, groupFrame} = await poseAnalysis;
-          if (cancelled) return;
           if (matched && !autoCaptureEnabled) {
             if (group && groupFrame && groupFrame.poses.length >= 2 &&
                 !matchOutlineGroup(group, groupFrame.poses, groupFrame, outline)) {
@@ -831,7 +1032,7 @@ export function CameraScreen() {
           }
           if (isIOS) {
             const image = advisoryImage;
-            if (cancelled) return;
+            if (!fresh()) return;
             let next = '';
             if (normalizedFaces.length === 1 && firstFace && silhouetteLocked) {
               try {
@@ -854,14 +1055,20 @@ export function CameraScreen() {
           return;
         }
 
-        const [faces, scene, poseFrame, cameraGravityZ, frame] = await Promise.all([
-          detectFaces(uri).catch(() => null),
+        const [faceResult, sceneResult, poseResult, gravityResult, lineResult] = await Promise.allSettled([
+          detectFaces(uri),
           detectScene(uri),
-          detectPoseFrame(uri).catch(() => null),
-          editorRuntime?.foodGravityZ?.().catch(() => null) ?? null,
-          readCompositionFrame(uri).catch(() => null),
+          detectPoseFrame(uri),
+          Promise.resolve().then(() => editorRuntime?.foodGravityZ?.() ?? null),
+          readCompositionFrame(uri),
         ]);
-        if (cancelled) return;
+        if (!job.canPublish()) return;
+        if (sceneResult.status === 'rejected') throw sceneResult.reason;
+        const scene = sceneResult.value;
+        const faces = faceResult.status === 'fulfilled' ? faceResult.value : null;
+        const poseFrame = poseResult.status === 'fulfilled' ? poseResult.value : null;
+        const cameraGravityZ = gravityResult.status === 'fulfilled' ? gravityResult.value : null;
+        const frame = lineResult.status === 'fulfilled' ? lineResult.value : null;
         showLineScan(frame);
         const pose = poseFrame?.pose ?? null;
         if (!faces && !pose && scene.capability === 'failed') throw new Error('Scene analysis unavailable');
@@ -882,7 +1089,7 @@ export function CameraScreen() {
         };
         setSmartPersonCount(people);
         setDetectedFaces([]);
-        const initialFaces = isIOS && faces
+        const initialFaces = isIOS && faces && fresh()
           ? normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height)
           : [];
         const initialTemplate = orientComposition(compositionTemplates[suggested[0]?.templateIndex ?? defaultIndex], suggested[0]?.mirrorComposition);
@@ -894,25 +1101,14 @@ export function CameraScreen() {
         setSmartStep('composition');
         setSmartHint('');
       } catch {
-        if (cancelled) return;
-        if (tracking || lineOnly) updateLineGuide(null);
-        if (lineOnly && !previewScoring) return;
-        if (previewScoring) {
-          setTrackingScore(null);
-          return;
-        }
-        readyStreak.current = 0;
-        setSmartReady(false);
-        setDetectedFaces([]); setTrackingScore(null);
-        setSubjectGeometry(null);
-        setSmartHint('分析暫停，請重新分析或使用手動構圖。');
-        setAdvisory('');
-        advisoryCandidate = null;
-        advisoryFrames = 0;
+        failed = true;
+        if (job.canPublish()) fallback();
       } finally {
         deleteTemporaryPhoto(uri);
-        smartAnalysisInFlight.current = false;
-        if (!cancelled && analyzingScene && !waitingForPreview) {
+        const publish = job.canPublish();
+        job.finish(failed);
+        if (currentJob === job) currentJob = undefined;
+        if (publish && analyzingScene && !waitingForPreview) {
           sceneFinished = true;
           setIsDetecting(false);
         }
@@ -920,19 +1116,25 @@ export function CameraScreen() {
     };
 
     void sample();
-    const interval = analyzingScene ? 200 : (zoomCapabilities.previewFrames ? 650 : 2000);
+    const interval = analyzingScene ? 200 : (zoomCapabilities.previewFrames ? 400 : 2000);
     const timer = setInterval(() => {
       if (sceneFinished) clearInterval(timer);
       else void sample();
     }, interval);
     return () => {
       cancelled = true;
+      currentJob?.revoke();
+      trackingGuidance.clear();
+      if (edgeGuideVisible) updateLineGuide(null);
       clearInterval(timer);
       void camera?.stopPreviewBFCamAsync().catch(() => undefined);
     };
   }, [videoMode, isIOS, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, autoCaptureMinimum, groupedAutoCapturePose, silhouetteLocked, silhouetteVisible, templateIndex, compositionMirrored, scoringTemplateIndex, scoringMirrored, autoCaptureEnabled, appActive, cameraReady,
     pendingPhotoPath, position, selectedLens, cameraSession, flashEnabled, libraryVisible, onboardingVisible,
-    analysisRevision, zoomCapabilities.previewFrames, landscape, edgeGuideVisible, lineGuideActive, updateLineGuide, showLineScan]);
+    analysisRevision, zoomCapabilities.previewFrames, zoomLevel, landscape, window.width, window.height, photoDockHeight,
+    edgeGuideVisible, updateLineGuide, showLineScan, clearCountdown, trackingGuidance, localCamera,
+    sampleRecommendationPose, observeRecommendationPose, pauseRecommendationPose, smartPoseFitActive,
+    observeSelectedSmartPose, clearSelectedSmartPoseMatch]);
   useEffect(()=>{
     const foodActive = !smartCompositionActive && foodComposition?.angle === 'auto' && appActive && !videoMode && !pendingPhotoPath;
     if (!foodActive) {
@@ -952,64 +1154,86 @@ export function CameraScreen() {
     };
   }, [smartCompositionActive, appActive, foodComposition?.angle, position, videoMode, pendingPhotoPath]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setVideoHint('');
     if (!videoMode || !cameraReady || !appActive || !zoomCapabilities.previewFrames) return;
     const view = cameraRef.current;
     const tracking = createLiveComposition();
+    const expiry = createGuidanceExpiry(() => setVideoHint(''));
     let cancelled = false;
-    let running = false;
-    let unavailable = false;
+    let currentJob: ReturnType<typeof compositionAnalysisGate.start>;
     const sample = async (warmup = false) => {
-      if (running || unavailable || !view || (!warmup && !guidesEnabled.current)) return;
-      running = true;
+      if (cancelled || !view || (!warmup && !guidesEnabled.current)) return;
+      const job = compositionAnalysisGate.start(liveAnalysisTimeout, () => {
+        expiry.clear();
+        setVideoHint('');
+      });
+      if (!job) return;
+      currentJob = job;
       let uri: string | null = null;
+      let failed = false;
       try {
-        uri = await view.previewBFCamAsync();
-        if (!uri || cancelled || !guidesEnabled.current) return;
+        let capturedAt = analysisNow();
+        if (isIOS) {
+          const preview = await view.compositionPreviewBFCamAsync();
+          if (preview) {
+            uri = preview.uri;
+            if (!Number.isFinite(preview.ageMs) || preview.ageMs < 0) return;
+            capturedAt -= preview.ageMs;
+          }
+        } else {
+          uri = await view.previewBFCamAsync();
+        }
+        if (!uri || !job.canPublish() || !guidesEnabled.current ||
+            analysisNow() - capturedAt >= compositionResultTtl) return;
         const frame = await detectFaces(uri);
-        if (cancelled || !guidesEnabled.current) return;
+        if (!job.canPublish() || !guidesEnabled.current || !expiry.refresh(capturedAt)) return;
         const faces = normalizeFaceBounds(frame.faces.map(face => face.bounds), frame.width, frame.height);
         const now = Date.now();
         const result = updateLiveComposition(tracking, faces, now, compositionTemplates[0].silhouette);
         setVideoHint(result.confidence >= .6 && now - result.hintTime < 1500 ? result.hint : '');
       } catch {
-        unavailable = !uri;
-        if (!cancelled) setVideoHint('');
+        failed = true;
+        if (job.canPublish()) setVideoHint('');
       } finally {
         deleteTemporaryPhoto(uri);
-        running = false;
+        job.finish(failed);
+        if (currentJob === job) currentJob = undefined;
       }
     };
     void sample(true);
     const timer = setInterval(() => {void sample();}, 300);
     return () => {
       cancelled = true;
+      currentJob?.revoke();
+      expiry.clear();
       clearInterval(timer);
       void view?.stopPreviewBFCamAsync().catch(() => undefined);
     };
-  }, [appActive, cameraReady, videoMode, zoomCapabilities.previewFrames]);
+  }, [appActive, cameraReady, cameraSession, isIOS, landscape, position, selectedLens, videoMode, zoomCapabilities.previewFrames, zoomLevel]);
 
   useEffect(()=>{
     if(!smartCompositionActive){setSmartReady(false);setFoodObjects([]);readyStreak.current=0;if (isIOS) setAutoCaptureEnabled(false);}
   },[isIOS, smartCompositionActive]);
   useEffect(() => {
     const armed = autoCaptureEnabled && smartCompositionActive && smartStep === 'tracking' &&
-      smartReady && silhouetteLocked && silhouetteVisible && appActive && !pendingPhotoPath && !libraryVisible && !onboardingVisible &&
+      silhouetteLocked && silhouetteVisible && appActive && !pendingPhotoPath && !libraryVisible && !onboardingVisible &&
       (!flashEnabled || zoomCapabilities.previewFrames);
     if (!armed) {
       if (autoCountdown.current) clearCountdown();
       return;
     }
-    if (countdown > 0) return;
-    const timer = setInterval(() => {
+    if (!smartReady || countdown > 0) return;
+    const tryCapture = () => {
       if (!readyRef.current || captureLock.current || countdownTimer.current || autoCapturePaused.current ||
-          !hasFreshCompositionMatch(readyStreak.current, lastAnalysisAt.current, Date.now())) return;
+          !trackingGuidance.isFresh() || !hasFreshCompositionMatch(readyStreak.current, lastAnalysisAt.current, Date.now())) return;
       captureRequest.current(true);
-    }, 350);
+    };
+    tryCapture();
+    const timer = setInterval(tryCapture, 350);
     return () => clearInterval(timer);
   }, [autoCaptureEnabled, smartCompositionActive, smartStep, smartReady, silhouetteLocked, silhouetteVisible, appActive, pendingPhotoPath,
-    countdown, libraryVisible, onboardingVisible, flashEnabled, zoomCapabilities.previewFrames, clearCountdown]);
+    countdown, libraryVisible, onboardingVisible, flashEnabled, zoomCapabilities.previewFrames, clearCountdown, trackingGuidance]);
 
   useEffect(() => {
     clearCountdown();
@@ -1074,6 +1298,7 @@ export function CameraScreen() {
 
     try {
       const photo = await cameraRef.current?.takePictureAsync({
+        shutterSound: Platform.OS !== 'android',
         quality: 1,
       });
 
@@ -1140,7 +1365,8 @@ export function CameraScreen() {
         automatic,
         cameraReady: readyRef.current,
         cameraBusy: captureLock.current,
-        freshCompositionMatch: freshMatch && (!automatic || !isIOS || lastAnalysisAt.current >= deadline),
+        freshCompositionMatch: freshMatch && (!automatic || trackingGuidance.isFresh()) &&
+          (!automatic || !isIOS || lastAnalysisAt.current >= deadline),
         elapsedSinceDeadline: now - deadline,
       });
       if (decision === 'wait') return;
@@ -1150,7 +1376,7 @@ export function CameraScreen() {
         void capture();
       }
     }, 100);
-  }, [capture, captureDelaySeconds, clearCountdown, isIOS]);
+  }, [capture, captureDelaySeconds, clearCountdown, isIOS, trackingGuidance]);
   useEffect(()=>{captureRequest.current=requestCapture;},[requestCapture]);
   const exportEdit = useCallback(async (operation: 'save' | 'share', edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => {
     if (!pendingPhotoPath || exportLock.current) return;
@@ -1224,10 +1450,12 @@ export function CameraScreen() {
     setDetectedFaces([]); setTrackingScore(null);setSubjectGeometry(null);setFoodObjects([]);setRecommendations([]);setSmartReady(false);readyStreak.current=0;
     setAnalysisRevision(value=>value+1);
     setSilhouetteLocked(true);setSmartHint('正在讀取場景…');
+    setSelectedSmartPose(null);
     setSmartCompositionActive(true);setIsDetecting(true);
   }, [landscapePhoto, premium.requireAccess]);
 
   const clearSmartComposition = useCallback(() => {
+    setSelectedSmartPose(null);
     setSmartGuideOnly(false);
     setSmartStep('scene');
     setSmartPersonCount(0);
@@ -1260,6 +1488,7 @@ export function CameraScreen() {
   const toggleAutoCapture = () => changeAutoCapture(!autoCaptureEnabled);
 
   const selectPose = useCallback((value: SilhouetteDefinition['variant']) => {
+    setSelectedSmartPose(null);
     const selected = poseCatalog.find(item => item.id === value);
     if (!selected) return;
     if (smartCompositionActive) {
@@ -1370,25 +1599,29 @@ export function CameraScreen() {
     [],
   );
 
-  // All analysis and capture paths share the same lock. Never sample while
-  // the app is inactive, a picker is visible, or the shutter is counting down.
   const checkCoachingPose = useCallback(async () => {
     if (videoMode || !appActive || pendingPhotoPath || libraryVisible || onboardingVisible || countdown > 0 ||
         smartCompositionActive || !readyRef.current || captureLock.current) return undefined;
-    captureLock.current = true;
+    const job = compositionAnalysisGate.start(sceneAnalysisTimeout, () => {}, true, false);
+    if (!job) return undefined;
     let uri: string | undefined;
     try {
       if (zoomCapabilities.previewFrames) {
         uri = await cameraRef.current?.previewBFCamAsync() ?? undefined;
-      } else {
-        if (flashEnabled) return undefined;
-        const sample = await cameraRef.current?.takePictureAsync({quality: .35, skipProcessing: false, shutterSound: false});
-        uri = sample?.uri;
+      } else if (!flashEnabled) {
+        captureLock.current = true;
+        try {
+          uri = (await cameraRef.current?.takePictureAsync({quality: .35, skipProcessing: false, shutterSound: false}))?.uri;
+        } finally {
+          captureLock.current = false;
+        }
       }
-      return uri ? await detectPose(uri) : undefined;
+      if (!uri || !job.canPublish()) return undefined;
+      const pose = await detectPose(uri);
+      return job.canPublish() ? pose : undefined;
     } finally {
       deleteTemporaryPhoto(uri);
-      captureLock.current = false;
+      job.finish();
     }
   }, [videoMode, appActive, pendingPhotoPath, libraryVisible, onboardingVisible, countdown, smartCompositionActive, zoomCapabilities.previewFrames, flashEnabled]);
   const stopCoachingPose = useCallback(() => {
@@ -1448,6 +1681,10 @@ export function CameraScreen() {
   /**
    * 編輯頁
    */
+  useEffect(() => {
+    setMeterPoint(undefined);
+  }, [lightingEnabled, position, landscapePhoto, appActive, videoMode, cameraSession, selectedLens]);
+
   const editor = pendingPhotoPath ? (
     <>
     <EditorScreen
@@ -1551,13 +1788,15 @@ export function CameraScreen() {
   const headerBottom = captureHeaderTop + captureHeaderHeight + 8;
   const photoHintTop = isIOS ? headerBottom + 6 : insets.top + 70;
   const videoDockBottom = Math.max(videoDockHeight, insets.bottom);
-  const modeLocked = changingMicrophone || isCapturing || isDetecting || countdown > 0 || ['recording', 'stopping', 'saving'].includes(video.state);
+  const modeLocked = changingMicrophone || isCapturing || countdown > 0 || ['recording', 'stopping', 'saving'].includes(video.state);
   const videoAspect = landscape ? 16 / 9 : 9 / 16;
   const videoWidth = Math.max(1, Math.min(
     window.width - insets.left - insets.right,
     (window.height - headerBottom - videoDockBottom) * videoAspect,
   ));
   const showRecommendationPanel = smartCompositionActive && smartStep !== 'tracking';
+  const lightingTop = (landscapePhoto ? insets.top + 8 : photoHintTop) + (smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly ? scoreHeight + 6 : 4);
+  const lightingSpaceAvailable = !showRecommendationPanel && countdown === 0;
   const viewfinderChromeVisible = !landscapePhoto || landscapeToolsVisible;
   const dimLandscapePreview = landscapePhoto && landscapeToolsVisible &&
     (showRecommendationPanel || silhouetteLocked || !silhouetteVisible);
@@ -1742,6 +1981,7 @@ export function CameraScreen() {
   const applySmartRecommendation = (recommendation: CompositionRecommendation) => {
           const choice = orientComposition(compositionTemplates[recommendation.templateIndex], recommendation.mirrorComposition);
           if (!choice) return;
+          setSelectedSmartPose(null);
           setTemplateIndex(recommendation.templateIndex);
           setCompositionMirrored(Boolean(recommendation.mirrorComposition));
           setSilhouetteAnchor({x: choice.silhouette.x, y: choice.silhouette.y});
@@ -1751,7 +1991,8 @@ export function CameraScreen() {
           setSmartGuideOnly(guidesOnly);
           if (guidesOnly) setAutoCaptureEnabled(false);
           if (guidesOnly) {
-            const hasSuggestedPoses = isIOS && suggestedCompositionPoses(choice.id, Math.max(1, smartPersonCount)).length > 0;
+            const hasSuggestedPoses = isIOS && ((smartPoseRecommendationsEnabled && zoomCapabilities.previewFrames) ||
+              suggestedCompositionPoses(choice.id, Math.max(1, smartPersonCount)).length > 0);
             setSmartStep(hasSuggestedPoses ? 'pose' : 'tracking');
             if (landscapePhoto && !hasSuggestedPoses) setLandscapeToolsVisible(false);
           } else if (recommendation.pose.startsWith('person-with-')) {
@@ -1799,7 +2040,7 @@ export function CameraScreen() {
             {showTrialRemaining && <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={styles.proRemaining}>{premium.remaining}/{TRIAL_LIMIT}</Text>}
           </Pressable>}
           {!isIOS && !videoMode && <Pressable style={styles.headerIcon} accessibilityRole="button" accessibilityLabel="從相簿匯入照片"
-            disabled={isCapturing || isDetecting} onPress={() => setLibraryVisible(true)}>
+            disabled={isCapturing} onPress={() => setLibraryVisible(true)}>
             <Images size={21} strokeWidth={1.7} color="#F7F8F9" />
           </Pressable>}
         </View>
@@ -1840,6 +2081,7 @@ export function CameraScreen() {
               : 'auto'
           }>
           <CameraPreview
+            onMetering={lightingEnabled ? resetMetering : undefined}
             previewFilterMatrix={previewFilterMatrix}
             key={`${position}-${cameraSession}-${selectedLens ?? "default"}-${videoMode ? "video" : appActive}-${videoAudio && videoMode}-${videoMode ? recordingResolution : ""}`}
             cameraRef={cameraRef}
@@ -1860,6 +2102,23 @@ export function CameraScreen() {
           />
         </View>
 
+        {lightingSpaceAvailable && lightingUnavailableVisible && !remote && !videoMode && <LightingNotice state="unavailable" top={lightingTop} />}
+        {lightingSpaceAvailable && isIOS && lightingEnabled && cameraReady && appActive && !remote &&
+          !videoMode && !isCapturing && !isDetecting && !premium.plansVisible && !libraryVisible && !onboardingVisible && <LightingGuide
+            key={`${position}-${cameraSession}-${selectedLens}-${landscape}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
+            top={lightingTop}
+            exposureWarningsOnly={exposureWarningsOnly}
+            tap={meterPoint}
+            onUnavailable={lightingUnavailable}
+            sample={async (active, delay) => {
+              const shared = smartCompositionActive && (smartPose || smartStep === 'composition' || smartStep === 'pose');
+              const {time, boxes} = lightingFaces.current;
+              // Reuse a fresh composition result. Between ML samples, Vision
+              // measures the current buffer instead of applying old coordinates.
+              const faces = shared && performance.now() - time < 250 ? boxes : null;
+              return cameraRef.current?.lightingBFCamAsync(active, exposureWarningsOnly ? [delay, -1] : [delay, ...(faces ?? [])]) ?? null;
+            }}
+          />}
         <CompositionEdgeGuide
           onAligned={onLineAligned}
           brightness={lineGuide.brightness}
@@ -1904,7 +2163,7 @@ export function CameraScreen() {
       {!remote && isIOS && showRecommendationPanel &&
         <CompositionScoreBadge score={trackingScore} showPending compact top={landscapePhoto ? insets.top + 8 : photoHintTop} right={insets.right + 14} />}
       {!remote && smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly &&
-        <CompositionScoreBadge score={trackingScore}
+        <CompositionScoreBadge score={trackingScore} onHeightChange={setScoreHeight}
           showPending
           compact={landscapePhoto}
           autoCaptureThreshold={autoCaptureEnabled && autoCaptureSupported
@@ -1960,6 +2219,14 @@ export function CameraScreen() {
           left: insets.left + 14,
           right: insets.right + 14,
         })}
+        smartPoseGuide={smartPoseRecommendationsEnabled && zoomCapabilities.previewFrames ? smartPoseGuide : undefined}
+        onSelectSmartPose={(poseId, mirror) => {
+          selectPose(poseId);
+          setSelectedSmartPose(poseId);
+          setPoseMirrored(mirror);
+          smartPoseGuide.setExpanded(false);
+          if (landscapePhoto) setLandscapeToolsVisible(false);
+        }}
         onSelectPose={poseId => {
           selectPose(poseId);
           if (landscapePhoto) setLandscapeToolsVisible(false);
@@ -2217,6 +2484,10 @@ export function CameraScreen() {
           if (!readyRef.current) return;
           setFlashEnabled(value => !value);
         }}
+        lightingEnabled={lightingEnabled}
+        onLightingOptions={showLightingOptions}
+        onToggleLighting={!remote && isIOS && preferencesHydrated
+          ? toggleLighting : undefined}
         onToggleGuide={() =>
           setGuideVisible(
             value => !value,

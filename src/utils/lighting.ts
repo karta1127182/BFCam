@@ -1,0 +1,238 @@
+// Native packet: scene, background, left and right cheek. Each region holds
+// 64 histogram counts followed by dark count, highlight count and luma sum.
+const size = 67;
+export type Lighting = 'unknown' | 'bright' | 'dark' | 'backlight' | 'uneven' | 'group' | 'contrast' | 'good'
+  | 'dim' | 'glare' | 'faceDark' | 'faceBright' | 'upperShadow' | 'lowerShadow' | 'unavailable';
+
+export function histogram(data: number[], offset = 0) {
+  let count = 0;
+  for (let i = 0; i < 64; i++) count += data[offset + i];
+  const quantile = (fraction: number) => {
+    let total = 0;
+    for (let i = 0; i < 64; i++) {
+      total += data[offset + i];
+      if (total >= fraction * count) return (i + .5) / 64;
+    }
+    return 0;
+  };
+  const divisor = Math.max(1, count);
+  return {count, p10: quantile(.1), p50: quantile(.5), p90: quantile(.9), p95: quantile(.95),
+    dark: data[offset + 64] / divisor, bright: data[offset + 65] / divisor, mean: data[offset + 66] / divisor};
+}
+
+export function classify(data: number[], previous: Lighting = 'unknown', quality = 1): Lighting {
+  if (quality < .55 || data.length !== size * 4 || data.some(n => !Number.isFinite(n) || n < 0)) return 'unknown';
+  const scene = histogram(data);
+  if (scene.count < 300) return 'unknown';
+  const dark = scene.p50 < (previous === 'dark' ? .30 : .25) && scene.dark > .25;
+  const bright = scene.p50 > (previous === 'bright' ? .70 : .75) && scene.bright > .12;
+  const left = histogram(data, size * 2);
+  const right = histogram(data, size * 3);
+  const portrait = left.count + right.count > 0;
+  if (portrait) {
+    if (Math.min(left.count, right.count) < 150) return 'unknown';
+    const background = histogram(data, size);
+    const face = histogram(data.slice(size * 2, size * 3).map((n,i) => n + data[size * 3 + i]));
+    const loss = face.dark >= .10 || face.p10 <= .12;
+    if (face.bright > .12 && face.p50 > .75) return 'faceBright';
+    if (loss && background.count >= .15 * scene.count && background.p50 - face.p50 >= .23 &&
+        (background.p90 >= .88 || background.bright >= .10)) return 'backlight';
+    if (loss && dark) return 'faceDark';
+    const delta = Math.abs(left.p50 - right.p50);
+    const shadow = left.p50 < right.p50 ? left : right;
+    if (delta >= .16 && delta >= .35 * Math.max(.15, (left.p50 + right.p50)/2) &&
+        (shadow.p10 <= .18 || shadow.dark >= .12)) return 'uneven';
+    if (loss && background.count >= .15 * scene.count && background.p50 >= .55 && background.p50 - face.p50 >= .15 &&
+        face.dark >= .10 && face.p90 - face.p10 < .25) return 'faceDark';
+    if (loss || face.bright > .12) return 'unknown';
+  }
+  if (scene.dark > .20 && scene.bright > .12) return 'contrast';
+  if (!portrait && dark) return 'dark';
+  if (!portrait && bright) return 'bright';
+  // Offer a gentler suggestion when shadows or highlights dominate before clipping.
+  if (!portrait && scene.p50 < (previous === 'dim' ? .32 : .27) && scene.p10 < .15 && scene.p90 < .55) return 'dim';
+  if (!portrait && scene.p50 > (previous === 'glare' ? .68 : .73) && scene.p90 > .88 && scene.p10 > .45) return 'glare';
+  // Some Android cameras omit the Y range. Confirm only when the central
+  // 80% of samples are safely inside both full and limited ranges.
+  const reliable = quality >= .75 || (quality >= .70 && scene.p10 > .15 && scene.p90 < .88);
+  return reliable && scene.dark < .1 && scene.bright < .05 && scene.p50 > .25 && scene.p50 < .75
+    ? 'good' : 'unknown';
+}
+
+export function createGuide() {
+  let last = -Infinity;
+  let start = 0;
+  let changed = -Infinity;
+  let since = 0;
+  let streak = 0;
+  let stable: Lighting = 'unknown';
+  let candidate: Lighting = 'unknown';
+  let average: number[] = [];
+  let centerX = 0;
+  let centerY = 0;
+  return (bins: number[], now: number, quality = 1, x = 0, y = 0, conflict = false, localShadow?: VerticalShadow): Lighting => {
+    const dt = now - last;
+    if (dt <= 0) return stable;
+    const moved = Math.hypot(x - centerX, y - centerY) > .15;
+    centerX = x;
+    centerY = y;
+    if (dt > 700 || bins.length !== 268 || moved) {
+      start = now;
+      changed = -Infinity;
+      stable = candidate = 'unknown';
+      streak = 0;
+      average = [];
+    }
+    if (bins.length !== 268) return 'unknown';
+    last = now;
+    const alpha = 1 - Math.exp(-dt / 350);
+    // Never blend cheek statistics into a scene after the person leaves.
+    const hasFace = (values: number[]) => values.slice(134,198).some(n => n > 0);
+    if (average.length && hasFace(average) !== hasFace(bins)) {
+      average = [];
+      stable = candidate = 'unknown';
+      streak = 0;
+    }
+    average = average.length ? bins.map((n,i) => average[i] + alpha * (n - average[i])) : bins;
+    if (now - start < 600) return 'unknown';
+    let next = classify(average, stable, quality);
+    if (quality >= .55 && localShadow && next !== 'backlight' && next !== 'faceBright' && next !== 'faceDark') {
+      next = localShadow;
+    }
+    if (quality >= .55 && conflict) next = 'group';
+    if (next !== candidate || !streak) {
+      since = now;
+      candidate = next;
+      streak = 0;
+    }
+    streak++;
+    if (candidate !== stable && streak >= 3 && now - since >= (candidate === 'unknown' ? 600 : 400) &&
+        (candidate === 'unknown' || now - changed >= 1200)) {
+      stable = candidate;
+      if (stable !== 'unknown') changed = now;
+    }
+    return stable;
+  };
+}
+
+export type MeterPoint = {x: number; y: number};
+type VerticalShadow = 'upperShadow' | 'lowerShadow';
+type Candidate = MeterPoint & {width: number; height: number; cheeks: number[]; localShadow?: VerticalShadow};
+
+// Each native region contains 22 triples of unsigned 16-bit counts and the luma sum.
+function unpack(packet: number[], offset: number) {
+  const bins: number[] = [];
+  for (let i = offset; i < offset + 22; i++) {
+    const packed = packet[i];
+    bins.push(packed % 65536, Math.floor(packed / 65536) % 65536, Math.floor(packed / 4294967296));
+  }
+  bins.push(packet[offset + 22]);
+  return bins;
+}
+
+export function decodeLighting(packet: number[], mirror: boolean) {
+  if (packet.length < 51 || packet.length > 375 || (packet.length - 51) % 54 !== 0 ||
+      packet.some(value => !Number.isFinite(value))) return null;
+  const [quality, heat, duration, age, timestamp] = packet;
+  if (quality < 0 || quality > 1 || age < 0 || age > 700 || duration < 0) return null;
+  const scene = [...unpack(packet, 5), ...unpack(packet, 28)];
+  const faces: Candidate[] = [];
+  for (let i = 51; i < packet.length; i += 54) {
+    const x = mirror ? 1 - packet[i] : packet[i];
+    const y = packet[i+1];
+    if (x < 0 || x > 1 || y < 0 || y > 1) continue;
+    const cheeks = [...unpack(packet, i+4), ...unpack(packet, i+27)];
+    const left = histogram(cheeks);
+    const right = histogram(cheeks, size);
+    // Suppress partial or strongly mixed regions, e.g. hair or a hand crossing one cheek.
+    if ([left, right].some(side => side.count < 250 || side.p90 - side.p10 > .65)) continue;
+    // Require the same shadow across adjacent patches on both cheeks.
+    const [upperLeft, lowerLeft, upperRight, lowerRight] = packet.slice(i+50, i+54);
+    const leftDelta = upperLeft - lowerLeft;
+    const rightDelta = upperRight - lowerRight;
+    const consistent = Math.sign(leftDelta) === Math.sign(rightDelta) &&
+      Math.min(Math.abs(leftDelta), Math.abs(rightDelta)) >= .18 &&
+      Math.min(upperLeft + upperRight, lowerLeft + lowerRight) / 2 <= .18;
+    const localShadow = consistent ? (leftDelta < 0 ? 'upperShadow' : 'lowerShadow') : undefined;
+    faces.push({x, y, width: packet[i+2], height: packet[i+3], cheeks, localShadow});
+  }
+  return {quality, heat, duration, age, timestamp, scene, faces};
+}
+
+const distance = (a: MeterPoint, b: MeterPoint) => Math.hypot(a.x - b.x, a.y - b.y);
+const center = {x: .5, y: .5};
+
+export function createLightingTracker(tap?: MeterPoint) {
+  let guide = createGuide();
+  let previous: Candidate | undefined;
+  let pending: Candidate | undefined;
+  let since = 0;
+  let last = -Infinity;
+  let pinned = tap;
+  return (frame: NonNullable<ReturnType<typeof decodeLighting>>): Lighting => {
+    const {timestamp, faces, scene, quality} = frame;
+    if (timestamp <= last) return 'unknown';
+    if (timestamp - last > 700) {
+      previous = pending = undefined;
+      guide = createGuide();
+    }
+    last = timestamp;
+    const target = pinned ?? center;
+    const hits = pinned ? faces.filter(face => Math.abs(face.x - target.x) <= face.width/2 &&
+      Math.abs(face.y - target.y) <= face.height/2) : [];
+    const rank = (face: Candidate) => hits.length ? -distance(face, target)
+      : face.width * face.height * (1 - distance(face, center));
+    const choices = hits.length ? hits : faces;
+    let best = choices.reduce<Candidate | undefined>((a,b) => !a || rank(b) > rank(a) ? b : a, undefined);
+    if (previous && best && distance(previous, best) > .15) {
+      if (!pending || distance(pending, best) > .12) {
+        pending = best;
+        since = timestamp;
+      }
+      if (timestamp - since < 500) {
+        const current = previous;
+        best = faces.find(face => distance(current, face) < .12);
+        if (!best) return 'unknown';
+      } else {
+        guide = createGuide();
+        pending = undefined;
+      }
+    } else {
+      pending = undefined;
+    }
+    previous = best;
+    if (hits.length && best) pinned = best;
+    if (!best) return guide([...scene, ...Array(134).fill(0)], timestamp, quality);
+    const portraits = faces.map(face => classify([...scene, ...face.cheeks], 'unknown', quality));
+    const conflict = portraits.some(status => status === 'backlight' || status === 'faceDark' || status === 'faceBright') &&
+      portraits.some(status => status !== portraits[0]);
+    return guide([...scene, ...best.cheeks], timestamp, quality, best.x, best.y, conflict, best.localShadow);
+  };
+}
+
+export function createLightingRate() {
+  const delays = [200, 350, 1000];
+  let level = 0;
+  let windowStart = 0;
+  let recovered = 0;
+  let slow = 0;
+  return (now: number, duration: number, heat: number) => {
+    if (heat >= 4) return 0;
+    if (heat >= 3) level = 2;
+    if (duration > 100 || heat >= 3) {
+      recovered = 0;
+      slow++;
+    } else if (!recovered) recovered = now;
+    if (!windowStart) windowStart = now;
+    if (now - windowStart >= 2000) {
+      if (slow && level < 2) level++;
+      windowStart = now;
+      slow = 0;
+    }
+    if (level && recovered && now - recovered >= 5000) {
+      level--;
+      recovered = now;
+    }
+    return delays[level];
+  };
+}

@@ -16,9 +16,9 @@ import {isCameraAccessError} from '../../utils/cameraErrors';
 import {colors} from '../../theme';
 
 export type ZoomCapabilities = {minimum: number; maximum: number; displayFactor: number};
-type Props = {onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>; previewRef?: React.RefObject<CameraRef | null>};
+type Props = {onMetering?: (x?: number, y?: number) => void; onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>; previewRef?: React.RefObject<CameraRef | null>};
 
-export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, remoteFocusRef, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
+export function CameraPreview({onMetering, onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, remoteFocusRef, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
   const localCameraRef = useRef<CameraRef>(null);
   const cameraRef = previewRef ?? localCameraRef;
   const filteredCameraRef = useRef<FilteredCameraRef>(null);
@@ -127,11 +127,12 @@ export function CameraPreview({onConfigured, onStopped, onError, onZoomCapabilit
     if (!cameraStarted || !isActive) return;
     if (!device.supportsFocusMetering || previewSize.width <= 0 || previewSize.height <= 0) return;
     const point = {x: x * previewSize.width, y: y * previewSize.height};
+    onMetering?.(x, y);
     setFocusPoint(point);
     if (focusTimer.current) clearTimeout(focusTimer.current);
     focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
     activeCameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: 'continuous', autoResetAfter: 3}).catch(() => setFocusPoint(null));
-  }, [activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive, previewSize]);
+  }, [onMetering, activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive, previewSize]);
   useEffect(() => {
     if (!remoteFocusRef) return;
     remoteFocusRef.current = focusAt;

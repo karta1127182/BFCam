@@ -12,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, SlidersHorizontal, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, SwitchCamera, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, SlidersHorizontal, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, Sun, SwitchCamera, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import type {GuidedScene} from '../../scenarios/guidedCapture';
 import {compositionTemplates} from '../../templates';
@@ -164,6 +164,9 @@ type Props = {
 
   onToggleFlash: () => void;
 
+  lightingEnabled?: boolean;
+  onLightingOptions?: () => void;
+  onToggleLighting?: () => void;
   onToggleGuide: () => void;
 
   onToggleSilhouette: () => void;
@@ -403,7 +406,10 @@ export function CameraControls(
   );
 
   const tabButton = (label: string, Icon: LucideIcon, action: () => void, selected = false, disabled = false, smart = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={({pressed}) => [styles.tab, portraitAndroidTools ? styles.portraitAndroidTab : {width: tabWidth}, selected && styles.cameraShortcutSelected, pressed && styles.pressed, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action}
+      onLongPress={action === props.onToggleLighting ? props.onLightingOptions : undefined}
+      accessibilityHint={action === props.onToggleLighting ? '長按選擇光線提示模式' : undefined}
+      style={({pressed}) => [styles.tab, portraitAndroidTools ? styles.portraitAndroidTab : {width: tabWidth}, selected && styles.cameraShortcutSelected, pressed && styles.pressed, disabled && styles.disabled]}>
       <View style={smart ? [styles.smartIconContainer, selected && styles.smartIconActive] : styles.tabIcon}>
       <Icon size={smart ? 20 : 21} color={selected ? colors.primary : colors.textSecondary} strokeWidth={1.8} />
       </View>
@@ -780,7 +786,7 @@ export function CameraControls(
   const zoomControls = hasZoomControls && <ZoomStrip {...props} />;
   const remoteVideoAction = props.remoteControl && props.onVideoMode
     ? cameraAction('開始錄影', Video, props.onVideoMode, false,
-      props.isCapturing || props.isDetecting || !props.cameraReady, true)
+      props.isCapturing || !props.cameraReady, true)
     : null;
   const shutter = (
     <Animated.View style={{transform: [{scale: shutterScale}]}}>
@@ -941,6 +947,7 @@ export function CameraControls(
               else if (props.smartCompositionActive) props.onClearComposition();
               else props.onDetectComposition();
             }, props.smartCompositionActive, smartDisabled)}
+            {props.onToggleLighting && tabButton('光線', Sun, props.onToggleLighting, props.lightingEnabled, smartDisabled)}
             {landscapeTabs.map(([label, Icon, tab]) => <React.Fragment key={tab}>
               {cameraShortcut(label, Icon, () => {
                 if (panel === tab && landscapeToolsVisible) {
@@ -1012,6 +1019,7 @@ export function CameraControls(
           ? {style: [styles.tabs, styles.portraitAndroidTabs]}
           : {horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: styles.tabs})}>
 
+          {props.onToggleLighting && tabButton('光線', Sun, props.onToggleLighting, props.lightingEnabled, smartDisabled)}
           {tabButton(
             '情境', Images,
             () =>
@@ -1065,7 +1073,7 @@ export function CameraControls(
           style={
             [styles.shutterRow, portraitAndroidTools && styles.photoShutterRow]
           }>
-          {props.remoteControl ? (remoteVideoAction ?? <View style={styles.cameraIconAction} pointerEvents="none" />) : useAndroidCameraLayout && props.onOpenLibrary ? cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting, true) : cameraAction(
+          {props.remoteControl ? (remoteVideoAction ?? <View style={styles.cameraIconAction} pointerEvents="none" />) : useAndroidCameraLayout && props.onOpenLibrary ? cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing, true) : cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
             props.flashEnabled ? Zap : ZapOff,
             props.onToggleFlash,
@@ -1082,7 +1090,7 @@ export function CameraControls(
             props.isCapturing,
             useAndroidCameraLayout,
           )}
-          {!useAndroidCameraLayout && !props.remoteControl && props.onVideoMode && cameraAction('錄影', Video, props.onVideoMode, false, props.isCapturing || props.isDetecting || !props.cameraReady)}
+          {!useAndroidCameraLayout && !props.remoteControl && props.onVideoMode && cameraAction('錄影', Video, props.onVideoMode, false, props.isCapturing || !props.cameraReady)}
         </View>
       </View>}
     </View>

@@ -1,3 +1,5 @@
+import {SmartPoseGuidePanel} from './SmartPoseGuidePanel';
+import type {SmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {OtherPoseBrowser} from './OtherPoseBrowser';
 import {CameraPanelTransition} from '../CameraControls/CameraPanelTransition';
 import {Pressable, Text, View} from '../../i18n/components';
@@ -20,6 +22,8 @@ const steps = {
 
 type Props = {
   step: keyof typeof steps;
+  smartPoseGuide?: SmartPoseGuide;
+  onSelectSmartPose?: (pose: SilhouetteDefinition['variant'], mirror: boolean) => void;
   analyzing: boolean;
   recommendations: CompositionRecommendation[];
   personCount: number;
@@ -86,12 +90,17 @@ export function RecommendationPanel(props: Props) {
           </View>
           <ChevronRight size={18} color={colors.textSecondary} />
         </Pressable>)}
-        {step === 'pose' && <Pressable accessibilityRole="button" accessibilityState={{expanded: allPoses}}
+        {step === 'pose' && !allPoses && props.smartPoseGuide && props.onSelectSmartPose && <SmartPoseGuidePanel
+          guide={props.smartPoseGuide} onSelect={props.onSelectSmartPose} onBrowse={() => {
+            props.smartPoseGuide?.setExpanded(false);
+            setAllPoses(true);
+          }} />}
+        {step === 'pose' && (!props.smartPoseGuide?.expanded || allPoses) && <Pressable accessibilityRole="button" accessibilityState={{expanded: allPoses}}
           onPress={() => setAllPoses(value => !value)} style={styles.toggle}>
           <Text style={styles.optionTitle}>{allPoses ? '只看推薦姿勢' : '查看其他姿勢'}</Text>
         </Pressable>}
         {step === 'pose' && allPoses && <OtherPoseBrowser onSelect={props.onSelectPose} />}
-        {step === 'pose' && !allPoses && suggested.map(pose => {
+        {step === 'pose' && !allPoses && !props.smartPoseGuide?.expanded && suggested.map(pose => {
           const supported = Platform.OS === 'ios'
             ? !isGroupReferencePose(pose.id) && (pose.category === '人物' || Boolean(autoCaptureReferenceArtwork(pose.id)))
             : pose.category === '人物' || Boolean(autoCaptureReferenceJoints(pose.id));
@@ -104,7 +113,7 @@ export function RecommendationPanel(props: Props) {
             <ChevronRight size={18} color={colors.textSecondary} />
           </Pressable>;
         })}
-        {step === 'pose' && !allPoses && !suggested.length && <Pressable accessibilityRole="button" onPress={() => props.onSelectPose('full-body')} style={styles.option}>
+        {step === 'pose' && !allPoses && !props.smartPoseGuide?.expanded && !suggested.length && <Pressable accessibilityRole="button" onPress={() => props.onSelectPose('full-body')} style={styles.option}>
           <PersonStanding size={20} color={colors.primary} />
           <Text style={styles.copyText}>自然站姿</Text>
           <ChevronRight size={18} color={colors.textSecondary} />

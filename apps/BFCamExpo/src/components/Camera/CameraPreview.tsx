@@ -13,6 +13,7 @@ type Props = {
   videoQuality?: VideoQuality;
   remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>;
   cameraRef: React.RefObject<CameraView | null>;
+  onMetering?: (x?: number, y?: number) => void;
   onConfigured: () => void;
   onStopped: () => void;
   onError: (error: Error) => void;
@@ -26,7 +27,7 @@ type Props = {
   previewFilterMatrix: number[];
 };
 
-export function CameraPreview({cameraRef, remoteFocusRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
+export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
   const [cameraStarted, setCameraStarted] = useState(false);
   const [capabilities, setCapabilities] = useState(fallbackCameraCapabilities);
   const [expoZoom, setExpoZoom] = useState(0);
@@ -167,6 +168,7 @@ export function CameraPreview({cameraRef, remoteFocusRef, onConfigured, onStoppe
     }
     const point = {x: x * layout.current.width, y: y * layout.current.height};
     const request = ++focusRequest.current;
+    onMetering?.(x, y);
     setFocusPoint(point);
     setFocusMessage('對焦中…');
     const focus = meteringLocked
@@ -183,7 +185,7 @@ export function CameraPreview({cameraRef, remoteFocusRef, onConfigured, onStoppe
       if (!mounted.current || request !== focusRequest.current) return;
       focusTimer.current = setTimeout(() => {setFocusPoint(null); setFocusMessage('');}, 1500);
     });
-  }, [cameraRef, cameraStarted, capabilities.focusSupported, meteringLocked]);
+  }, [cameraRef, cameraStarted, capabilities.focusSupported, meteringLocked, onMetering]);
   useEffect(() => {
     if (!remoteFocusRef) return;
     remoteFocusRef.current = focusAt;
@@ -194,20 +196,21 @@ export function CameraPreview({cameraRef, remoteFocusRef, onConfigured, onStoppe
   }), [focusAt]);
   const lockGesture = useMemo(() => Gesture.LongPress().minDuration(550).runOnJS(true).onStart(event => {
     if (!cameraStarted || !capabilities.focusSupported || !layout.current.width || !layout.current.height) return;
+    onMetering?.(event.x/layout.current.width, event.y/layout.current.height);
     const request=++focusRequest.current;
     void cameraRef.current?.lockBFCamAsync(event.x/layout.current.width,event.y/layout.current.height,true).then(accepted => {
       if (mounted.current && request===focusRequest.current) {setMeteringLocked(accepted);setFocusMessage(accepted ? '' : '無法鎖定對焦與曝光。');}
     }).catch(() => {if(mounted.current)setFocusMessage('無法鎖定對焦與曝光。');});
-  }), [cameraRef,cameraStarted,capabilities.focusSupported]);
+  }), [cameraRef,cameraStarted,capabilities.focusSupported,onMetering]);
   const exposureGesture = useMemo(() => Gesture.Pan().minPointers(1).maxPointers(1).minDistance(12).runOnJS(true)
-    .onStart(() => {exposureStart.current=exposure;})
+    .onStart(() => {exposureStart.current=exposure; onMetering?.();})
     .onUpdate(event => {
       if(!cameraStarted || !isActive) return;
       const low=capabilities.minimumExposure??0, high=capabilities.maximumExposure??0;
       if(high<=low)return;
       const next=Math.max(low,Math.min(high,exposureStart.current-event.translationY/120));
       setExposure(next); applyExposure(next);
-    }), [applyExposure,cameraStarted,isActive,capabilities,exposure]);
+    }), [applyExposure,cameraStarted,isActive,capabilities,exposure,onMetering]);
   const focusGesture=useMemo(()=>Gesture.Exclusive(lockGesture,tapGesture),[lockGesture,tapGesture]);
   const cameraGesture=useMemo(()=>Gesture.Simultaneous(pinchGesture,focusGesture,exposureGesture),[pinchGesture,focusGesture,exposureGesture]);
 

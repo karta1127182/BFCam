@@ -11,7 +11,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, BookOpen, Layers, Timer, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, SwitchCamera, Video, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, BookOpen, Layers, Timer, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, Sun, SwitchCamera, Video, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
@@ -172,6 +172,9 @@ type Props = {
 
   onToggleFlash: () => void;
 
+  lightingEnabled?: boolean;
+  onLightingOptions?: () => void;
+  onToggleLighting?: () => void;
   onToggleGuide: () => void;
 
   onToggleSilhouette: () => void;
@@ -371,7 +374,10 @@ export function CameraControls(
   );
 
   const tabButton = (label: string, Icon: LucideIcon, action: () => void, selected = false, disabled = false, smart = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action} style={({pressed}) => [styles.tab, isIOS && styles.iosTab, isIOS && selected && styles.iosControlSelected, pressed && styles.pressedControl, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action}
+      onLongPress={action === props.onToggleLighting ? props.onLightingOptions : undefined}
+      accessibilityHint={action === props.onToggleLighting ? '長按選擇光線提示模式' : undefined}
+      style={({pressed}) => [styles.tab, isIOS && styles.iosTab, isIOS && selected && styles.iosControlSelected, pressed && styles.pressedControl, disabled && styles.disabled]}>
       <View style={smart ? [styles.smartIconContainer, selected && styles.smartIconActive] : styles.tabIcon}>
       <Icon size={smart ? 20 : 21} color={selected ? colors.primary : colors.textSecondary} strokeWidth={1.8} />
       </View>
@@ -770,6 +776,7 @@ export function CameraControls(
 
 
           {!isIOS && tabButton('濾鏡', SlidersHorizontal, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
+          {props.onToggleLighting && tabButton('光線', Sun, props.onToggleLighting, props.lightingEnabled, smartDisabled)}
           {tabButton(
             '情境', Images,
             () =>
@@ -949,7 +956,7 @@ export function CameraControls(
           </View>
           {shutter}
           <View pointerEvents="box-none" style={styles.landscapeFlip}>
-            {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing || props.isDetecting)}
+            {cameraAction('翻轉', SwitchCamera, props.onFlip, false, props.isCapturing)}
           </View>
         </View>
         <View style={[styles.landscapeRail, {
@@ -971,6 +978,7 @@ export function CameraControls(
               <Aperture size={16} color={colors.primarySoft} />
               <CameraControlLabel text={smartLabel} visible width={46} />
             </Pressable>
+            {props.onToggleLighting && tabButton('光線', Sun, props.onToggleLighting, props.lightingEnabled, smartDisabled)}
             {landscapeTabs.map(([label, Icon, tab]) => {
               const selected = Boolean(landscapeToolsVisible && panel === tab);
               return <Pressable key={tab} accessibilityRole="button" accessibilityLabel={label}
@@ -1013,7 +1021,7 @@ export function CameraControls(
           style={
             [styles.shutterRow, isIOS && styles.iosShutterRow]
           }>
-          {isIOS ? props.remoteControl ? (remoteVideoAction ?? <View style={{width: 44}} pointerEvents="none" />) : cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing || props.isDetecting)
+          {isIOS ? props.remoteControl ? (remoteVideoAction ?? <View style={{width: 44}} pointerEvents="none" />) : cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing)
           : cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
             props.flashEnabled ? Zap : ZapOff,

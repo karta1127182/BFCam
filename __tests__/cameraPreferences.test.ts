@@ -7,6 +7,12 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 describe('camera preferences', () => {
+  it('restores only recognized smart pose style preferences', () => {
+    expect(parseCameraPreferences({}).poseRecommendationStyle).toBe('any');
+    expect(parseCameraPreferences({poseRecommendationStyle: 'feminine'}).poseRecommendationStyle).toBe('feminine');
+    expect(parseCameraPreferences({poseRecommendationStyle: 'other'}).poseRecommendationStyle).toBe('any');
+  });
+
   it('restores valid saved selections', () => {
     expect(parseCameraPreferences({
       templateId: 'diagonal',
@@ -59,4 +65,22 @@ test('coalesces slider updates and saves the latest preference on an immediate f
     await flushCameraPreferencesSave();
     jest.useRealTimers();
   }
+});
+
+test('lighting is opt-in and preserves the introduction separately from the switch', () => {
+  expect(parseCameraPreferences({})).toMatchObject({lightingEnabled: false, lightingIntroduced: false});
+  expect(parseCameraPreferences({lightingEnabled: 'true'}).lightingEnabled).toBe(false);
+  expect(parseCameraPreferences({lightingEnabled: true, lightingIntroduced: true})).toMatchObject({
+    lightingEnabled: true, lightingIntroduced: true,
+  });
+  expect(parseCameraPreferences({lightingEnabled: false, lightingIntroduced: true})).toMatchObject({
+    lightingEnabled: false, lightingIntroduced: true,
+  });
+});
+
+test('exposure-only preference is opt-in and retained even while guidance is off', () => {
+  expect(parseCameraPreferences({}).exposureWarningsOnly).toBe(false);
+  expect(parseCameraPreferences({lightingEnabled: false, exposureWarningsOnly: true})).toMatchObject({
+    lightingEnabled: false, exposureWarningsOnly: true,
+  });
 });

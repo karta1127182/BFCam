@@ -1,3 +1,4 @@
+import type {PoseStyle} from '../utils/smartPoseRecommendation';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {filters} from '../filters';
 import {guidedScenes} from '../scenarios/guidedCapture';
@@ -12,6 +13,10 @@ export const CAMERA_PREFERENCES_KEY = '@bfcam/camera-preferences/v1';
 export type RecordingResolution = '720p' | '1080p';
 
 export type CameraPreferences = {
+  poseRecommendationStyle: PoseStyle;
+  exposureWarningsOnly: boolean;
+  lightingEnabled: boolean;
+  lightingIntroduced: boolean;
   recordingResolution: RecordingResolution;
   foodComposition?: FoodComposition | null;
   version: 1;
@@ -28,6 +33,10 @@ export type CameraPreferences = {
 
 export const defaultCameraPreferences: CameraPreferences = {
   version: 1,
+  poseRecommendationStyle: 'any',
+  exposureWarningsOnly: false,
+  lightingEnabled: false,
+  lightingIntroduced: false,
   recordingResolution: '1080p',
   templateId: compositionTemplates[0].id,
   pose: compositionTemplates[0].silhouette.variant,
@@ -61,6 +70,11 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
     ?? guidedScenes.find(item => item.id === input.activeScenarioId);
   return {
     version: 1,
+    poseRecommendationStyle: input.poseRecommendationStyle === 'masculine' || input.poseRecommendationStyle === 'feminine'
+      ? input.poseRecommendationStyle : defaultCameraPreferences.poseRecommendationStyle,
+    exposureWarningsOnly: input.exposureWarningsOnly === true,
+    lightingEnabled: input.lightingEnabled === true,
+    lightingIntroduced: input.lightingIntroduced === true,
     recordingResolution: input.recordingResolution === '720p' ? '720p' : defaultCameraPreferences.recordingResolution,
     templateId: template?.id ?? defaultCameraPreferences.templateId,
     pose: selectedPose?.id ?? template?.silhouette.variant ?? defaultCameraPreferences.pose,

@@ -35,6 +35,8 @@ export type NativePeoplePoseResult = {
 
 export type NativeFacePoint = {x: number; y: number};
 export type NativeDetectedFace = {
+  pitchAngle?: number;
+  rollAngle?: number;
   yawAngle?: number;
   bounds: {x: number; y: number; width: number; height: number};
   landmarks: Record<string, NativeFacePoint>;

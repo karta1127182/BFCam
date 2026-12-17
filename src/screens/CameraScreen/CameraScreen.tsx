@@ -1,3 +1,6 @@
+import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
+import {analysisNow, compositionAnalysisUnavailable, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
+import {LightingGuide, LightingNotice} from '../../components/Camera/LightingGuide';
 import {Vibration} from 'react-native';
 import {supportsLineAlignment} from '../../utils/compositionAlignment';
 import {decodeCompositionFrame} from '../../utils/compositionFrame';
@@ -15,6 +18,7 @@ import {CameraPermission} from '../../components/Camera/CameraPermission';
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -96,6 +100,8 @@ import {createSmartCompositionResetState, createSmartCompositionRuntime, resetSm
 import {compositionPlacementForPose} from '../../utils/posePlacement';
 import {autoCaptureCompositionMinimum, scoreFaceComposition} from '../../utils/compositionScore';
 
+const sceneAnalysisGate = createAnalysisGate(__DEV__);
+
 export function CameraScreen() {
   const [remoteSession] = useState(createRemoteCameraSession);
   const remote = useSyncExternalStore(remoteSession.subscribeControls, remoteSession.getControls);
@@ -130,6 +136,47 @@ export function CameraScreen() {
   const permissionRequestedRef = useRef(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const recordFromShutter = useRef(false);
+  const [exposureWarningsOnly, setExposureWarningsOnly] = useState(false);
+  const [lightingEnabled, setLightingEnabled] = useState(false);
+  const [meteringRevision, setMeteringRevision] = useState(0);
+  const [meterPoint, setMeterPoint] = useState<{x: number; y: number}>();
+  const resetMetering = useCallback((x?: number, y?: number) => {
+    if (x !== undefined && y !== undefined) setMeterPoint({x, y});
+    setMeteringRevision(value => value + 1);
+  }, []);
+  const [lightingIntroduced, setLightingIntroduced] = useState(false);
+  const [scoreHeight, setScoreHeight] = useState(50);
+  const [lightingUnavailableVisible, setLightingUnavailableVisible] = useState(false);
+  useEffect(() => {
+    if (!lightingUnavailableVisible) return;
+    const timeout = setTimeout(() => setLightingUnavailableVisible(false), 2200);
+    return () => clearTimeout(timeout);
+  }, [lightingUnavailableVisible]);
+  const toggleLighting = () => {
+    setLightingUnavailableVisible(false);
+    if (!lightingEnabled && !lightingIntroduced) {
+      Alert.alert('光線', '提示會顯示在取景畫面上方。點選人臉可指定主角，長按光線可切換模式。');
+      setLightingIntroduced(true);
+    }
+    setLightingEnabled(!lightingEnabled);
+  };
+  const showLightingOptions = () => {
+    const selectMode = (warningsOnly: boolean) => {
+      setExposureWarningsOnly(warningsOnly);
+      setLightingIntroduced(true);
+      setLightingUnavailableVisible(false);
+      setLightingEnabled(true);
+    };
+    Alert.alert('光線', exposureWarningsOnly ? '目前只提示全畫面曝光問題。' : '人像與場景模式可點選人臉，優先判斷該人物的光線。', [
+      {text: '人像與場景', onPress: () => selectMode(false)},
+      {text: '僅曝光警告', onPress: () => selectMode(true)},
+      {text: '取消', style: 'cancel'},
+    ]);
+  };
+  const lightingUnavailable = useCallback(() => {
+    setLightingEnabled(false);
+    setLightingUnavailableVisible(true);
+  }, []);
   const [recordingResolution, setRecordingResolution] = useState(defaultCameraPreferences.recordingResolution);
   const [videoMode, setVideoMode] = useState<{audio: boolean} | null>(null);
   const landscapePhoto = Platform.OS === 'android' && window.width > window.height && !videoMode;
@@ -234,6 +281,8 @@ export function CameraScreen() {
   const [overlayOpacity, setOverlayOpacity] = useState(0.4);
   const [templateIndex, setTemplateIndex] = useState(0);
   const [compositionMirrored, setCompositionMirrored] = useState(false);
+  const [selectedSmartPose, setSelectedSmartPose] = useState<SilhouetteDefinition['variant'] | null>(null);
+  const [poseRecommendationStyle, setPoseRecommendationStyle] = useState(defaultCameraPreferences.poseRecommendationStyle);
   const [poseMirrored, setPoseMirrored] = useState(false);
   const [silhouetteAnchor, setSilhouetteAnchor] = useState(() => ({
     x: compositionTemplates[0].silhouette.x,
@@ -286,10 +335,26 @@ export function CameraScreen() {
     setAutoCountdown(0);
   }, []);
   const [sceneDetectionNotice, setSceneDetectionNotice] = useState('');
-  const smartAnalysisRequestRef = useRef(0);
+  const sceneAnalysis = useRef<ReturnType<typeof sceneAnalysisGate.start>>(undefined);
+  const cancelSceneAnalysis = useCallback(() => {
+    sceneAnalysis.current?.revoke();
+    sceneAnalysis.current = undefined;
+  }, []);
+  const expireTracking = useCallback(() => {
+    setDetectedFaces(faces => faces.length ? [] : faces);
+    setSmartHint('');
+    clearAutoCountdown();
+  }, [clearAutoCountdown]);
+  const liveGuidance = useMemo(() => createGuidanceExpiry(expireTracking), [expireTracking]);
+  const sceneGuidance = useMemo(() => createGuidanceExpiry(() =>
+    setSmartGeometry(value => value?.pose ? (value.edges.length ? {...value, pose: null} : null) : value)), []);
 
   const resetSmartComposition = useCallback(() => {
-    smartAnalysisRequestRef.current++;
+    setSelectedSmartPose(null);
+    cancelSceneAnalysis();
+    liveGuidance.clear();
+    sceneGuidance.clear();
+    setIsDetecting(false);
     resetSmartCompositionRuntime(smartCompositionRuntimeRef.current);
     const reset = createSmartCompositionResetState();
     setSmartCompositionActive(reset.smartCompositionActive);
@@ -304,7 +369,7 @@ export function CameraScreen() {
     setSmartHint(reset.smartHint);
     setSceneDetectionNotice(reset.sceneDetectionNotice);
     setSilhouetteLocked(reset.silhouetteLocked);
-  }, [clearAutoCountdown]);
+  }, [cancelSceneAnalysis, clearAutoCountdown, liveGuidance, sceneGuidance]);
 
   const [pendingPhotoPath, setPendingPhotoPath] =
     useState<string | null>(null);
@@ -329,7 +394,7 @@ export function CameraScreen() {
     setPendingPhotoPath(null);
   }, [importedPhotoPath, pendingPhotoPath, removeTemporaryJpeg]);
   const openPhotoLibrary = async () => {
-    if (!photoPicker || captureLock.current || isDetecting) return;
+    if (!photoPicker || captureLock.current) return;
     captureLock.current = true;
     clearAutoCountdown();
     try {
@@ -527,6 +592,10 @@ export function CameraScreen() {
         setSilhouetteAnchor({x: hydratedTemplate.silhouette.x, y: hydratedTemplate.silhouette.y});
 
         setPose(preferences.pose);
+        setPoseRecommendationStyle(preferences.poseRecommendationStyle);
+        setExposureWarningsOnly(preferences.exposureWarningsOnly);
+        setLightingEnabled(preferences.lightingEnabled);
+        setLightingIntroduced(preferences.lightingIntroduced);
         setRecordingResolution(preferences.recordingResolution);
 
         setFilterIndex(
@@ -573,6 +642,10 @@ export function CameraScreen() {
 
     scheduleCameraPreferencesSave({
       version: 1,
+      poseRecommendationStyle,
+      exposureWarningsOnly,
+      lightingEnabled,
+      lightingIntroduced,
       recordingResolution,
 
       templateId:
@@ -599,8 +672,11 @@ export function CameraScreen() {
     followZoom,
     guideVisible,
     overlayOpacity,
-    pose,
+    pose, poseRecommendationStyle,
     preferencesHydrated,
+    exposureWarningsOnly,
+    lightingEnabled,
+    lightingIntroduced,
     recordingResolution,
     silhouetteVisible,
     templateIndex,
@@ -628,7 +704,8 @@ export function CameraScreen() {
       const active = state === 'active';
       setAppActive(active);
       if (!active) {
-        smartAnalysisRequestRef.current++;
+        cancelSceneAnalysis();
+        setIsDetecting(false);
         readyRef.current = false;
         setCameraReady(false);
         setFlashEnabled(false);
@@ -637,7 +714,7 @@ export function CameraScreen() {
       }
     });
     return () => subscription.remove();
-  }, []);
+  }, [cancelSceneAnalysis]);
 
   const minimumZoom = zoomCapabilities?.minimum ?? device?.minZoom ?? 1;
 
@@ -666,10 +743,119 @@ export function CameraScreen() {
     setZoom(target / zoomDisplayFactor);
   }, [cameraReady, setZoom, telephotoActive, zoomDisplayFactor]);
 
+  const localCamera = !remote;
+  useLayoutEffect(() => {
+    setIsDetecting(false);
+    expireTracking();
+    setSmartGeometry(null);
+    smartCompositionRuntimeRef.current.tracking = createLiveComposition();
+    return () => {
+      cancelSceneAnalysis();
+      liveGuidance.clear();
+      sceneGuidance.clear();
+    };
+  }, [appActive, cameraReady, cameraRestartRequest, cancelSceneAnalysis, device?.id, expireTracking, landscapePhoto,
+    liveGuidance, pendingPhotoPath, position, localCamera, sceneGuidance, videoMode, viewfinderSize.width, viewfinderSize.height, zoomLevel]);
+
   const zoomOptions = useMemo(() => cameraZoomOptions(minimumZoom, maximumZoom, zoomDisplayFactor), [maximumZoom, minimumZoom, zoomDisplayFactor]);
 
   const baseTemplate = useMemo(() => orientComposition(compositionTemplates[templateIndex], compositionMirrored),
     [templateIndex, compositionMirrored]);
+
+  const smartPoseGuide = useSmartPoseGuide({
+    available: Platform.OS === 'android' && localCamera && cameraReady && appActive && smartCompositionActive &&
+      recommendedPosePersonCount !== null && !videoMode && !pendingPhotoPath && !trial.plansVisible &&
+      (!landscapePhoto || (landscapeToolsVisible && !recommendations.length)),
+    session: `${device?.id}/${cameraRestartRequest}/${position}/${zoomLevel}/${viewfinderSize.width}/${viewfinderSize.height}`,
+    target: {...baseTemplate.silhouette, scale: baseTemplate.subjectScale},
+    style: poseRecommendationStyle,
+    setStyle: setPoseRecommendationStyle,
+  });
+  const {active: sampleRecommendationPose, observe: observeRecommendationPose, unavailable: pauseRecommendationPose} = smartPoseGuide;
+  const smartPoseFitSelected = selectedSmartPose === pose && smartCompositionActive && usesSelectedPose;
+  const smartPoseFitActive = smartPoseFitSelected && silhouetteVisible && silhouetteLocked && localCamera && appActive && cameraReady && !videoMode && !pendingPhotoPath;
+  const {canMeasure: canMeasureSmartPose, aligned: smartPoseAligned, observe: observeSelectedSmartPose, reset: clearSelectedSmartPoseMatch} =
+    useSelectedSmartPoseMatch(smartPoseFitActive ? selectedSmartPose : null,
+      `${device?.id}/${position}/${viewfinderSize.width}/${viewfinderSize.height}/${zoomLevel}`,
+      poseMirrored, normalizeRotation((baseTemplate.silhouette.rotation ?? 0) + silhouetteRotationOffset));
+  const sampleSelectedSmartPose = smartPoseFitActive && canMeasureSmartPose;
+  useLayoutEffect(() => {
+    if (!sampleRecommendationPose && !sampleSelectedSmartPose) return;
+    let stopped = false;
+    let current: ReturnType<typeof sceneAnalysisGate.start>;
+    const sample = async () => {
+      const camera = cameraPreviewRef.current;
+      if (!camera || stopped || current || !readyRef.current || captureLock.current) return;
+      const job = sceneAnalysisGate.start(liveAnalysisTimeout, () => {
+        if (sampleRecommendationPose) pauseRecommendationPose('paused');
+        clearSelectedSmartPoseMatch();
+      });
+      if (!job) {
+        if (sceneAnalysisGate.unavailable && sampleRecommendationPose) pauseRecommendationPose('paused');
+        return;
+      }
+      current = job;
+      let path: string | undefined;
+      let failed = false;
+      const capturedAt = analysisNow();
+      try {
+        const image = await camera.takeSnapshot();
+        let width: number;
+        let height: number;
+        try {
+          if (!job.canPublish()) return;
+          const scale = Math.min(1, 768 / Math.max(image.width, image.height));
+          width = Math.max(1, Math.round(image.width * scale));
+          height = Math.max(1, Math.round(image.height * scale));
+          const thumbnail = await image.resizeAsync(width, height);
+          try {
+            if (!job.canPublish()) return;
+            path = await thumbnail.saveToTemporaryFileAsync('jpg', 80);
+          } finally { thumbnail.dispose(); }
+        } finally { image.dispose(); }
+        if (!job.canPublish()) return;
+        const uri = `file://${path}`;
+        const [poseSample, faceSample] = await Promise.allSettled([
+          detectPose(uri),
+          Promise.resolve().then(() => imageFaceDetector.detectFaces(uri)),
+        ]);
+        if (!job.canPublish()) return;
+        if (poseSample.status === 'rejected') {
+          failed = true;
+          if (sampleRecommendationPose) pauseRecommendationPose('paused');
+          clearSelectedSmartPoseMatch();
+          return;
+        }
+        const seenFaces = faceSample.status === 'fulfilled' ? faceSample.value.length : null;
+        const observation = {
+          capturedAt, width, height, front: position === 'front',
+          people: seenFaces === 0 && poseSample.value ? null : seenFaces,
+          landmarks: poseSample.value?.landmarks ?? [],
+        };
+        if (sampleRecommendationPose) observeRecommendationPose(observation);
+        if (sampleSelectedSmartPose) observeSelectedSmartPose(observation);
+      } catch {
+        failed = true;
+        if (job.canPublish()) {
+          if (sampleRecommendationPose) pauseRecommendationPose('paused');
+          clearSelectedSmartPoseMatch();
+        }
+      } finally {
+        if (path) removeTemporaryJpeg(path);
+        job.finish(failed);
+        if (current === job) current = undefined;
+      }
+    };
+    void sample();
+    const timer = setInterval(() => {void sample();}, 400);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      current?.revoke();
+    };
+  }, [sampleRecommendationPose, sampleSelectedSmartPose, observeRecommendationPose, pauseRecommendationPose, observeSelectedSmartPose,
+    clearSelectedSmartPoseMatch, device?.id, cameraRestartRequest,
+    position, zoomLevel, viewfinderSize.width, viewfinderSize.height, imageFaceDetector, removeTemporaryJpeg]);
 
   const selectedPose =
     poseCatalog.find(item => item.id === pose) ??
@@ -720,24 +906,29 @@ export function CameraScreen() {
   const onLineAligned = useCallback(() => Vibration.vibrate(16), []);
   const lineGuide = useCompositionEdgeGuide(lineGuideActive, templateIndex);
   const showEdgeGuide = edgeGuideVisible || Boolean(autoCountdown && smartCompositionActive && !videoMode && appActive && !pendingPhotoPath);
-  const edgeAlignment = autoCountdown ? {direction: 'aligned' as const, strength: 0}
+  const framingAlignment = autoCountdown ? {direction: 'aligned' as const, strength: 0}
     : alignmentFromFramingHint(smartHint) ?? lineGuide.alignment;
+  const edgeAlignment = smartPoseFitSelected && framingAlignment?.direction === 'aligned' && !smartPoseAligned
+    ? null : framingAlignment;
   const updateLineGuide = lineGuide.update;
   const showLineScan = lineGuide.showScan;
-  useEffect(() => {
+  useLayoutEffect(() => {
+    updateLineGuide(null);
     if (!edgeGuideVisible) return;
     let cancelled = false;
     let sampling = false;
     const sample = async () => {
       if (sampling || captureLock.current) return;
       sampling = true;
+      const capturedAt = analysisNow();
       try {
         const encoded = await samplePreviewJpeg(128, 90);
-        if (cancelled || !encoded) return;
+        if (cancelled) return;
+        if (!encoded) { updateLineGuide(null); return; }
         const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
         try {
           const frame = decodeCompositionFrame(data);
-          if (!cancelled) updateLineGuide(frame);
+          if (!cancelled) updateLineGuide(frame, false, capturedAt);
         } finally {data.dispose();}
       } catch {
         if (!cancelled) updateLineGuide(null);
@@ -749,7 +940,8 @@ export function CameraScreen() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [edgeGuideVisible, updateLineGuide, samplePreviewJpeg, position]);
+  }, [edgeGuideVisible, updateLineGuide, samplePreviewJpeg, position, device?.id, landscapePhoto,
+    viewfinderSize.width, viewfinderSize.height, zoomLevel]);
 
   const sampleFilterPreview = useCallback(async () => {
     const encoded = await samplePreviewJpeg(240, 85);
@@ -759,21 +951,41 @@ export function CameraScreen() {
     finally { data.dispose(); }
   }, [samplePreviewJpeg]);
 
-  // Shares the capture lock with shutter and smart composition; never exports these samples.
   const checkCoachingPose = useCallback(async () => {
     if (!readyRef.current || captureLock.current) return undefined;
-    captureLock.current = true;
+    const job = sceneAnalysisGate.start(sceneAnalysisTimeout, () => {}, true, false);
+    if (!job) return undefined;
     try {
-      const photo = await photoOutput.capturePhoto({flashMode: 'off'}, {});
+      captureLock.current = true;
+      let photo: Awaited<ReturnType<typeof photoOutput.capturePhoto>>;
       try {
+        photo = await photoOutput.capturePhoto({flashMode: 'off', enableShutterSound: false}, {});
+      } finally {
+        captureLock.current = false;
+      }
+      let path: string;
+      try {
+        if (!job.canPublish()) return undefined;
         const image = await photo.toImageAsync();
         try {
-          const path = await image.saveToTemporaryFileAsync('jpg', 85);
-          try { return await detectPose(path); }
-          finally { removeTemporaryJpeg(path); }
-        } finally {image.dispose();}
-      } finally {photo.dispose();}
-    } finally {captureLock.current = false;}
+          if (!job.canPublish()) return undefined;
+          path = await image.saveToTemporaryFileAsync('jpg', 85);
+        } finally {
+          image.dispose();
+        }
+      } finally {
+        photo.dispose();
+      }
+      try {
+        if (!job.canPublish()) return undefined;
+        const poseResult = await detectPose(path);
+        return job.canPublish() ? poseResult : undefined;
+      } finally {
+        removeTemporaryJpeg(path);
+      }
+    } finally {
+      job.finish();
+    }
   }, [photoOutput, removeTemporaryJpeg]);
 
   /**
@@ -818,6 +1030,7 @@ export function CameraScreen() {
       const photo =
         await photoOutput.capturePhoto(
           {
+            enableShutterSound: Platform.OS === 'android' ? false : undefined,
             flashMode:
               flashEnabled && device?.hasFlash
                 ? 'on'
@@ -901,6 +1114,8 @@ export function CameraScreen() {
     }
 
     const trackedFace = tracked.subject && tracked.confidence >= .6 ? tracked.subject : null;
+    if (trackingFaces.length > 0) liveGuidance.refresh(analysisNow());
+    else liveGuidance.clear();
     const facesForScore = trackedFace ? [trackedFace] : [];
     const score = scoreFaceComposition(position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore, baseTemplate, runtime.previousFramingHint);
     runtime.previousFramingHint = trackingFaces.length === 1 ? score?.hint ?? '' : '';
@@ -940,7 +1155,7 @@ export function CameraScreen() {
     setAutoCaptureEnabled(false);
     void capture();
   }, [androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
-    isCapturing, isDetecting, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
+    isCapturing, isDetecting, liveGuidance, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
     smartCompositionActive, trial.plansVisible, videoGuides, videoMode, videoTrackingAvailable]);
 
   useEffect(() => {
@@ -1095,9 +1310,18 @@ export function CameraScreen() {
       return;
     }
 
+    const job = sceneAnalysisGate.start(sceneAnalysisTimeout, () => {
+      setIsDetecting(false);
+      setSceneDetectionNotice(compositionAnalysisUnavailable);
+    }, true);
+    if (!job) {
+      if (!sceneAnalysis.current?.canPublish()) setSceneDetectionNotice(compositionAnalysisUnavailable);
+      return;
+    }
+    sceneAnalysis.current = job;
+    setSelectedSmartPose(null);
+    setSceneDetectionNotice('');
     if (landscapePhoto) setLandscapeToolsVisible(true);
-    const requestId = ++smartAnalysisRequestRef.current;
-    captureLock.current = true;
 
     setFoodComposition(null);
     setSmartGeometry(null);
@@ -1107,189 +1331,194 @@ export function CameraScreen() {
     setRecommendations([]);
     setRecommendedPosePersonCount(null);
     resetSmartCompositionRuntime(smartCompositionRuntimeRef.current);
+    liveGuidance.clear();
+    sceneGuidance.clear();
     setIsDetecting(true);
 
+    let path: string | undefined;
+    let failed = false;
     try {
-      const photo =
-        await photoOutput.capturePhoto(
-          {
-            flashMode: 'off',
-          },
-          {},
-        );
-
+      if (__DEV__) await debugCompositionAnalysis();
+      if (!job.canPublish() || !readyRef.current || captureLock.current) return;
+      const capturedAt = analysisNow();
+      captureLock.current = true;
+      let photo: Awaited<ReturnType<typeof photoOutput.capturePhoto>>;
       try {
-        const oriented =
-          await photo.toImageAsync();
-
-        let path: string | undefined;
+        photo = await photoOutput.capturePhoto({flashMode: 'off', enableShutterSound: false}, {});
+      } finally {
+        captureLock.current = false;
+      }
+      let imageSize: {width: number; height: number};
+      try {
+        if (!job.canPublish()) return;
+        const oriented = await photo.toImageAsync();
         try {
+          if (!job.canPublish()) return;
+          imageSize = {width: oriented.width, height: oriented.height};
           path = await oriented.saveToTemporaryFileAsync('jpg', 90);
-
-          if (requestId !== smartAnalysisRequestRef.current) return;
-          const [
-            facesResult,
-            poseResult,
-            labelsResult,
-            objectsResult,
-            geometryResult,
-            gravityResult,
-          ] = await Promise.allSettled([
-            imageFaceDetector.detectFaces(
-              `file://${path}`,
-            ),
-
-            detectPose(
-              `file://${path}`,
-            ),
-            detectImageLabels(
-              `file://${path}`,
-            ),
-            detectSceneObjects(`file://${path}`),
-            sampleGeometry(`file://${path}`),
-            readFoodGravity(),
-          ]);
-
-          if (requestId !== smartAnalysisRequestRef.current) return;
-          const faces =
-            facesResult.status === 'fulfilled'
-              ? facesResult.value
-              : [];
-
-          const bounds =
-            faces.map(face => face.bounds);
-
-          const nextPose =
-            poseResult.status === 'fulfilled'
-              ? poseResult.value
-              : null;
-
-          const labelDetection = labelsResult.status === 'fulfilled'
-            ? labelsResult.value
-            : {status: 'failed' as const, labels: [], message: '場景辨識失敗，人物智慧構圖仍可使用'};
-          const labels = labelDetection.labels;
-          const objectDetection = objectsResult.status === 'fulfilled' ? objectsResult.value : {status: 'failed', objects: []};
-          setSceneDetectionNotice([
-            labelDetection.status === 'available' ? '' : labelDetection.message,
-            objectDetection.status === 'available' ? '' : '景物位置辨識暫不可用，本次提供基本構圖建議',
-          ].filter(Boolean).join('；'));
-          const geometryImage = geometryResult.status === 'fulfilled' ? geometryResult.value : null;
-          showLineScan(geometryImage, position === 'front');
-          const skeleton = detectedSkeleton(nextPose);
-          const normalizedFaces = normalizeFaceBounds(bounds, oriented.width, oriented.height);
-          const personPoints = [
-            ...normalizedFaces.map(face => ({x: face.x + face.width / 2, y: face.y + face.height / 2})),
-            ...(skeleton?.landmarks.filter(point => point.confidence >= .55) ?? []),
-          ];
-          const sceneObjects = objectDetection.objects.filter(object =>
-            !object.labels.some(label => /^(person|people|man|woman|boy|girl)$/i.test(label.text))
-            && !personPoints.some(point => point.x >= object.x && point.x <= object.x + object.width
-              && point.y >= object.y && point.y <= object.y + object.height));
-          const edges = geometryImage ? traceObjectEdges(geometryImage, sceneObjects) : [];
-          const geometry = skeleton || edges.length
-            ? {width: oriented.width, height: oriented.height, pose: skeleton, edges} : null;
-          const nextRecommendations = buildSubjectRecommendations({
-            faces: bounds, width: oriented.width, height: oriented.height,
-            pose: nextPose, labels, objects: objectDetection.objects, mirrored: position === 'front',
-            geometryImage,
-            cameraGravityZ: gravityResult.status === 'fulfilled' ? gravityResult.value : null,
-            faceAngles: faces.length === 1 ? {yaw: faces[0].yawAngle} : undefined,
-          });
-          if (!nextRecommendations.length && geometry) {
-            nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖', reason: '請依構圖參考線調整取景'});
-          }
-          if (landscapePhoto && !nextRecommendations.length) {
-            nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖',
-              reason: '可先安排站位，讓人物入鏡後再對齊。', showSilhouette: false});
-          }
-          setSmartGeometry(geometry);
-          setSmartGeometryVisible(!landscapePhoto);
-
-          const allowLateFace = Platform.OS === 'android';
-          smartCompositionRuntimeRef.current.faceTracking = !landscapePhoto && (allowLateFace || normalizedFaces.length === 1)
-            && nextRecommendations[0]?.showSilhouette !== false
-            && !nextRecommendations[0]?.pose.startsWith('person-with-');
-          const project = makeCoverProjection(oriented, viewfinderSize);
-          const previewFaces = normalizedFaces.flatMap(face => {
-            const topLeft = project(face);
-            const bottomRight = project({x: face.x + face.width, y: face.y + face.height});
-            const x = Math.max(0, topLeft.x);
-            const y = Math.max(0, topLeft.y);
-            const width = Math.min(1, bottomRight.x) - x;
-            const height = Math.min(1, bottomRight.y) - y;
-            return width > 0 && height > 0 ? [{x, y, width, height}] : [];
-          });
-          setDetectedFaces(previewFaces);
-
-          const displayFaces = position === 'front' ? mirrorFaceBounds(previewFaces) : previewFaces;
-          const displayPose = nextPose && {...nextPose, landmarks: nextPose.landmarks.map(point => {
-            const {x, y} = project(point);
-            return {...point, x: position === 'front' ? 1 - x : x, y};
-          })};
-          setSmartHint(previewFaces.length || displayPose
-            ? compositionGuidance(displayFaces, displayPose, nextRecommendations[0]?.silhouette)
-            : '請依構圖參考線調整取景');
-          smartCompositionRuntimeRef.current.tracking = createLiveComposition();
-
-          setRecommendations(
-            nextRecommendations,
-          );
-
-          const best = nextRecommendations[0];
-          if (best && !landscapePhoto) {
-            setTemplateIndex(best.templateIndex);
-            const pair = best.pose.startsWith('person-with-');
-            setSmartGeometryVisible(best.showSilhouette !== false);
-            setSmartReferencePose(pair);
-            if (pair) setPose(best.pose);
-            setCompositionMirrored(Boolean(best.mirrorComposition));
-            const bestTemplate = orientComposition(compositionTemplates[best.templateIndex], best.mirrorComposition);
-            setSilhouetteAnchor({x: bestTemplate.silhouette.x, y: bestTemplate.silhouette.y});
-            smartCompositionRuntimeRef.current.liveSilhouette = best.silhouette ?? null;
-            setSilhouetteRotationOffset(0);
-            setGuideVisible(true);
-            setSilhouetteResetKey(value => value + 1);
-          }
-
-          if (
-            !nextRecommendations.length &&
-            !nextPose
-          ) {
-            if (!allowLateFace) {
-              resetSmartComposition();
-              Alert.alert(
-                '尚未辨識拍攝主題',
-                '請讓人物、風景或其他主體清楚出現在畫面中，再重新分析；也可以手動選擇構圖。',
-              );
-              return;
-            }
-            setGuideVisible(true);
-          }
-
-          setSilhouetteLocked(true);
-          setRecommendedPosePersonCount(landscapePhoto ? Math.max(normalizedFaces.length, nextPose ? 1 : 0) : normalizedFaces.length);
-          setSmartCompositionActive(true);
         } finally {
-          if (path) removeTemporaryJpeg(path);
           oriented.dispose();
         }
       } finally {
         photo.dispose();
       }
-    } catch (error) {
-      if (requestId !== smartAnalysisRequestRef.current) return;
-      resetSmartComposition();
-      if (recoverCaptureError(error)) return;
 
-      Alert.alert(
-        '無法偵測',
-        friendlyCameraError(error, '請稍後再試。'),
+      if (!job.canPublish()) return;
+      const uri = `file://${path}`;
+      const [
+        facesResult,
+        poseResult,
+        labelsResult,
+        objectsResult,
+        geometryResult,
+        gravityResult,
+      ] = await Promise.allSettled([
+        Promise.resolve().then(() => imageFaceDetector.detectFaces(uri)),
+        detectPose(uri),
+        detectImageLabels(uri),
+        detectSceneObjects(uri),
+        sampleGeometry(uri),
+        readFoodGravity(),
+      ]);
+
+      if (!job.canPublish()) return;
+      const faces =
+        facesResult.status === 'fulfilled'
+          ? facesResult.value
+          : [];
+
+      const bounds =
+        faces.map(face => face.bounds);
+
+      const nextPose =
+        poseResult.status === 'fulfilled'
+          ? poseResult.value
+          : null;
+
+      const labelDetection = labelsResult.status === 'fulfilled'
+        ? labelsResult.value
+        : {status: 'failed' as const, labels: [], message: '場景辨識失敗，人物智慧構圖仍可使用'};
+      const labels = labelDetection.labels;
+      const objectDetection = objectsResult.status === 'fulfilled' ? objectsResult.value : {status: 'failed', objects: []};
+      setSceneDetectionNotice([
+        labelDetection.status === 'available' ? '' : labelDetection.message,
+        objectDetection.status === 'available' ? '' : '景物位置辨識暫不可用，本次提供基本構圖建議',
+      ].filter(Boolean).join('；'));
+      const geometryImage = geometryResult.status === 'fulfilled' ? geometryResult.value : null;
+      showLineScan(geometryImage, position === 'front');
+      const skeleton = detectedSkeleton(nextPose);
+      const normalizedFaces = normalizeFaceBounds(bounds, imageSize.width, imageSize.height);
+      const personPoints = [
+        ...normalizedFaces.map(face => ({x: face.x + face.width / 2, y: face.y + face.height / 2})),
+        ...(skeleton?.landmarks.filter(point => point.confidence >= .55) ?? []),
+      ];
+      const sceneObjects = objectDetection.objects.filter(object =>
+        !object.labels.some(label => /^(person|people|man|woman|boy|girl)$/i.test(label.text))
+        && !personPoints.some(point => point.x >= object.x && point.x <= object.x + object.width
+          && point.y >= object.y && point.y <= object.y + object.height));
+      const edges = geometryImage ? traceObjectEdges(geometryImage, sceneObjects) : [];
+      const geometry = skeleton || edges.length
+        ? {width: imageSize.width, height: imageSize.height, pose: skeleton, edges} : null;
+      const nextRecommendations = buildSubjectRecommendations({
+        faces: bounds, width: imageSize.width, height: imageSize.height,
+        pose: nextPose, labels, objects: objectDetection.objects, mirrored: position === 'front',
+        geometryImage,
+        cameraGravityZ: gravityResult.status === 'fulfilled' ? gravityResult.value : null,
+        faceAngles: faces.length === 1 ? {yaw: faces[0].yawAngle} : undefined,
+      });
+      if (!nextRecommendations.length && geometry) {
+        nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖', reason: '請依構圖參考線調整取景'});
+      }
+      if (landscapePhoto && !nextRecommendations.length) {
+        nextRecommendations.push({templateIndex: 1, pose: 'full-body', title: '置中構圖',
+          reason: '可先安排站位，讓人物入鏡後再對齊。', showSilhouette: false});
+      }
+      const freshSkeleton = skeleton && sceneGuidance.refresh(capturedAt);
+      setSmartGeometry(geometry && (freshSkeleton || edges.length)
+        ? {...geometry, pose: freshSkeleton ? skeleton : null} : null);
+      setSmartGeometryVisible(!landscapePhoto);
+
+      const allowLateFace = Platform.OS === 'android';
+      smartCompositionRuntimeRef.current.faceTracking = !landscapePhoto && (allowLateFace || normalizedFaces.length === 1)
+        && nextRecommendations[0]?.showSilhouette !== false
+        && !nextRecommendations[0]?.pose.startsWith('person-with-');
+      const project = makeCoverProjection(imageSize, viewfinderSize);
+      const previewFaces = normalizedFaces.flatMap(face => {
+        const topLeft = project(face);
+        const bottomRight = project({x: face.x + face.width, y: face.y + face.height});
+        const x = Math.max(0, topLeft.x);
+        const y = Math.max(0, topLeft.y);
+        const width = Math.min(1, bottomRight.x) - x;
+        const height = Math.min(1, bottomRight.y) - y;
+        return width > 0 && height > 0 ? [{x, y, width, height}] : [];
+      });
+      const freshSubject = liveGuidance.refresh(capturedAt);
+      if (freshSubject) setDetectedFaces(previewFaces);
+
+      const displayFaces = position === 'front' ? mirrorFaceBounds(previewFaces) : previewFaces;
+      const displayPose = nextPose && {...nextPose, landmarks: nextPose.landmarks.map(point => {
+        const {x, y} = project(point);
+        return {...point, x: position === 'front' ? 1 - x : x, y};
+      })};
+      setSmartHint(freshSubject && (previewFaces.length || displayPose)
+        ? compositionGuidance(displayFaces, displayPose, nextRecommendations[0]?.silhouette)
+        : '請依構圖參考線調整取景');
+      smartCompositionRuntimeRef.current.tracking = createLiveComposition();
+
+      setRecommendations(
+        nextRecommendations,
       );
+
+      const best = nextRecommendations[0];
+      if (best && !landscapePhoto) {
+        setTemplateIndex(best.templateIndex);
+        const pair = best.pose.startsWith('person-with-');
+        setSmartGeometryVisible(best.showSilhouette !== false);
+        setSmartReferencePose(pair);
+        if (pair) setPose(best.pose);
+        setCompositionMirrored(Boolean(best.mirrorComposition));
+        const bestTemplate = orientComposition(compositionTemplates[best.templateIndex], best.mirrorComposition);
+        setSilhouetteAnchor({x: bestTemplate.silhouette.x, y: bestTemplate.silhouette.y});
+        smartCompositionRuntimeRef.current.liveSilhouette = best.silhouette ?? null;
+        setSilhouetteRotationOffset(0);
+        setGuideVisible(true);
+        setSilhouetteResetKey(value => value + 1);
+      }
+
+      if (
+        !nextRecommendations.length &&
+        !nextPose
+      ) {
+        if (!allowLateFace) {
+          resetSmartComposition();
+          Alert.alert(
+            '尚未辨識拍攝主題',
+            '請讓人物、風景或其他主體清楚出現在畫面中，再重新分析；也可以手動選擇構圖。',
+          );
+          return;
+        }
+        setGuideVisible(true);
+      }
+
+      setSilhouetteLocked(true);
+      setRecommendedPosePersonCount(landscapePhoto ? Math.max(normalizedFaces.length, nextPose ? 1 : 0) : normalizedFaces.length);
+      setSmartCompositionActive(true);
+    } catch (error) {
+      failed = true;
+      if (!job.canPublish()) return;
+      if (recoverCaptureError(error)) return;
+      setSceneDetectionNotice(compositionAnalysisUnavailable);
     } finally {
-      captureLock.current = false;
-      setIsDetecting(false);
+      if (path) removeTemporaryJpeg(path);
+      const publish = job.canPublish();
+      job.finish(failed);
+      if (sceneAnalysis.current === job) {
+        sceneAnalysis.current = undefined;
+        if (publish) setIsDetecting(false);
+      }
     }
   }, [
+    autoCaptureEnabled,
     imageFaceDetector,
     photoOutput,
     position,
@@ -1300,6 +1529,8 @@ export function CameraScreen() {
     viewfinderSize,
     showLineScan,
     landscapePhoto,
+    liveGuidance,
+    sceneGuidance,
   ]);
 
   /**
@@ -1333,7 +1564,13 @@ export function CameraScreen() {
       );
     }, [resetSmartComposition]);
 
+  const lightingAttached = Platform.OS === 'android' && !!NativeModules.BFCamLighting &&
+    lightingEnabled && !videoMode && !remote && !pendingPhotoPath && appActive && !trial.plansVisible;
   const handleLiveFaceDetectionError = useCallback((error: Error) => {
+    if (lightingAttached && !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)) {
+      lightingUnavailable();
+      return;
+    }
     if (videoMode) {
       setVideoTrackingAvailable(false);
       setVideoHint('');
@@ -1344,9 +1581,13 @@ export function CameraScreen() {
       '即時追蹤已停止',
       friendlyCameraError(error, '請點選「智慧構圖」重新偵測。'),
     );
-  }, [clearSmartComposition, videoMode]);
+  }, [lightingAttached, lightingUnavailable, smartCompositionActive, clearSmartComposition, videoMode]);
 
   const handlePreviewError = useCallback((error: Error) => {
+    if (lightingAttached && !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)) {
+      lightingUnavailable();
+      return;
+    }
     if (videoMode && videoTrackingAvailable && !videoBusy) {
       setVideoTrackingAvailable(false);
       setVideoTrackingAttached(false);
@@ -1355,7 +1596,7 @@ export function CameraScreen() {
       return;
     }
     handleCameraError(error);
-  }, [handleCameraError, restartCamera, videoBusy, videoMode, videoTrackingAvailable]);
+  }, [lightingAttached, lightingUnavailable, smartCompositionActive, handleCameraError, restartCamera, videoBusy, videoMode, videoTrackingAvailable]);
 
   /**
    * 套用情境
@@ -1443,6 +1684,7 @@ export function CameraScreen() {
 
   const selectedGuidedScene = guidedScenes.find(scene => scene.id === activeScenarioId);
   const selectPose = (value: typeof pose, targetTemplate?: typeof baseTemplate) => {
+    setSelectedSmartPose(null);
     const nextPose = poseCatalog.find(item => item.id === value) ?? poseCatalog[0];
     setFoodComposition(null);
     setPose(nextPose.id);
@@ -1512,6 +1754,10 @@ export function CameraScreen() {
   /**
    * 編輯頁
    */
+  useEffect(() => {
+    setMeterPoint(undefined);
+  }, [lightingEnabled, position, landscapePhoto, appActive, videoMode, device?.id]);
+
   const editor = pendingPhotoPath ? (
     <EditorScreen
       path={pendingPhotoPath}
@@ -1570,8 +1816,8 @@ export function CameraScreen() {
     right: Math.max(insets.right, 12) + 90,
   };
   const landscapeRecommendations = landscapePhoto && (isDetecting || recommendations.length > 0 ||
-    (recommendedPosePersonCount !== null &&
-      suggestedCompositionPoses(baseTemplate.id, Math.max(1, recommendedPosePersonCount)).length > 0));
+    (recommendedPosePersonCount !== null && (smartPoseRecommendationsEnabled ||
+      suggestedCompositionPoses(baseTemplate.id, Math.max(1, recommendedPosePersonCount)).length > 0)));
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
   const videoPreviewWidth = Math.max(1, Math.min(viewfinderSize.width - 2, (viewfinderSize.height - 2) * videoAspect));
   const showPoseCoaching = !selectedGuidedScene && silhouetteVisible && !foodComposition && selectedPose.category === '人物';
@@ -1592,6 +1838,7 @@ export function CameraScreen() {
     setUseSeparateTelephoto(value => !value);
   } : undefined;
   const applySmartRecommendation = (recommendation: CompositionRecommendation) => {
+          setSelectedSmartPose(null);
           setFoodComposition(null);
           setTemplateIndex(
             recommendation.templateIndex,
@@ -1624,8 +1871,8 @@ export function CameraScreen() {
            */
           setDetectedFaces([]);
           setRecommendations([]);
-          if (landscapePhoto && (pair || !suggestedCompositionPoses(recommendedTemplate.id,
-            Math.max(1, recommendedPosePersonCount ?? 0)).length)) {
+          if (landscapePhoto && (pair || (!smartPoseRecommendationsEnabled && !suggestedCompositionPoses(recommendedTemplate.id,
+            Math.max(1, recommendedPosePersonCount ?? 0)).length))) {
             setRecommendedPosePersonCount(null);
             setLandscapeToolsVisible(false);
           }
@@ -1659,6 +1906,7 @@ export function CameraScreen() {
     };
   };
   const compositionHint = autoCountdown > 0 ? '' : isDetecting ? '偵測中…'
+    : sceneDetectionNotice === compositionAnalysisUnavailable ? sceneDetectionNotice
     : smartCompositionActive ? smartHint || sceneDetectionNotice || '請依構圖參考線調整取景'
     : guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '';
 
@@ -1668,6 +1916,8 @@ export function CameraScreen() {
     ? Math.max(insets.top, landscapePhoto ? 0 : captureHeaderBottom, viewfinderTop) - viewfinderTop + 8
     : undefined;
   const samplePausedPreview = async () => null;
+  const lightingTop = (scoreTop ?? 0) + (smartCompositionActive ? scoreHeight + 6 : 4);
+  const lightingSpaceAvailable = !isDetecting && !recommendations.length && recommendedPosePersonCount === null && !autoCountdown;
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
     <View style={styles.container}>
       <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
@@ -1711,6 +1961,7 @@ export function CameraScreen() {
               : 'auto'
           }>
           <CameraPreview
+            onMetering={lightingEnabled ? resetMetering : undefined}
             key={videoMode ? `${device.id}-video-${recordingResolution}` : device.id}
             previewRef={cameraPreviewRef}
             remoteFocusRef={remoteFocusRef}
@@ -1721,7 +1972,7 @@ export function CameraScreen() {
             onZoomCapabilities={setZoomCapabilities}
             onLiveFacesDetected={handleLiveFacesDetected}
             onLiveFaceDetectionError={handleLiveFaceDetectionError}
-            liveFaceDetectionEnabled={videoMode ? videoTrackingAttached : smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking}
+            liveFaceDetectionEnabled={videoMode ? videoTrackingAttached : lightingAttached || (smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)}
             device={device}
             photoOutput={photoOutput}
             filterIndex={filterIndex}
@@ -1735,6 +1986,21 @@ export function CameraScreen() {
           />
         </View>
 
+        {lightingSpaceAvailable && lightingUnavailableVisible && !remote && !videoMode && <LightingNotice state="unavailable" top={lightingTop} />}
+        {lightingSpaceAvailable && lightingAttached && cameraReady && !isCapturing && !isDetecting && viewfinderSize.height > 0 &&
+          <LightingGuide
+            key={`${device.id}-${landscapePhoto}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
+            top={lightingTop}
+            exposureWarningsOnly={exposureWarningsOnly}
+            tap={meterPoint}
+            mirror={position === 'front'}
+            onUnavailable={lightingUnavailable}
+            sample={async (active, delay) => NativeModules.BFCamLighting.poll(
+              active ? viewfinderSize.width / viewfinderSize.height : 0,
+              !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking),
+              delay, exposureWarningsOnly,
+            )}
+          />}
         {!videoMode && <CompositionEdgeGuide
           onAligned={onLineAligned}
           brightness={lineGuide.brightness}
@@ -1756,6 +2022,7 @@ export function CameraScreen() {
           referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
           showPendingScore={androidSmartComposition}
           scoreTop={scoreTop}
+          onScoreHeightChange={setScoreHeight}
           guidesVisible={guideVisible}
           silhouetteVisible={visibleSilhouette}
           onOutlinePlacementReader={registerOutlinePlacement}
@@ -1779,6 +2046,17 @@ export function CameraScreen() {
         landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
         analyzing={landscapePhoto && isDetecting}
         personCount={recommendedPosePersonCount}
+        smartPoseGuide={smartPoseRecommendationsEnabled && Platform.OS === 'android' ? smartPoseGuide : undefined}
+        onSelectSmartPose={(value, mirror) => {
+          selectPose(value);
+          setSelectedSmartPose(value);
+          setPoseMirrored(mirror);
+          smartPoseGuide.setExpanded(false);
+          if (landscapePhoto) {
+            smartCompositionRuntimeRef.current.faceTracking = true;
+            setLandscapeToolsVisible(false);
+          }
+        }}
         templateId={baseTemplate.id}
         onSelectPose={value => {
           selectPose(value);
@@ -1969,7 +2247,7 @@ export function CameraScreen() {
         onCapture={requestPhoto}
         onVideoMode={() => void openVideoMode()}
         onLongPressShutter={() => {
-          if (!isDetecting && autoCountdown === 0) void openVideoMode(true);
+          if (autoCountdown === 0) void openVideoMode(true);
         }}
         outlineMenuBlocked={isDetecting || recommendations.length > 0 || recommendedPosePersonCount !== null}
         onSelectTemplate={
@@ -2031,6 +2309,10 @@ export function CameraScreen() {
           if (!readyRef.current) return;
           setFlashEnabled(value => !value);
         }}
+        lightingEnabled={lightingEnabled}
+        onLightingOptions={showLightingOptions}
+        onToggleLighting={!remote && Platform.OS === 'android' && !!NativeModules.BFCamLighting && preferencesHydrated
+          ? toggleLighting : undefined}
         onToggleGuide={() =>
           setGuideVisible(
             value => !value,
@@ -2104,7 +2386,7 @@ export function CameraScreen() {
         if (action === 'video-start') {
           if (videoMode) {
             if (video.state === 'idle') void video.start();
-          } else if (!isDetecting && autoCountdown === 0) void openVideoMode(true);
+          } else if (autoCountdown === 0) void openVideoMode(true);
           return;
         }
         if (videoMode) return;

@@ -1,3 +1,4 @@
+import type {PoseStyle} from '../utils/smartPoseRecommendation';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {filters} from '../filters';
 import {scenarioPresets} from '../scenarios';
@@ -12,6 +13,10 @@ export type RecordingResolution = '1080p' | '720p';
 
 export type CameraPreferences = {
   version: 1;
+  poseRecommendationStyle: PoseStyle;
+  exposureWarningsOnly: boolean;
+  lightingEnabled: boolean;
+  lightingIntroduced: boolean;
   recordingResolution: RecordingResolution;
   templateId: string;
   pose: SilhouetteDefinition['variant'];
@@ -26,6 +31,10 @@ export type CameraPreferences = {
 
 export const defaultCameraPreferences: CameraPreferences = {
   version: 1,
+  poseRecommendationStyle: 'any',
+  exposureWarningsOnly: false,
+  lightingEnabled: false,
+  lightingIntroduced: false,
   recordingResolution: '1080p',
   templateId: compositionTemplates[0].id,
   pose: compositionTemplates[0].silhouette.variant,
@@ -63,6 +72,11 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
     && item.templateId === template?.id && item.poseIds.some(id => id === selectedPose?.id));
   return {
     version: 1,
+    poseRecommendationStyle: input.poseRecommendationStyle === 'masculine' || input.poseRecommendationStyle === 'feminine'
+      ? input.poseRecommendationStyle : defaultCameraPreferences.poseRecommendationStyle,
+    exposureWarningsOnly: input.exposureWarningsOnly === true,
+    lightingEnabled: input.lightingEnabled === true,
+    lightingIntroduced: input.lightingIntroduced === true,
     recordingResolution: input.recordingResolution === '720p' ? '720p' : defaultCameraPreferences.recordingResolution,
     templateId: template?.id ?? defaultCameraPreferences.templateId,
     pose: selectedPose?.id ?? template?.silhouette.variant ?? defaultCameraPreferences.pose,

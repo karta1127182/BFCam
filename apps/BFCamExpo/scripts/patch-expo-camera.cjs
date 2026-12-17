@@ -173,6 +173,20 @@ for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) patch(fil
   readonly previewBFCam?: () => Promise<string | null>;
   readonly stopPreviewBFCam?: () => Promise<boolean>;
 `);
+// Composition consumes a native capture age where the preview retains a frame.
+patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
+      AsyncFunction("compositionPreviewBFCam") { (view: CameraView, promise: Promise) in view.bfcamPreview(promise, includeAge: true) }`);
+const compositionPreviewMethod = `
+  async compositionPreviewBFCamAsync() { return await this._cameraRef.current?.compositionPreviewBFCam?.() ?? null; }
+`;
+patch('build/CameraView.js', 'export default class CameraView extends Component {', 'export default class CameraView extends Component {' + compositionPreviewMethod);
+patch('src/CameraView.tsx', 'export default class CameraView extends Component<CameraViewProps> {', 'export default class CameraView extends Component<CameraViewProps> {' + compositionPreviewMethod);
+patch('build/CameraView.d.ts', 'export default class CameraView extends Component<CameraViewProps> {', `export default class CameraView extends Component<CameraViewProps> {
+  compositionPreviewBFCamAsync(): Promise<{uri: string; ageMs: number; captureId: number} | null>;
+`);
+for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
+  readonly compositionPreviewBFCam?: () => Promise<{uri: string; ageMs: number; captureId: number} | null>;
+`);
 // Live preview filters are optional on older builds and iOS-only.
 patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
       AsyncFunction("setBFCamPreviewFilter") { (view: CameraView, matrix: [Double], promise: Promise) in
@@ -191,6 +205,22 @@ patch('build/CameraView.d.ts', 'export default class CameraView extends Componen
 for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
   readonly setBFCamPreviewFilter?: (matrix: number[]) => Promise<boolean>;
 `);
+patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
+      AsyncFunction("lightingBFCam") { (view: CameraView, active: Bool, faces: [Double]?, promise: Promise) in
+        view.bfcamLighting(active, faces: faces, promise: promise)
+      }`);
+for (const file of ['build/CameraView.js', 'src/CameraView.tsx']) {
+  const anchor = file.endsWith('.tsx') ? 'export default class CameraView extends Component<CameraViewProps> {' : 'export default class CameraView extends Component {';
+  const args = file.endsWith('.tsx') ? 'active: boolean, faces: number[] | null' : 'active, faces';
+  patch(file, anchor, `${anchor}
+  async lightingBFCamAsync(${args}) { return await this._cameraRef.current?.lightingBFCam?.(active, faces) ?? null; }`);
+}
+patch('build/CameraView.d.ts', 'export default class CameraView extends Component<CameraViewProps> {', `export default class CameraView extends Component<CameraViewProps> {
+  lightingBFCamAsync(active: boolean, faces: number[] | null): Promise<number[] | null>;`);
+for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) {
+  patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
+  readonly lightingBFCam?: (active: boolean, faces: number[] | null) => Promise<number[] | null>;`);
+}
 // Add a faster preview path only while a paired camera requests remote frames.
 patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
       AsyncFunction("remotePreviewBFCam") { (view: CameraView, promise: Promise) in view.bfcamPreview(promise, remote: true) }`);

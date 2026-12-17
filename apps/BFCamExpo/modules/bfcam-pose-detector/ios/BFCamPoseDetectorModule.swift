@@ -13,6 +13,22 @@ import CoreMotion
 public class BFCamPoseDetectorModule: Module {
   private let motion = CMMotionManager()
   private let modelLock = NSLock()
+  private static let poseLock = NSLock()
+  private static var poseInFlight = false
+
+  private static func acquirePose() -> Bool {
+    poseLock.lock()
+    defer { poseLock.unlock() }
+    guard !poseInFlight else { return false }
+    poseInFlight = true
+    return true
+  }
+
+  private static func releasePose() {
+    poseLock.lock()
+    poseInFlight = false
+    poseLock.unlock()
+  }
   private var objectClient: ObjectDetector?
   private var poseClient: PoseDetector?
   private var faceClient: FaceDetector?
@@ -128,6 +144,10 @@ public class BFCamPoseDetectorModule: Module {
     }
 
     AsyncFunction("detect") { (uri: String, promise: Promise) in
+      guard Self.acquirePose() else {
+        promise.reject("POSE_BUSY", "Previous pose analysis is still running.")
+        return
+      }
       let path: String
 
       if let fileURL = URL(string: uri), fileURL.isFileURL {
@@ -137,6 +157,7 @@ public class BFCamPoseDetectorModule: Module {
       }
 
       guard let image = UIImage(contentsOfFile: path) else {
+        Self.releasePose()
         promise.reject("POSE_IMAGE_INVALID", "Unable to read image.")
         return
       }
@@ -146,6 +167,10 @@ public class BFCamPoseDetectorModule: Module {
       visionImage.orientation = image.imageOrientation
 
       detector.process(visionImage) { poses, error in
+        defer {
+          withExtendedLifetime(detector) {}
+          Self.releasePose()
+        }
         if let error {
           promise.reject(error)
           return
@@ -237,6 +262,8 @@ public class BFCamPoseDetectorModule: Module {
             "bounds": ["x": face.frame.origin.x, "y": face.frame.origin.y,
                        "width": face.frame.size.width, "height": face.frame.size.height],
             "landmarks": landmarks,
+            "pitchAngle": face.hasHeadEulerAngleX ? face.headEulerAngleX : 0,
+            "rollAngle": face.hasHeadEulerAngleZ ? face.headEulerAngleZ : 0,
             "yawAngle": face.hasHeadEulerAngleY ? face.headEulerAngleY : 0,
             "contours": contours
           ]

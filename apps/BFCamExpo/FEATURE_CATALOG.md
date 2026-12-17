@@ -17,6 +17,7 @@
 | CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。停止錄影後回到拍照，並短暫顯示儲存結果。錄影時隱藏上方模式切換。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 清單沒有可存取的照片時提供系統設定及重試入口，方便更新個別照片授權後重新讀取。 重新匯入時沿用同一相簿項目的識別（PRO-001）。 |
 | CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[BFCamRemoteCameraModule.swift](modules/bfcam-pose-detector/ios/BFCamRemoteCameraModule.swift) | iPhone 直拍畫面的遠端拍攝按鈕產生 QR code。另一台手機加入同一個 Wi-Fi 後，可從 BFCam 掃碼看取景、構圖線及參考姿勢輪廓，並遙控拍照、選構圖、拖曳縮放參考輪廓、切鏡頭及調倍率。掃碼成功後關閉掃描視窗，既有相機畫面直接切換取景及工具列目的地；中斷即恢復本機相機。配對期間提高取景更新頻率。直橫轉換、照片編輯與錄影時保留配對，暫時收不到取景時繼續重試。任一端可手動斷線，App 到背景時關閉該端連線。iPhone 控制端在直向及橫向都可點按快門旁的錄影按鈕開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。區網 HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 智慧構圖時由拍攝端傳送方向、強度及四邊色調，遙控端於取景解碼後繪製金色邊光、遠近箭頭及對齊綠光，並觸發對齊震動。等待影格、清除、停止連線或舊版未提供狀態時隱藏邊光（CMP-011、CMP-013）。 |
+| CAM-012 | 即時光線引導 | [LightingGuide.tsx](src/components/Camera/LightingGuide.tsx)、[lighting.ts](src/utils/lighting.ts)、[原生取樣與驗收](../../docs/adr/lighting-frame-source.md) | 拍照工具列「光線」預設關閉，點按切換，長按選人像與場景或僅曝光警告。記住模式與開關。點選主臉，提示過暗、過亮、高反差、疑似逆光、臉部陰影及多人光照差異。半透明提示顯示一個調整動作。人像與場景模式中，光線良好時綠色提示持續顯示，觸控穿透至取景區。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | 取景與構圖卡使用固定細線寬及柔和暖白。保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 兩版均提供 24 個模板，既有模板索引保留。 構圖面板可左右反轉參考線與站位。 |
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 專用場景、線條與人物建議一起排序，移除重複模板。高低角度使用手機重力與場景線索。 視線留白、極簡留白及單手伸展依取景左右對稱推薦。 |
@@ -73,6 +74,14 @@
 此專案已接上共用功能與 Swift 原生入口；JS／Hermes 匯出、Xcode 編譯、簽章安裝、實機操作與商店驗收分開記錄，見 [IOS_VALIDATION.md](IOS_VALIDATION.md)。Windows 環境未執行 Swift 編譯。
 
 ## 本次修改
+
+2026-12-17 CMP-014、POS-002，相關 CMP-007／008／013、OVL-001～004、CAM-007。iOS 姿勢步驟加入可收合的即時推薦，使用既有取樣與姿態辨識，同步風格、站坐、對鏡及換一組流程。已套用輪廓可手動移動與縮放。程式檢查、素材與待驗收項目見[智慧姿勢推薦 P1](../../docs/smart-pose-p1.md)。
+
+2026-12-17 CMP-008、CMP-013，相關 CAM-001、CAM-003、CAM-004、CAM-009、CMP-007、CMP-011／012／014、POS-002。場景、追蹤與錄影提示共用單筆取樣名額，原生快取加上擷取年齡及影格識別。分析逾時時保留手動快門，500ms 後清除即時提示。Expo Android 拍照指定關閉快門聲，iOS 照相依原生預設。程式檢查、實機與產物見[智慧構圖 P0 修復與驗證](../../docs/smart-composition-p0-validation.md)。
+
+2026-12-17 CAM-012，相關 CAM-001、CAM-006、SYS-001。同步 12 種光線情境，每種一個調整動作，移除「換個方法」，良好提示半透明常駐。iOS 依指示暫停建置及測試。
+
+2026-12-16 CAM-012，相關 CAM-001、003、006、007、009、CMP-003、SYS-001、REL-001、003。新增四語預覽光線提示、點選主臉、多人與局部陰影、曝光警告模式及過熱降頻。兩專案 TypeScript、307 項 Jest、59 項 Expo 檢查及雙端 Release 建置通過。Android ARM64 APK 已產出，未產出 AAB。I2501、iPhone 17 已覆蓋安裝並啟動。ESLint 有 6 項既有錯誤，實景校準待驗收。見[測試紀錄](../../docs/lighting-test-report.md)。
 
 主要：OVL-001～007、POS-001～003、CMP-002～009。相關：CAM-006／007、EDT-002／005、OUT-001／002、PRO-001～004、SYS-001。
 
@@ -536,3 +545,15 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 
 - 男女分類各加入兩款新線稿。男生有整理衣領與窗邊搭臂，女生有扶墨鏡與趴姿托腮。四款在「自拍對鏡」場景中依站姿、坐姿或趴姿顯示，選取後置中套用透明底細紅線，並提供對應的手動拍攝提示。
 - 雙平台 TypeScript、345 項 Jest、59 項 Expo 檢查及兩版匯出的 4 張素材比對通過。實機取景未驗收。APK／AAB 未產出。
+
+## 2026-12-17 EDT-001、EDT-003、EDT-009，相關 EDT-011、EDT-012、CAM-012、CMP-007、CMP-014
+
+調色與修容工具顯示名稱，七項調整提供每次 1 個百分點的減加按鈕，沿用復原紀錄。收合鍵併入操作列，設定可捲動，底部分頁固定。光線提示依分數卡實際高度定位，推薦與倒數期間暫時隱藏。iOS 拉長預覽尚在拖曳時暫停儲存與分享。
+
+雙平台型別檢查、345 項 Jest 和 59 項 Expo 檢查通過。一般及小螢幕 iOS 模擬器以測試照片檢查調整與修容。Android ARM64 APK 建置成功，未產出 AAB。雙平台實機、相機提示和遠端取景待驗收。
+
+## 2026-12-17 EDT-009，相關 EDT-008、EDT-010
+
+單指修容時在照片旁顯示 2 倍放大鏡，使用落筆時的預覽快照，移動時跟隨觸點並避開手指。調整筆刷大小時在照片中央預覽範圍。雙指縮放、放手和手勢取消時收起放大鏡。
+
+雙平台 TypeScript、347 項 Jest 及 59 項 Expo 檢查通過。Android ARM64 APK 建置成功，未產出 AAB。iOS 一般及小螢幕模擬器以測試照片與模擬觸點檢查，實機筆觸與效能待驗。

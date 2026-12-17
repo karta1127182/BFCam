@@ -1,3 +1,4 @@
+import Vision
 import CoreImage
 import CoreMedia
 import CoreVideo
@@ -53,7 +54,11 @@ extension CameraView {
       do {
         try device.lockForConfiguration()
         defer { device.unlockForConfiguration() }
-        device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, min(device.maxAvailableVideoZoomFactor, CGFloat(ratio)))
+        let next = max(device.minAvailableVideoZoomFactor, min(device.maxAvailableVideoZoomFactor, CGFloat(ratio)))
+        if abs(device.videoZoomFactor - next) > 0.001 {
+          device.videoZoomFactor = next
+          self.bfcamFrames?.invalidateGeometry()
+        }
         promise.resolve(true)
       } catch { promise.reject(Exception(name: "BFCAM_ZOOM_FAILED", description: "無法調整倍率。", code: "BFCAM_ZOOM_FAILED").causedBy(error)) }
     }
@@ -92,6 +97,15 @@ extension CameraView {
     return frames
   }
 
+  func bfcamLighting(_ active: Bool, faces: [Double]?, promise: Promise) {
+    let aspect = bounds.width / max(1, bounds.height)
+    let orientation = ExpoCameraUtils.videoOrientation(for: deviceOrientation)
+    sessionQueue.async { [weak self] in
+      let frames = active ? self?.bfcamPreviewFrames(aspect: aspect, orientation: orientation) : self?.bfcamFrames
+      promise.resolve(frames?.pollLighting(active, faces: faces))
+    }
+  }
+
   func bfcamUpdatePreviewGeometry() {
     guard bounds.width > 0, bounds.height > 0 else { return }
     let aspect = bounds.width / bounds.height
@@ -101,7 +115,7 @@ extension CameraView {
     }
   }
 
-  func bfcamPreview(_ promise: Promise, remote: Bool = false) {
+  func bfcamPreview(_ promise: Promise, remote: Bool = false, includeAge: Bool = false) {
     let aspect = bounds.width / max(1, bounds.height)
     let orientation = ExpoCameraUtils.videoOrientation(for: deviceOrientation)
     sessionQueue.async { [weak self] in
@@ -112,7 +126,17 @@ extension CameraView {
       }
       frames.setSampling(true, remote: remote)
       frames.output.connection(with: .video)?.isEnabled = true
-      do { promise.resolve(try frames.snapshot()) }
+      do {
+        guard let snapshot = try frames.snapshot(maxAge: includeAge ? 0.5 : 2) else {
+          promise.resolve(nil)
+          return
+        }
+        if includeAge {
+          promise.resolve(["uri": snapshot.path, "ageMs": snapshot.ageMs, "captureId": snapshot.captureId] as [String: Any])
+        } else {
+          promise.resolve(snapshot.path)
+        }
+      }
       catch { promise.reject("BFCAM_PREVIEW_FAILED", error.localizedDescription) }
     }
   }
@@ -168,7 +192,7 @@ extension CameraView {
       guard let self, let frames=self.bfcamFrames else {return}
       frames.setSampling(false)
       // Leave the shared output enabled while it renders a live filter.
-      if !frames.hasFilter { frames.output.connection(with: .video)?.isEnabled = false }
+      if !frames.hasFilter && !frames.hasLighting { frames.output.connection(with: .video)?.isEnabled = false }
     }
   }
 
@@ -188,6 +212,43 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   private var remoteSamplingUntil: CFTimeInterval = 0
   private weak var filterView: BFCamFilterView?
 
+  private let lightingQueue = DispatchQueue(label: "bfcam.lighting", qos: .utility)
+  private var lighting = false
+  private var processing = false
+  private var lightingRevision = 0
+  private var sharedFaces: [Double]?
+  private var lightingResult: [Double]?
+  private var resultTime: CFTimeInterval = 0
+  private var lightingTime: CFTimeInterval = 0
+  private var lightingInterval = 0.18
+  private var requestedAt: CFTimeInterval = 0
+
+  var hasLighting: Bool {
+    lock.lock(); defer { lock.unlock() }
+    return lighting
+  }
+
+  func pollLighting(_ active: Bool, faces: [Double]?) -> [Double]? {
+    lock.lock()
+    if active != lighting { lightingRevision += 1 }
+    lighting = active
+    requestedAt = CACurrentMediaTime()
+    lightingInterval = min(0.95, max(0.18, (faces?.first ?? 180) / 1000))
+    sharedFaces = nil
+    if active, let faces, faces.count >= 2 {
+      sharedFaces = Array(faces.dropFirst())
+    }
+    let enabled = active || sampling || filterView != nil
+    var result = active && requestedAt - resultTime <= 0.65 ? lightingResult : nil
+    result?[3] = (requestedAt - resultTime) * 1000
+    lightingResult = nil
+    lock.unlock()
+    if let connection = output.connection(with: .video), connection.isEnabled != enabled {
+      connection.isEnabled = enabled
+    }
+    return result
+  }
+
   var hasFilter: Bool {
     lock.lock(); defer { lock.unlock() }
     return filterView != nil
@@ -196,7 +257,7 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
   func setFilterView(_ view: BFCamFilterView?) {
     lock.lock()
     filterView = view
-    let enabled = sampling || view != nil
+    let enabled = sampling || view != nil || lighting
     lock.unlock()
     output.connection(with: .video)?.isEnabled = enabled
   }
@@ -225,15 +286,26 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     }
     self.aspect = aspect
     self.orientation = orientation
-    geometryRevision += 1
-    geometryChangedAt = CACurrentMediaTime()
-    encoded = nil
-    timestamp = 0
+    invalidateGeometryLocked()
     lock.unlock()
     if let connection = output.connection(with: .video), connection.isVideoOrientationSupported,
        connection.videoOrientation != orientation {
       connection.videoOrientation = orientation
     }
+  }
+
+  func invalidateGeometry() {
+    lock.lock()
+    invalidateGeometryLocked()
+    lock.unlock()
+  }
+
+  private func invalidateGeometryLocked() {
+    geometryRevision += 1
+    lightingResult = nil
+    geometryChangedAt = CACurrentMediaTime()
+    encoded = nil
+    timestamp = 0
   }
 
   func captureOutput(_ output: AVCaptureOutput,didOutput sampleBuffer: CMSampleBuffer,from connection: AVCaptureConnection) {
@@ -249,6 +321,32 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     lock.unlock()
     guard settled, aspect > 0 else { return }
     renderer?.submit(buffer)
+    lock.lock()
+    if lighting && !processing && now - lightingTime >= lightingInterval && now - requestedAt <= 1.4 &&
+       (sharedFaces == nil || now - requestedAt <= 0.05) {
+      processing = true
+      lightingTime = now
+      let token = lightingRevision
+      // Shared ML Kit boxes carry the source JPEG frame time on this same clock.
+      let faces = sharedFaces.flatMap { values -> [Double]? in
+        if values.first == -1 { return [] }
+        guard let stamp = values.first, now >= stamp, now - stamp <= 0.3 else { return nil }
+        return Array(values.dropFirst())
+      }
+      lightingQueue.async { [self] in
+        var result = LightingSampler.measure(buffer, aspect: aspect, shared: faces)
+        result?[4] = now * 1000
+        result?[2] = (CACurrentMediaTime() - now) * 1000
+        lock.lock()
+        if revision == geometryRevision && token == lightingRevision {
+          resultTime = now
+          lightingResult = result
+        }
+        processing = false
+        lock.unlock()
+      }
+    }
+    lock.unlock()
     guard needsSnapshot, now - lastFrame >= minimumFrameInterval else { return }
     lastFrame=now
     let image=CIImage(cvPixelBuffer:buffer);let size=image.extent
@@ -261,11 +359,16 @@ final class BFCamPreviewFrames: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     if sampling && geometryRevision == revision { encoded = data; timestamp = now }
     lock.unlock()
   }
-  func snapshot() throws -> String? {
-    lock.lock();let data=encoded;let age=CACurrentMediaTime()-timestamp;lock.unlock()
-    guard let data,age<2 else {return nil}
-    let file=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("bfcam-preview-analysis-\(UUID().uuidString).jpg")
-    try data.write(to:file);return file.absoluteString
+  func snapshot(maxAge: TimeInterval) throws -> (path: String, ageMs: Double, captureId: Double)? {
+    lock.lock()
+    let data = encoded
+    let capturedAt = timestamp
+    lock.unlock()
+    let age = CACurrentMediaTime() - capturedAt
+    guard let data, age >= 0, age < maxAge else { return nil }
+    let file=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("bfcam-preview-analysis-\(UUID().uuidString)-\(Int(capturedAt * 1000)).jpg")
+    try data.write(to: file)
+    return (file.absoluteString, (CACurrentMediaTime() - capturedAt) * 1000, capturedAt)
   }
 }
 
@@ -445,5 +548,114 @@ final class BFCamFilterView: UIView {
     command.present(drawable)
     committed = true
     command.commit()
+  }
+}
+
+private enum LightingSampler {
+  static func measure(_ buffer: CVPixelBuffer, aspect: CGFloat, shared: [Double]?) -> [Double]? {
+    let width = CVPixelBufferGetWidth(buffer)
+    let height = CVPixelBufferGetHeight(buffer)
+    let w = min(width, Int(CGFloat(height) * aspect))
+    let h = min(height, Int(CGFloat(width) / aspect))
+    let x0 = (width - w) / 2
+    let y0 = (height - h) / 2
+    guard w > 0, h > 0, CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA else { return nil }
+    var boxes: [(CGRect, Double)] = []
+    if let shared {
+      for i in stride(from: 0, to: shared.count - shared.count % 7, by: 7) {
+        let valid = abs(shared[i+4]) <= 25 && abs(shared[i+5]) <= 20
+        boxes.append((CGRect(x: Double(x0) + shared[i] * Double(w), y: Double(y0) + shared[i+1] * Double(h),
+                             width: shared[i+2] * Double(w), height: shared[i+3] * Double(h)), valid ? shared[i+6] * .pi / 180 : .nan))
+      }
+    } else {
+      let request = VNDetectFaceRectanglesRequest()
+      try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([request])
+      for face in request.results ?? [] {
+        let rect = VNImageRectForNormalizedRect(face.boundingBox, width, height)
+        let valid = abs(face.yaw?.doubleValue ?? 0) <= 0.436 && abs(face.pitch?.doubleValue ?? 0) <= 0.349
+        boxes.append((CGRect(x: rect.minX, y: CGFloat(height) - rect.maxY, width: rect.width, height: rect.height),
+                      valid ? -(face.roll?.doubleValue ?? 0) : .nan))
+      }
+    }
+    guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    guard let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self) else { return nil }
+    let row = CVPixelBufferGetBytesPerRow(buffer)
+    var bins = [Double](repeating: 0, count: 134)
+    let thermal = ProcessInfo.processInfo.thermalState
+    let heat: Double = thermal == .critical ? 4 : thermal == .serious ? 3 : 0
+    var packet: [Double] = [1, heat, 0, 0, 0]
+    func appendRegion(_ offset: Int) {
+      for i in stride(from: offset, to: offset + 66, by: 3) {
+        packet.append(bins[i] + 65536 * bins[i+1] + 4294967296 * bins[i+2])
+      }
+      packet.append(bins[offset+66])
+    }
+    func value(_ x: Int, _ y: Int) -> Double {
+      let i = y * row + x * 4
+      return (0.299 * Double(base[i+2]) + 0.587 * Double(base[i+1]) + 0.114 * Double(base[i])) / 255
+    }
+    func add(_ offset: Int, _ luma: Double) {
+      bins[offset + min(63, Int(luma * 64))] += 1
+      if luma <= 0.08 { bins[offset+64] += 1 }
+      if luma >= 0.96 { bins[offset+65] += 1 }
+      bins[offset+66] += luma
+    }
+    let step = max(1, Int(sqrt(Double(w*h) / 19200).rounded()))
+    let masks = boxes.map { $0.0.insetBy(dx: -0.2 * $0.0.width, dy: -0.2 * $0.0.height) }
+    for y in stride(from: y0 + step/2, to: y0+h, by: step) {
+      for x in stride(from: x0 + step/2, to: x0+w, by: step) {
+        let luma = value(x,y)
+        add(0, luma)
+        if !masks.contains(where: { $0.contains(CGPoint(x:x, y:y)) }) { add(67, luma) }
+      }
+    }
+    appendRegion(0)
+    appendRegion(67)
+    let sorted = boxes.sorted { $0.0.width * $0.0.height > $1.0.width * $1.0.height }
+    for (box, roll) in sorted {
+      if packet.count >= 51 + 6 * 54 { break }
+      guard box.width >= 80, box.height >= 80, roll.isFinite else { continue }
+      bins = [Double](repeating: 0, count: 134 + 4*67)
+      let c = cos(roll), s = sin(roll)
+      for side in 0...1 {
+        for j in 0..<20 {
+          for i in 0..<16 {
+            let dx = (side == 0 ? -1.0 : 1.0) * (0.08 + 0.22 * (Double(i)+0.5)/16) * Double(box.width)
+            let dy = (-0.10 + 0.32 * (Double(j)+0.5)/20) * Double(box.height)
+            let x = Int((Double(box.midX) + dx*c - dy*s).rounded())
+            let y = Int((Double(box.midY) + dx*s + dy*c).rounded())
+            if x >= x0 && x < x0+w && y >= y0 && y < y0+h {
+              let luma = value(x,y)
+              add(side*67, luma)
+              add(134 + (side*2 + j/10)*67, luma)
+            }
+          }
+        }
+      }
+      var medians: [Double] = []
+      for index in 0..<4 {
+        let offset = 134 + index * 67
+        let count = bins[offset..<(offset+64)].reduce(0,+)
+        guard count >= 125 else { break }
+        var total = 0.0
+        for bin in 0..<64 {
+          total += bins[offset + bin]
+          if total >= count / 2 {
+            medians.append((Double(bin) + 0.5) / 64)
+            break
+          }
+        }
+      }
+      guard medians.count == 4 else { continue }
+      packet.append((Double(box.midX) - Double(x0)) / Double(w))
+      packet.append((Double(box.midY) - Double(y0)) / Double(h))
+      packet.append(Double(box.width) / Double(w))
+      packet.append(Double(box.height) / Double(h))
+      appendRegion(0)
+      appendRegion(67)
+      packet.append(contentsOf: medians)
+    }
+    return packet
   }
 }

@@ -124,7 +124,10 @@ export async function detectSceneLabels(uri: string) {return BFCamPoseDetector.d
 export async function detectScene(uri: string): Promise<SceneRecommendation> {
  const native = requireOptionalNativeModule<{detectObjects?: (uri: string) => Promise<SceneObjectBox[]>}>('BFCamPoseDetector');
  try {
-  const [labels, objects] = await Promise.allSettled([detectSceneLabels(uri), native?.detectObjects?.(uri) ?? Promise.resolve(null)]);
+  const [labels, objects] = await Promise.allSettled([
+    detectSceneLabels(uri),
+    Promise.resolve().then(() => native?.detectObjects?.(uri) ?? null),
+  ]);
   if (labels.status === 'rejected') return {...classifyScene([]), capability: 'failed'};
   const boxes=objects.status==='fulfilled' ? objects.value : null;
   return {...classifyScene(labels.value.labels, boxes ?? []), labels: labels.value.labels, imageWidth: labels.value.width, imageHeight: labels.value.height, capability: boxes ? 'full' : 'basic'};
