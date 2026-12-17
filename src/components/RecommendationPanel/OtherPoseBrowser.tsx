@@ -6,7 +6,7 @@ import {colors, radii} from '../../theme';
 import type {SilhouetteDefinition} from '../../types/composition';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 
-const groups: readonly SilhouettePoseGroup[] = ['站姿', '坐姿', '趴姿', '情侶', '對鏡拍'];
+const groups: readonly SilhouettePoseGroup[] = ['站姿', '坐姿', '趴姿', '情侶', '三人', '對鏡拍'];
 const people = selectablePoseCatalog.filter(item => item.category === '人物');
 
 export function OtherPoseBrowser({onSelect}: {

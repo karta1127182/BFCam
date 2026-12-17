@@ -14,9 +14,11 @@ function clamp(value: number, minimum: number, maximum: number) {
  * the horizontal intent of the active template whenever the pose allows it.
  */
 export function compositionPlacementForPose(
-  pose: Pick<SilhouetteCatalogItem, 'id' | 'width' | 'height'>,
+  pose: Pick<SilhouetteCatalogItem, 'id' | 'width' | 'height' | 'centerInFrame'>,
   templateAnchor: Anchor,
 ): Anchor {
+  if (pose.centerInFrame) return {x: .5, y: .5};
+
   const horizontalMargin = .035;
   const halfWidth = pose.width / 2;
   const halfHeight = pose.height / 2;

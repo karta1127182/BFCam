@@ -1,6 +1,19 @@
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {selectablePoseCatalog as iosSelectablePoseCatalog} from '../apps/BFCamExpo/src/silhouettes/catalog';
+import {filterPoseCatalog as iosFilterPoseCatalog} from '../apps/BFCamExpo/src/silhouettes/poseScenes';
+import {referencePoses as iosReferencePoses} from '../apps/BFCamExpo/src/silhouettes/referencePoses';
+import {compositionPlacementForPose as iosCompositionPlacementForPose} from '../apps/BFCamExpo/src/utils/posePlacement';
 import {matchesSilhouetteCategory, matchesSilhouettePoseGroup, poseCatalog, selectablePoseCatalog, silhouetteCategories, silhouettePoseGroups} from '../src/silhouettes/catalog';
 import {extraPosePaths, extraPoses} from '../src/silhouettes/extraPoses';
+import {filterPoseCatalog} from '../src/silhouettes/poseScenes';
 import {referencePoses} from '../src/silhouettes/referencePoses';
+import {poseCoachingSteps} from '../src/utils/poseCoaching';
+import {compositionPlacementForPose} from '../src/utils/posePlacement';
+import {assessPoseReadiness} from '../src/utils/poseReadiness';
+
+const referenceCollection = /^(?:ref-mirror-|ref-couple-kiss-)/;
 
 describe('silhouette browsing', () => {
   it('keeps every category populated and every variant unique', () => {
@@ -22,8 +35,8 @@ describe('silhouette browsing', () => {
       expect(extraPosePaths[item.id as keyof typeof extraPosePaths]).toMatch(/^M/);
       expect(item.width).toBeGreaterThan(0); expect(item.height).toBeLessThanOrEqual(1);
     });
-    expect(referencePoses).toHaveLength(236);
-    const photoPoses = referencePoses.filter(item => item.redOnly && item.subject !== 'pet');
+    expect(referencePoses).toHaveLength(268);
+    const photoPoses = referencePoses.filter(item => item.redOnly && !item.guide && (item.subject === 'male' || item.subject === 'female') && !referenceCollection.test(item.id));
     expect(photoPoses).toHaveLength(22);
     expect(photoPoses.map(item => item.id)).toEqual(expect.arrayContaining([
       'male-wall-shoulder', 'female-wall-shoulder', 'ref-photo-stairs-open',
@@ -67,13 +80,93 @@ describe('silhouette browsing', () => {
     expect(silhouettePoseGroups.男).toContain('對鏡拍');
     expect(silhouettePoseGroups.女).toContain('對鏡拍');
     const mirrorPoses = selectablePoseCatalog.filter(item => matchesSilhouettePoseGroup(item, '對鏡拍'));
-    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '男'))).toHaveLength(5);
-    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '女'))).toHaveLength(8);
+    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '男'))).toHaveLength(15);
+    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '女'))).toHaveLength(9);
     const seatedMirror = poseCatalog.find(item => item.id === 'ref-male-selfie-08')!;
     expect(matchesSilhouettePoseGroup(seatedMirror, '坐姿')).toBe(true);
     expect(matchesSilhouettePoseGroup(seatedMirror, '對鏡拍')).toBe(true);
     expect(matchesSilhouettePoseGroup(poseCatalog.find(item => item.id === 'ref-male-selfie-01')!, '對鏡拍')).toBe(false);
     expect(matchesSilhouettePoseGroup(poseCatalog.find(item => item.id === 'ref-female-d-07')!, '對鏡拍')).toBe(false);
+  });
+  it('has the same redrawn mirror and couple references and artwork on both platforms', () => {
+    const android = referencePoses.filter(item => referenceCollection.test(item.id));
+    const ios = iosReferencePoses.filter(item => referenceCollection.test(item.id));
+    const metadata = ({id, name, subject, group, mirrorSelfie, redOnly}: typeof android[number]) => ({id, name, subject, group, mirrorSelfie, redOnly});
+    expect(ios.map(metadata)).toEqual(android.map(metadata));
+    expect(android).toHaveLength(13);
+    expect(android.every(item => item.redOnly)).toBe(true);
+
+    const redrawnSelfies = filterPoseCatalog(selectablePoseCatalog, '男', '對鏡拍', 'selfie')
+      .filter(item => referenceCollection.test(item.id));
+    expect(redrawnSelfies).toHaveLength(9);
+    expect(redrawnSelfies.filter(item => matchesSilhouettePoseGroup(item, '坐姿')).map(item => item.id))
+      .toEqual(['ref-mirror-reverse-chair', 'ref-mirror-low-crouch']);
+    expect(filterPoseCatalog(selectablePoseCatalog, '多人', '情侶', 'date')
+      .filter(item => referenceCollection.test(item.id))).toHaveLength(4);
+
+    for (const {id} of android) {
+      const asset = 'src/assets/poses/redrawn/' + id.slice(4) + '.png';
+      expect(readFileSync(join(__dirname, '../' + asset)).equals(readFileSync(join(__dirname, '../apps/BFCamExpo/' + asset)))).toBe(true);
+    }
+  });
+  it('offers the same centered three-person selfie in the group picker on both platforms', () => {
+    expect(silhouettePoseGroups.多人).toContain('三人');
+    const android = filterPoseCatalog(selectablePoseCatalog, '多人', '三人', 'selfie');
+    const ios = iosFilterPoseCatalog(iosSelectablePoseCatalog, '多人', '三人', 'selfie');
+    expect(android.map(item => item.id)).toEqual(['ref-trio-selfie']);
+    expect(ios).toEqual(android);
+    expect(matchesSilhouettePoseGroup(android[0], '情侶')).toBe(false);
+    expect(matchesSilhouettePoseGroup(android[0], '對鏡拍')).toBe(false);
+    expect(compositionPlacementForPose(android[0], {x: 2 / 3, y: .8})).toEqual({x: .5, y: .5});
+    expect(iosCompositionPlacementForPose(ios[0], {x: 1 / 3, y: .8})).toEqual({x: .5, y: .5});
+    const artwork = 'src/assets/poses/redrawn/trio-selfie.png';
+    expect(readFileSync(join(__dirname, '..', artwork))).toEqual(readFileSync(join(__dirname, '..', 'apps/BFCamExpo', artwork)));
+  });
+
+  it('adds distinct manual references for every requested pose group on both platforms', () => {
+    const additions = referencePoses.filter(item => item.guide && item.id !== 'ref-trio-selfie');
+    const iosAdditions = iosReferencePoses.filter(item => item.guide && item.id !== 'ref-trio-selfie');
+    const metadata = ({id, name, subject, group, mirrorSelfie, redOnly, guide}: typeof additions[number]) =>
+      ({id, name, subject, group, mirrorSelfie, redOnly, guide});
+    expect(iosAdditions.map(metadata)).toEqual(additions.map(metadata));
+    expect(additions).toHaveLength(18);
+    expect(new Set(additions.map(item => item.name)).size).toBe(additions.length);
+    const existingNames = new Set(referencePoses.filter(item => !additions.includes(item)).map(item => item.name));
+    const fingerprints = new Set<string>();
+    const expectedGroups = new Map([['male', ['站姿', '坐姿', '站姿', '坐姿', '對鏡拍']], ['female', ['站姿', '趴姿', '站姿', '坐姿', '趴姿', '對鏡拍']],
+      ['couple', ['情侶', '情侶', '情侶']], ['group', ['三人', '三人', '三人', '三人']]]);
+    const frontCameraSelfies = additions.filter(item => /^ref-(male|female)-selfie-/.test(item.id));
+    expect(frontCameraSelfies.map(({subject, group}) => [subject, group])).toEqual([
+      ['male', '站姿'], ['male', '坐姿'], ['female', '站姿'], ['female', '趴姿'],
+    ]);
+    for (const {id, subject, group} of frontCameraSelfies) {
+      const category = subject === 'male' ? '男' : '女';
+      const android = filterPoseCatalog(selectablePoseCatalog, category, group, 'selfie').find(item => item.id === id);
+      const ios = iosFilterPoseCatalog(iosSelectablePoseCatalog, category, group, 'selfie').find(item => item.id === id);
+      expect(ios).toEqual(android);
+      expect(android).toBeDefined();
+      expect(matchesSilhouettePoseGroup(android!, '對鏡拍')).toBe(false);
+      expect(compositionPlacementForPose(android!, {x: .65, y: .8})).toEqual({x: .5, y: .5});
+    }
+    for (const [subject, groups] of expectedGroups) {
+      const subjectAdditions = additions.filter(item => item.subject === subject);
+      expect(subjectAdditions.map(item => item.mirrorSelfie ? '對鏡拍' : item.group)).toEqual(groups);
+    }
+    for (const item of additions) {
+      expect(existingNames.has(item.name)).toBe(false);
+      const android = selectablePoseCatalog.find(pose => pose.id === item.id)!;
+      const ios = iosSelectablePoseCatalog.find(pose => pose.id === item.id)!;
+      expect(ios).toEqual(android);
+      const category = item.subject === 'male' ? '男' : item.subject === 'female' ? '女' : '多人';
+      expect(filterPoseCatalog(selectablePoseCatalog, category, item.group, item.guide!.scenes[0])).toContain(android);
+      expect(poseCoachingSteps(android)).toEqual(item.guide!.steps);
+      expect(assessPoseReadiness(android, null).status).toBe('unsupported');
+      const asset = 'src/assets/poses/redrawn/' + item.id.slice(4) + '.png';
+      const png = readFileSync(join(__dirname, '..', asset));
+      expect(png.equals(readFileSync(join(__dirname, '..', 'apps/BFCamExpo', asset)))).toBe(true);
+      fingerprints.add(createHash('sha256').update(png).digest('hex'));
+    }
+    expect(fingerprints.size).toBe(additions.length);
   });
 });
 

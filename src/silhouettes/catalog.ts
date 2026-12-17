@@ -1,22 +1,22 @@
 import type {SilhouetteDefinition} from '../types/composition';
 import {extraPoses} from './extraPoses';
-import {getReferencePose, referencePoses} from './referencePoses';
+import {getReferencePose, referencePoses, type ReferencePoseGroup} from './referencePoses';
 
 export const silhouetteCategories = ['全部', '男', '女', '多人', '寵物', '美食', '風景', '建築', '商品'] as const;
 export type SilhouetteCategory = typeof silhouetteCategories[number];
 export const silhouettePoseGroups = {
   男: ['坐姿', '站姿', '對鏡拍'],
   女: ['坐姿', '站姿', '趴姿', '對鏡拍'],
-  多人: ['情侶'],
+  多人: ['情侶', '三人'],
 } as const;
-export type SilhouettePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '對鏡拍';
+export type SilhouettePoseGroup = ReferencePoseGroup | '對鏡拍';
 
 export function matchesSilhouetteCategory(item: SilhouetteCatalogItem, category: SilhouetteCategory) {
   if (category === '全部') return true;
   const reference = getReferencePose(item.id);
   if (category === '男') return reference?.subject === 'male' || item.id.startsWith('male-');
   if (category === '女') return reference?.subject === 'female' || item.id.startsWith('female-');
-  if (category === '多人') return reference?.subject === 'couple' || item.id.startsWith('couple-') || item.id.startsWith('group-') || item.id.startsWith('family-');
+  if (category === '多人') return reference?.subject === 'couple' || reference?.subject === 'group' || item.id.startsWith('couple-') || item.id.startsWith('group-') || item.id.startsWith('family-');
   return item.category === category;
 }
 
@@ -37,6 +37,7 @@ export type SilhouetteCatalogItem = {
   category: '人物' | '美食' | '風景' | '建築' | '寵物' | '商品';
   width: number;
   height: number;
+  centerInFrame?: boolean;
   hint: string;
 };
 
@@ -78,22 +79,36 @@ export const poseCatalog: SilhouetteCatalogItem[] = [
   {id: 'bottle', name: '瓶罐商品', category: '商品', width: 0.3, height: 0.56, hint: '保持瓶身垂直，標籤正對鏡頭並在上下保留空間。'},
   {id: 'person-with-dog', name: '人物與狗狗', category: '人物', width: .65, height: .65, hint: '人物與狗狗並排，保留完整身形。'},
   {id: 'person-with-cat', name: '人物與貓咪', category: '人物', width: .58, height: .62, hint: '人物靠近貓咪，讓臉部與寵物都清楚入鏡。'},
-  ...referencePoses.map(item => ({
-    id: item.id,
-    name: item.name,
-    category: item.subject === 'pet' ? '寵物' as const : '人物' as const,
-    width: item.subject === 'pet' ? .76 : item.group === '情侶' ? .66 : item.group === '趴姿' ? .72 : item.group === '坐姿' ? .58 : .44,
-    height: item.subject === 'pet' ? .70 : item.group === '趴姿' ? .46 : item.group === '坐姿' ? .58 : .72,
-    hint: item.subject === 'pet' ? '先讓寵物放鬆，再依照輪廓調整位置，保留寵物的臉部。' : item.redOnly ? '依照紅色輪廓調整肩膀、手臂與腳的位置。' : item.mirrorSelfie
-      ? '手機朝向鏡子，依照輪廓調整姿勢，保留手機與手臂線條。'
-      : item.group === '趴姿'
-      ? '依照紅色外輪廓趴下，讓身體曲線貼近綠色虛線。'
-      : item.group === '坐姿'
-        ? '依照紅色外輪廓調整坐姿，讓背線或腿線貼近綠色虛線。'
-        : item.group === '情侶'
-          ? '兩人依照紅色外輪廓靠近，讓身體關係貼近綠色提示線。'
-          : '依照紅色外輪廓站立，讓身體曲線貼近綠色虛線。',
-  })),
+  ...referencePoses.map((item): SilhouetteCatalogItem => {
+    if (item.guide) {
+      return {
+        id: item.id,
+        name: item.name,
+        category: '人物',
+        width: item.guide.width,
+        height: item.guide.height,
+        centerInFrame: item.guide.centerInFrame,
+        hint: item.guide.steps[0],
+      };
+    }
+    return {
+      id: item.id,
+      name: item.name,
+      category: item.subject === 'pet' ? '寵物' : '人物',
+      width: item.subject === 'pet' ? .76 : item.group === '情侶' ? .66 : item.group === '趴姿' ? .72 : item.group === '坐姿' ? .58 : .44,
+      height: item.subject === 'pet' ? .70 : item.group === '趴姿' ? .46 : item.group === '坐姿' ? .58 : .72,
+      hint: item.subject === 'pet' ? '先讓寵物放鬆，再依照輪廓調整位置，保留寵物的臉部。' : item.mirrorSelfie
+        ? '手機朝向鏡子，依照輪廓調整姿勢，保留手機與手臂線條。'
+        : item.redOnly ? '依照紅色輪廓調整肩膀、手臂與腳的位置。'
+        : item.group === '趴姿'
+        ? '依照紅色外輪廓趴下，讓身體曲線貼近綠色虛線。'
+        : item.group === '坐姿'
+          ? '依照紅色外輪廓調整坐姿，讓背線或腿線貼近綠色虛線。'
+          : item.group === '情侶'
+            ? '兩人依照紅色外輪廓靠近，讓身體關係貼近綠色提示線。'
+            : '依照紅色外輪廓站立，讓身體曲線貼近綠色虛線。',
+    };
+  }),
   ...extraPoses,
 ];
 

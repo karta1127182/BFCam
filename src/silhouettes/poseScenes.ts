@@ -20,6 +20,7 @@ export type PoseSceneId = typeof poseScenes[number]['id'];
 export function poseSceneIds(item: SilhouetteCatalogItem): PoseSceneId[] {
   if (item.category !== '人物') return [];
   const ref = getReferencePose(item.id);
+  if (ref?.guide) return [...ref.guide.scenes];
   const name = item.name;
   const water = /水中|水邊|泳裝|泳池|海邊/.test(name);
   const bed = /床|側躺/.test(name);

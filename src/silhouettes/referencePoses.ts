@@ -1,11 +1,211 @@
 import type {ImageSourcePropType} from 'react-native';
+import type {PoseSceneId} from './poseScenes';
 
-export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶';
-export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'pet';
+export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '三人';
+export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'group' | 'pet';
 
-const pose = (id: string, name: string, subject: ReferencePoseSubject, group: ReferencePoseGroup, source: ImageSourcePropType, mirrorSelfie = false, redOnly = false) => ({id, name, subject, group, source, mirrorSelfie, redOnly});
+type ReferencePoseGuide = {
+  width: number;
+  height: number;
+  centerInFrame?: boolean;
+  scenes: readonly PoseSceneId[];
+  steps: readonly [string, string, string];
+};
+
+const pose = (id: string, name: string, subject: ReferencePoseSubject, group: ReferencePoseGroup, source: ImageSourcePropType, mirrorSelfie = false, redOnly = false, guide?: ReferencePoseGuide) => ({id, name, subject, group, source, mirrorSelfie, redOnly, guide});
 
 export const referencePoses = [
+  pose('ref-male-selfie-collar', '男生整理衣領自拍', 'male', '站姿', require('../assets/poses/redrawn/male-selfie-collar.png'), false, true, {
+    width: .72, height: .59,
+    centerInFrame: true,
+    scenes: ['selfie'],
+    steps: [
+      '站著把肩膀斜向前鏡頭。',
+      '空手輕捏衣領，手指留在下巴旁。',
+      '手機約在胸口高度，微微向上拍。',
+    ],
+  }),
+  pose('ref-male-selfie-window', '男生窗邊搭臂自拍', 'male', '坐姿', require('../assets/poses/redrawn/male-selfie-window.png'), false, true, {
+    width: .76, height: .57,
+    centerInFrame: true,
+    scenes: ['selfie', 'home'],
+    steps: [
+      '側身坐在窗邊，一側前臂輕放窗臺。',
+      '把臉轉向前鏡頭，肩膀維持放鬆。',
+      '眼睛和手機放在差不多高度，把搭在窗臺的手拍進去。',
+    ],
+  }),
+  pose('ref-female-selfie-sunglasses', '女生扶墨鏡自拍', 'female', '站姿', require('../assets/poses/redrawn/female-selfie-sunglasses.png'), false, true, {
+    width: .7, height: .59,
+    centerInFrame: true,
+    scenes: ['selfie'],
+    steps: [
+      '肩膀微微轉開，讓兩側肩線錯開。',
+      '空手扶住鏡框外側，讓墨鏡稍微往下滑。',
+      '從鏡框上方看向前鏡頭，讓雙眼都入鏡。',
+    ],
+  }),
+  pose('ref-female-selfie-prone', '女生趴姿托腮自拍', 'female', '趴姿', require('../assets/poses/redrawn/female-selfie-prone.png'), false, true, {
+    width: .86, height: .44,
+    centerInFrame: true,
+    scenes: ['selfie', 'home'],
+    steps: [
+      '趴在沙發或床上，上半身斜向前鏡頭。',
+      '一側手肘撐在靠墊上，用手掌輕托臉頰。',
+      '另一手把手機伸到眼睛前方，留出臉頰和手肘的空間。',
+    ],
+  }),
+  pose('ref-trio-selfie', '三人貼近自拍', 'group', '三人', require('../assets/poses/redrawn/trio-selfie.png'), false, true, {
+    width: .88, height: .48,
+    centerInFrame: true,
+    scenes: ['street', 'home', 'selfie'],
+    steps: [
+      '中間的人伸手掌鏡，手機略高於眼睛。',
+      '兩側靠近中間，讓三張臉錯開。',
+      '確認三張臉都完整入鏡，再按快門。',
+    ],
+  }),
+  pose('ref-male-back-rail', '男生背靠欄杆雙肘後撐', 'male', '站姿', require('../assets/poses/redrawn/male-back-rail.png'), false, true, {
+    width: .62, height: .7,
+    scenes: ['street'],
+    steps: [
+      '背向欄杆站穩，讓雙肘輕靠欄杆。',
+      '打開肩線，一腳往前放半步。',
+      '確認雙肘和雙腳都完整入鏡。',
+    ],
+  }),
+  pose('ref-male-floor-legs-extended', '男生地面伸腿坐姿', 'male', '坐姿', require('../assets/poses/redrawn/male-floor-legs-extended.png'), false, true, {
+    width: .8, height: .55,
+    scenes: ['home', 'street'],
+    steps: [
+      '坐在地上，一腿斜伸，另一腿屈膝踩穩。',
+      '一手在髖旁撐地，另一手自然搭在彎起的膝上。',
+      '從身體斜前方取景，把兩隻腳都拍進去。',
+    ],
+  }),
+  pose('ref-male-one-knee-mirror', '男生單膝跪地對鏡拍', 'male', '坐姿', require('../assets/poses/redrawn/male-one-knee-mirror.png'), true, true, {
+    width: .6, height: .62,
+    scenes: ['home', 'selfie'],
+    steps: [
+      '一膝跪地，另一腳踩在前方。',
+      '空手靠在抬起的膝上，手機舉到臉側。',
+      '手機直立朝鏡，保留前腳和跪地的膝。',
+    ],
+  }),
+  pose('ref-female-skirt-turn', '女生旋身提裙', 'female', '站姿', require('../assets/poses/redrawn/female-skirt-turn.png'), false, true, {
+    width: .63, height: .72,
+    scenes: ['street', 'home'],
+    steps: [
+      '斜背向鏡頭，一腳站穩，另一腳腳跟輕抬。',
+      '輕提裙側轉身，回頭讓臉部入鏡。',
+      '在裙襬展開的一側留一點空間。',
+    ],
+  }),
+  pose('ref-female-armchair-drape', '女生橫坐扶手椅', 'female', '坐姿', require('../assets/poses/redrawn/female-armchair-drape.png'), false, true, {
+    width: .83, height: .57,
+    scenes: ['home'],
+    steps: [
+      '橫坐在椅面，背輕靠一側扶手。',
+      '雙腿搭過另一側扶手，腳踝自然放鬆。',
+      '構圖保留兩側扶手，以及自然垂下的腳。',
+    ],
+  }),
+  pose('ref-female-prone-reading', '女生平趴翻書', 'female', '趴姿', require('../assets/poses/redrawn/female-prone-reading.png'), false, true, {
+    width: .88, height: .43,
+    scenes: ['home'],
+    steps: [
+      '趴下並放低胸口，微彎一膝，讓小腿輕抬。',
+      '一側手肘輕撐，另一手翻開前方的書。',
+      '從斜側取景，保留書本和腳的位置。',
+    ],
+  }),
+  pose('ref-female-mirror-step', '女生單腳踩階對鏡拍', 'female', '站姿', require('../assets/poses/redrawn/female-mirror-step.png'), true, true, {
+    width: .56, height: .72,
+    scenes: ['selfie', 'home'],
+    steps: [
+      '一腳踩上穩固矮階，另一腳留在地面。',
+      '空手放在抬起的膝上，手機朝向鏡面。',
+      '留出足夠距離，讓兩腳與矮階入鏡。',
+    ],
+  }),
+  pose('ref-couple-back-to-back', '情侶背靠背抱臂', 'couple', '情侶', require('../assets/poses/redrawn/couple-back-to-back.png'), false, true, {
+    width: .72, height: .72,
+    scenes: ['street', 'date'],
+    steps: [
+      '兩人朝不同方向站，肩背輕貼。',
+      '各自抱臂，外側腳往外踏半步。',
+      '兩張臉各轉向鏡頭，留開頭部間距。',
+    ],
+  }),
+  pose('ref-couple-bench-reading', '情侶長椅共讀', 'couple', '情侶', require('../assets/poses/redrawn/couple-bench-reading.png'), false, true, {
+    width: .8, height: .62,
+    scenes: ['street', 'date', 'home'],
+    steps: [
+      '並坐長椅，膝蓋朝前，肩膀自然靠近。',
+      '一人攤開書，另一人側靠並指向頁面。',
+      '保留兩張臉、書和雙方的腳。',
+    ],
+  }),
+  pose('ref-couple-overhead-head-to-head', '情侶頭靠頭平躺俯拍', 'couple', '情侶', require('../assets/poses/redrawn/couple-overhead-head-to-head.png'), false, true, {
+    width: .89, height: .48,
+    centerInFrame: true,
+    scenes: ['home', 'date'],
+    steps: [
+      '兩人仰躺，身體各朝相反方向。',
+      '頭頂在畫面中央靠近，兩張臉都朝上。',
+      '從正上方取景，讓兩張臉與肩線完整入鏡。',
+    ],
+  }),
+  pose('ref-trio-shoulder-link', '三人並肩搭肩', 'group', '三人', require('../assets/poses/redrawn/trio-shoulder-link.png'), false, true, {
+    width: .85, height: .7,
+    scenes: ['street', 'home'],
+    steps: [
+      '三人並排靠近，讓肩膀自然接觸。',
+      '中間的人把雙臂搭在兩側肩上。',
+      '兩側稍微朝中間轉肩，保留三張臉。',
+    ],
+  }),
+  pose('ref-trio-stairs-staggered', '三人階梯錯層', 'group', '三人', require('../assets/poses/redrawn/trio-stairs-staggered.png'), false, true, {
+    width: .78, height: .73,
+    scenes: ['stairs', 'street'],
+    steps: [
+      '第一人坐前方低階，第二人坐後方另一側。',
+      '第三人留在較高處，讓三張臉前後錯開。',
+      '從階梯前方取景，保留前排的腳。',
+    ],
+  }),
+  pose('ref-trio-low-crouch', '三人低蹲靠攏', 'group', '三人', require('../assets/poses/redrawn/trio-low-crouch.png'), false, true, {
+    width: .87, height: .55,
+    scenes: ['street'],
+    steps: [
+      '中間的人雙腳踩穩低蹲。',
+      '一側蹲低，另一側採單膝跪姿。',
+      '肩線朝中間靠攏，確認三張臉都看得見。',
+    ],
+  }),
+  pose('ref-trio-linked-walk', '三人挽手走拍', 'group', '三人', require('../assets/poses/redrawn/trio-linked-walk.png'), false, true, {
+    width: .89, height: .73,
+    scenes: ['street'],
+    steps: [
+      '中間的人挽住兩側的手臂。',
+      '靠近彼此向前走，讓三人的腳步略微錯開。',
+      '讓三人的全身入鏡，保留跨步的腳。',
+    ],
+  }),
+
+  pose('ref-mirror-high-crossed', '男生舉高手機交叉腿', 'male', '站姿', require('../assets/poses/redrawn/mirror-high-crossed.png'), true, true),
+  pose('ref-mirror-profile-extended', '男生側身伸手對鏡拍', 'male', '站姿', require('../assets/poses/redrawn/mirror-profile-extended.png'), true, true),
+  pose('ref-mirror-reverse-chair', '男生反坐椅子對鏡拍', 'male', '坐姿', require('../assets/poses/redrawn/mirror-reverse-chair.png'), true, true),
+  pose('ref-mirror-hip-hand', '男生叉腰交叉腿對鏡拍', 'male', '站姿', require('../assets/poses/redrawn/mirror-hip-hand.png'), true, true),
+  pose('ref-mirror-back-turned', '男生側背舉手機對鏡拍', 'male', '站姿', require('../assets/poses/redrawn/mirror-back-turned.png'), true, true),
+  pose('ref-mirror-wide-stance', '男生開腿雙手對鏡拍', 'male', '站姿', require('../assets/poses/redrawn/mirror-wide-stance.png'), true, true),
+  pose('ref-mirror-low-crouch', '男生低蹲雙手對鏡拍', 'male', '坐姿', require('../assets/poses/redrawn/mirror-low-crouch.png'), true, true),
+  pose('ref-mirror-pocket-face', '男生插袋遮臉對鏡拍', 'male', '站姿', require('../assets/poses/redrawn/mirror-pocket-face.png'), true, true),
+  pose('ref-mirror-denim-crossed', '男生連帽交叉腿對鏡拍', 'male', '站姿', require('../assets/poses/redrawn/mirror-denim-crossed.png'), true, true),
+  pose('ref-couple-kiss-waist', '情侶側身摟腰親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-waist.png'), false, true),
+  pose('ref-couple-kiss-seated-embrace', '情侶環抱盤腿親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-seated-embrace.png'), false, true),
+  pose('ref-couple-kiss-standing-embrace', '情侶站姿環抱親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-standing-embrace.png'), false, true),
+  pose('ref-couple-kiss-floor-side', '情侶地面並坐親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-floor-side.png'), false, true),
   pose('ref-guide-male-jacket-side', '男生夾克側身站姿', 'male', '站姿', require('../assets/poses/guide-male-jacket-side.png')),
   pose('ref-guide-male-bench-seated', '男生長椅前傾坐姿', 'male', '坐姿', require('../assets/poses/guide-male-bench-seated.png')),
   pose('ref-guide-male-collar-standing', '男生拉衣領站姿', 'male', '站姿', require('../assets/poses/guide-male-collar-standing.png')),

@@ -787,3 +787,94 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 右側安全空間不足，人物往左一點。|Leave room on the right. Move the person left.|右に余白を。人物を少し左へ。|오른쪽 여백이 부족해요. 인물을 왼쪽으로 옮겨 주세요.
 頭頂安全空間不足，人物往下一點。|Leave headroom. Move the person lower in the frame.|頭上に余白を。人物を少し下へ。|머리 위 공간이 부족해요. 인물을 화면 아래로 옮겨 주세요.
 下方安全空間不足，人物往上一點。|Leave room below. Move the person higher in the frame.|下に余白を。人物を少し上へ。|아래쪽 여백이 부족해요. 인물을 화면 위로 옮겨 주세요.
+男生舉高手機交叉腿|High-phone cross-leg selfie|スマホを高く掲げて脚を交差|휴대폰을 높이 든 다리 교차 셀카
+男生側身伸手對鏡拍|Side-profile mirror selfie|横向きに腕を伸ばす鏡セルフィー|옆으로 서서 팔을 뻗는 거울 셀카
+男生反坐椅子對鏡拍|Reverse-chair mirror selfie|椅子に逆向きに座る鏡セルフィー|의자에 거꾸로 앉는 거울 셀카
+男生叉腰交叉腿對鏡拍|Hand-on-hip cross-leg selfie|腰に手を当てて脚を交差|허리에 손을 얹고 다리를 교차한 셀카
+男生側背舉手機對鏡拍|Back-turned mirror selfie|背を向けてスマホを掲げる鏡セルフィー|등을 돌려 휴대폰을 드는 거울 셀카
+男生開腿雙手對鏡拍|Wide-stance two-hand selfie|脚を開いて両手で撮る鏡セルフィー|다리를 벌리고 두 손으로 찍는 거울 셀카
+男生低蹲雙手對鏡拍|Deep-squat mirror selfie|深くしゃがんで撮る鏡セルフィー|낮게 쪼그려 앉는 거울 셀카
+男生插袋遮臉對鏡拍|Pocket-hand mirror selfie|ポケットに手を入れて顔を隠す鏡セルフィー|주머니에 손을 넣고 얼굴을 가린 거울 셀카
+男生連帽交叉腿對鏡拍|Hooded cross-leg mirror selfie|フード付きの服で脚を交差|후드 차림으로 다리를 교차한 거울 셀카
+情侶側身摟腰親額頭|Side embrace and forehead kiss|横向きに腰を抱いて額にキス|옆으로 허리를 안고 이마에 입맞춤
+情侶環抱盤腿親額頭|Cross-legged embrace and forehead kiss|あぐらで後ろから抱いて額にキス|책상다리로 앉아 뒤에서 안고 이마에 입맞춤
+情侶站姿環抱親額頭|Standing embrace and forehead kiss|立ったまま後ろから抱いて額にキス|서서 뒤에서 안고 이마에 입맞춤
+情侶地面並坐親額頭|Seated side by side with a forehead kiss|床に並んで座って額にキス|바닥에 나란히 앉아 이마에 입맞춤
+依照紅色輪廓調整肩膀、手臂與腳的位置。|Match your shoulders, arms, and feet to the red outline.|赤い輪郭に肩、腕、足の位置を合わせます。|어깨와 팔, 발 위치를 붉은 윤곽선에 맞추세요.
+三人|Three people|3人|세 사람
+三人貼近自拍|Close-up group selfie|3人の寄り添いセルフィー|세 사람이 모여 찍는 셀카
+中間的人伸手掌鏡，手機略高於眼睛。|The person in the middle holds the phone slightly above eye level.|中央の人が目線より少し上にスマートフォンを構えます。|가운데 사람이 휴대폰을 눈높이보다 조금 높게 들어요.
+兩側靠近中間，讓三張臉錯開。|The two on the sides lean in and stagger their heads.|両側の人は中央に寄り、3人の顔が重ならないようにします。|양옆 사람이 가운데로 가까이 다가가 얼굴이 겹치지 않게 해요.
+確認三張臉都完整入鏡，再按快門。|Check that all three faces are in the frame, then take the photo.|3人の顔がすべて画面に入ったらシャッターを押します。|세 사람의 얼굴이 모두 화면에 들어오면 셔터를 눌러요.
+男生背靠欄杆雙肘後撐|Man leaning back on a rail|男性・両肘で手すりにもたれる|남성 양팔꿈치로 난간에 기대기
+背向欄杆站穩，讓雙肘輕靠欄杆。|Stand with your back to the rail and rest both elbows lightly on it.|手すりを背に立ち、両肘を軽く乗せます。|난간을 등지고 서서 양쪽 팔꿈치를 가볍게 올려요.
+打開肩線，一腳往前放半步。|Open your shoulders and place one foot half a step forward.|肩を開き、片足を半歩前に出します。|어깨를 펴고 한 발을 반 걸음 앞으로 내디뎌요.
+確認雙肘和雙腳都完整入鏡。|Check that both elbows and both feet are in frame.|両肘と両足が画面に入るようにします。|양쪽 팔꿈치와 두 발이 모두 화면에 들어오는지 확인해요.
+男生地面伸腿坐姿|Man seated with one leg extended|男性・床に座って片脚を伸ばす|남성 바닥에 앉아 한쪽 다리 뻗기
+坐在地上，一腿斜伸，另一腿屈膝踩穩。|Sit on the floor with one leg extended diagonally and the other knee bent, foot flat.|床に座って片脚を斜めに伸ばし、もう片方は膝を曲げて足裏を床につけます。|바닥에 앉아 한쪽 다리는 대각선으로 뻗고, 다른 쪽은 무릎을 굽혀 발바닥을 바닥에 붙여요.
+一手在髖旁撐地，另一手自然搭在彎起的膝上。|Support yourself with one hand beside your hip and rest the other on your bent knee.|片手を腰の横で床につき、もう片方の手を曲げた膝に軽く置きます。|한 손은 골반 옆 바닥을 짚고 다른 손은 굽힌 무릎 위에 가볍게 얹어요.
+從身體斜前方取景，把兩隻腳都拍進去。|Shoot from a front diagonal angle and keep both feet in frame.|斜め前から撮り、両足を画面に収めます。|앞쪽 대각선에서 촬영해 두 발을 모두 화면에 담아요.
+男生單膝跪地對鏡拍|Man kneeling for a mirror selfie|男性・片膝立ちの鏡セルフィー|남성 한쪽 무릎을 꿇고 거울 셀카
+一膝跪地，另一腳踩在前方。|Kneel on one knee and plant the other foot in front.|片膝を床につき、もう片方の足を前に置きます。|한쪽 무릎을 바닥에 대고 반대쪽 발을 앞에 디뎌요.
+空手靠在抬起的膝上，手機舉到臉側。|Rest your free hand on the raised knee and hold the phone beside your face.|空いている手を立てた膝に置き、スマートフォンを顔の横に構えます。|빈손은 세운 무릎 위에 두고 휴대폰은 얼굴 옆에 들어요.
+手機直立朝鏡，保留前腳和跪地的膝。|Hold the phone upright toward the mirror and keep the front foot and kneeling knee in frame.|スマートフォンを縦に鏡へ向け、前の足と床についた膝を画面に収めます。|휴대폰을 세워 거울로 향하고 앞발과 바닥에 댄 무릎을 화면에 담아요.
+女生旋身提裙|Woman turning with a skirt|女性・スカートを持って振り返る|여성 치맛자락을 들고 몸 돌리기
+斜背向鏡頭，一腳站穩，另一腳腳跟輕抬。|Turn three-quarters away from the camera, plant one foot, and lift the other heel.|背中を斜めに向け、片足で立ってもう片方のかかとを軽く上げます。|등을 비스듬히 돌리고 한 발로 서서 다른 발의 뒤꿈치를 살짝 들어요.
+輕提裙側轉身，回頭讓臉部入鏡。|Lift one side of the skirt as you turn and look back toward the camera.|スカートの横を軽く持って回り、振り返って顔を見せます。|치마 한쪽을 가볍게 잡고 돌면서 카메라를 돌아봐요.
+在裙襬展開的一側留一點空間。|Leave extra room on the side where the skirt flares.|スカートが広がる側に余白を残します。|치맛자락이 펼쳐지는 쪽에 여백을 남겨요.
+女生橫坐扶手椅|Woman sitting across an armchair|女性・肘掛け椅子に横座り|여성 팔걸이 의자에 가로로 앉기
+橫坐在椅面，背輕靠一側扶手。|Sit sideways and lean your back lightly against one armrest.|椅子に横向きに座り、片側の肘掛けに背を軽く預けます。|의자에 옆으로 앉아 한쪽 팔걸이에 등을 가볍게 기대요.
+雙腿搭過另一側扶手，腳踝自然放鬆。|Drape both legs over the other armrest and relax your ankles.|両脚を反対側の肘掛けに乗せ、足首の力を抜きます。|두 다리를 반대편 팔걸이 너머로 걸치고 발목에 힘을 빼요.
+構圖保留兩側扶手，以及自然垂下的腳。|Keep both armrests and your relaxed feet in frame.|両方の肘掛けと自然に下ろした足を画面に収めます。|양쪽 팔걸이와 자연스럽게 내려온 발을 화면에 담아요.
+女生平趴翻書|Woman reading while lying prone|女性・うつ伏せで本を読む|여성 엎드려 책 읽기
+趴下並放低胸口，微彎一膝，讓小腿輕抬。|Lie on your front with your chest low, then bend one knee slightly to lift your lower leg.|うつ伏せで胸を低くし、片膝を軽く曲げてすねを少し浮かせます。|엎드려 가슴을 낮추고 한쪽 무릎을 살짝 굽혀 종아리를 가볍게 들어요.
+一側手肘輕撐，另一手翻開前方的書。|Rest lightly on one elbow and turn a page with the other hand.|片肘で軽く支え、もう片方の手で目の前の本をめくります。|한쪽 팔꿈치로 가볍게 받치고 반대 손으로 책장을 넘겨요.
+從斜側取景，保留書本和腳的位置。|Frame from a front diagonal and keep the book and both feet visible.|斜め横から撮り、本と足を画面に収めます。|비스듬한 옆쪽에서 책과 두 발을 화면에 담아요.
+女生單腳踩階對鏡拍|Woman with one foot raised in a mirror selfie|女性・片足を段に乗せる鏡セルフィー|여성 한 발을 발판에 올린 거울 셀카
+一腳踩上穩固矮階，另一腳留在地面。|Place one foot on a stable low step and keep the other on the ground.|片足を安定した低い段に置き、もう片足は床につけます。|한 발을 낮고 안정적인 발판에 올리고 다른 발은 바닥에 둬요.
+空手放在抬起的膝上，手機朝向鏡面。|Rest your free hand on the raised knee and point the phone toward the mirror.|空いている手を上げた膝に置き、スマートフォンを鏡へ向けます。|빈손을 올린 쪽 무릎에 두고 휴대폰을 거울로 향해요.
+留出足夠距離，讓兩腳與矮階入鏡。|Step back enough to keep both feet and the step in frame.|両足と段が画面に入る距離をとります。|두 발과 발판이 모두 화면에 들어올 만큼 거리를 둬요.
+情侶背靠背抱臂|Back-to-back couple with folded arms|カップル・背中合わせで腕組み|커플 등을 맞대고 팔짱 끼기
+兩人朝不同方向站，肩背輕貼。|Stand facing opposite directions with your upper backs lightly touching.|反対方向を向いて立ち、肩から背中を軽く合わせます。|서로 반대 방향으로 서서 어깨와 등을 가볍게 맞대요.
+各自抱臂，外側腳往外踏半步。|Fold your arms and take a small step out with each outside foot.|それぞれ腕を組み、外側の足を半歩外へ出します。|각자 팔짱을 끼고 바깥쪽 발을 반 걸음 내디뎌요.
+兩張臉各轉向鏡頭，留開頭部間距。|Turn both faces toward the lens and keep a small gap between the heads.|それぞれ顔をカメラへ向け、頭の間に少しすき間を作ります。|두 사람 모두 카메라 쪽으로 얼굴을 돌리고 머리 사이에 공간을 남겨요.
+情侶長椅共讀|Couple sharing a book on a bench|カップル・ベンチで一緒に読書|커플 벤치에 앉아 함께 책 읽기
+並坐長椅，膝蓋朝前，肩膀自然靠近。|Sit side by side on a bench with your knees forward and shoulders close.|ベンチに並んで座り、膝を前に向けて肩を寄せます。|벤치에 나란히 앉아 무릎을 앞으로 두고 어깨를 가까이해요.
+一人攤開書，另一人側靠並指向頁面。|One person opens the book while the other leans in and points at the page.|片方が本を開き、もう片方は寄り添ってページを指します。|한 사람은 책을 펼치고 다른 사람은 몸을 기울여 페이지를 가리켜요.
+保留兩張臉、書和雙方的腳。|Keep both faces, the book, and both sets of feet visible.|二人の顔と本、両足を画面に収めます。|두 사람의 얼굴과 책, 발을 모두 화면에 담아요.
+情侶頭靠頭平躺俯拍|Overhead head-to-head couple portrait|カップル・頭を寄せて仰向け俯瞰|커플 머리를 맞대고 누워 위에서 찍기
+兩人仰躺，身體各朝相反方向。|Lie on your backs with your bodies pointing in opposite directions.|二人とも仰向けになり、体を反対方向へ伸ばします。|두 사람 모두 등을 대고 누워 몸을 서로 반대 방향으로 향해요.
+頭頂在畫面中央靠近，兩張臉都朝上。|Bring the tops of your heads together near the center and look up.|画面中央で頭頂を近づけ、二人とも上を見ます。|머리 윗부분을 화면 가운데로 가까이 두고 위를 봐요.
+從正上方取景，讓兩張臉與肩線完整入鏡。|Frame from directly above so both faces and shoulders are visible.|真上から撮り、両方の顔と肩のラインを画面に収めます。|바로 위에서 촬영해 두 사람의 얼굴과 어깨선을 화면에 담아요.
+三人並肩搭肩|Three friends with arms around shoulders|3人・肩を組む|세 사람 어깨동무
+三人並排靠近，讓肩膀自然接觸。|Stand close in a row and let your shoulders touch.|3人で並び、肩が自然に触れる距離まで寄ります。|세 사람이 나란히 서서 어깨가 자연스럽게 닿게 해요.
+中間的人把雙臂搭在兩側肩上。|The person in the middle puts an arm around each friend’s shoulders.|中央の人が両側の人の肩に腕を回します。|가운데 사람이 양옆 사람의 어깨에 팔을 둘러요.
+兩側稍微朝中間轉肩，保留三張臉。|The friends on the sides turn their shoulders slightly inward and keep all three faces visible.|両側の人は肩を少し中央へ向け、全員の顔が見えるようにします。|양옆 사람은 어깨를 가운데로 조금 돌려 세 얼굴이 모두 보이게 해요.
+三人階梯錯層|Staggered trio on steps|3人・階段で高さをずらす|세 사람 계단 높낮이 배치
+第一人坐前方低階，第二人坐後方另一側。|One person sits on the lower front step and another sits farther back on the opposite side.|一人は手前の低い段に、もう一人は後ろの反対側に座ります。|한 사람은 앞쪽 낮은 계단에, 다른 사람은 뒤쪽 반대편에 앉아요.
+第三人留在較高處，讓三張臉前後錯開。|The third person stays higher, with all three faces staggered.|三人目は高い段に位置し、3人の顔をずらします。|세 번째 사람은 더 높은 곳에 위치해 세 사람의 얼굴이 겹치지 않게 해요.
+從階梯前方取景，保留前排的腳。|Frame from the front of the steps and keep the front feet visible.|階段の正面から撮り、手前の足を画面に収めます。|계단 앞에서 촬영하고 앞줄의 발을 화면에 담아요.
+三人低蹲靠攏|Low crouching trio|3人・しゃがんで寄り添う|세 사람 낮게 모여 웅크리기
+中間的人雙腳踩穩低蹲。|The person in the middle crouches low with both feet planted.|中央の人は両足をつけて低くしゃがみます。|가운데 사람이 두 발을 바닥에 디디고 낮게 웅크려요.
+一側蹲低，另一側採單膝跪姿。|One friend crouches while the other kneels on one knee.|片側はしゃがみ、もう片側は片膝をつきます。|한 사람은 낮게 웅크리고 다른 사람은 한쪽 무릎을 꿇어요.
+肩線朝中間靠攏，確認三張臉都看得見。|Bring your shoulders inward and check that all three faces can be seen.|肩を中央へ寄せ、3人の顔が見えることを確認します。|어깨를 가운데로 가까이 모으고 세 얼굴이 모두 보이는지 확인해요.
+三人挽手走拍|Three friends walking arm in arm|3人・腕を組んで歩く|세 사람 팔짱 끼고 걷기
+中間的人挽住兩側的手臂。|The person in the middle links arms with both friends.|中央の人が両側の人と腕を組みます。|가운데 사람이 양옆 친구와 팔짱을 껴요.
+靠近彼此向前走，讓三人的腳步略微錯開。|Walk forward close together with your steps slightly staggered.|寄り添って前へ歩き、足を出すタイミングを少しずらします。|가까이 붙어 앞으로 걸으면서 발걸음을 조금씩 어긋나게 해요.
+讓三人的全身入鏡，保留跨步的腳。|Keep all three people in frame, including the feet in motion.|踏み出した足まで、3人の全身を画面に収めます。|발을 내딛는 모습까지 세 사람의 전신을 화면에 담아요.
+男生整理衣領自拍|Man adjusting his collar for a selfie|男性・襟に手を添えるセルフィー|남성 옷깃을 잡는 셀카
+站著把肩膀斜向前鏡頭。|Stand with your shoulders turned slightly away from the front camera.|立ったまま、肩をインカメラに対して少し斜めに向けます。|선 상태에서 어깨를 전면 카메라에 비스듬히 향하게 해요.
+空手輕捏衣領，手指留在下巴旁。|Lightly pinch your collar with your free hand, keeping your fingers beside your chin.|空いている手で襟を軽くつまみ、指はあごの横に添えます。|빈손으로 옷깃을 살짝 잡고 손가락은 턱 옆에 둬요.
+手機約在胸口高度，微微向上拍。|Hold the phone around chest height and angle it slightly upward.|スマホを胸の高さに構え、少し上向きに撮ります。|휴대폰을 가슴 높이쯤에 두고 살짝 위로 향해 찍어요.
+男生窗邊搭臂自拍|Man taking a seated windowsill selfie|男性・窓辺で腕を預けるセルフィー|남성 창가에 팔을 얹고 찍는 셀카
+側身坐在窗邊，一側前臂輕放窗臺。|Sit sideways by the window and rest one forearm lightly on the sill.|窓辺に横向きに座り、片方の前腕を窓台に軽く乗せます。|창가에 옆으로 앉아 한쪽 팔뚝을 창턱에 가볍게 얹어요.
+把臉轉向前鏡頭，肩膀維持放鬆。|Turn your face toward the front camera and keep your shoulders relaxed.|顔をインカメラに向け、肩の力を抜きます。|얼굴을 전면 카메라 쪽으로 돌리고 어깨에 힘을 빼요.
+眼睛和手機放在差不多高度，把搭在窗臺的手拍進去。|Keep the phone at about eye level and include the hand resting on the sill.|スマホを目の高さに合わせ、窓台に置いた手まで画面に入れます。|휴대폰을 눈높이에 맞추고 창턱에 얹은 손까지 화면에 담아요.
+女生扶墨鏡自拍|Woman lowering her sunglasses for a selfie|女性・サングラスを少し下げるセルフィー|여성 선글라스를 살짝 내리는 셀카
+肩膀微微轉開，讓兩側肩線錯開。|Turn slightly so your shoulders sit at different depths.|体を少しひねり、両肩に前後差をつけます。|몸을 살짝 돌려 양쪽 어깨가 앞뒤로 어긋나게 해요.
+空手扶住鏡框外側，讓墨鏡稍微往下滑。|Hold the outer edge of the frame with your free hand and slide the sunglasses down a little.|空いている手でフレームの外側を持ち、サングラスを少し下げます。|빈손으로 선글라스 테 바깥쪽을 잡고 살짝 내려요.
+從鏡框上方看向前鏡頭，讓雙眼都入鏡。|Look over the frame at the front camera and keep both eyes visible.|フレームの上からインカメラを見て、両目が画面に入るようにします。|선글라스 위로 전면 카메라를 보며 두 눈이 다 나오게 해요.
+女生趴姿托腮自拍|Woman taking a prone selfie with cheek in hand|女性・うつ伏せで頬杖をつくセルフィー|여성 엎드려 볼을 받치고 찍는 셀카
+趴在沙發或床上，上半身斜向前鏡頭。|Lie on your front on a sofa or bed with your upper body angled toward the front camera.|ソファやベッドにうつ伏せになり、上半身をインカメラに斜めに向けます。|소파나 침대에 엎드려 상체를 전면 카메라에 비스듬히 향하게 해요.
+一側手肘撐在靠墊上，用手掌輕托臉頰。|Rest one elbow on a cushion and support your cheek lightly with your palm.|片肘をクッションに置き、手のひらで頬を軽く支えます。|한쪽 팔꿈치를 쿠션에 대고 손바닥으로 볼을 가볍게 받쳐요.
+另一手把手機伸到眼睛前方，留出臉頰和手肘的空間。|Hold the phone in front of your eyes with your other hand and leave room for your cheek and elbow.|もう片方の手で目の前にスマホを構え、頬と肘が画面に入るようにします。|다른 손으로 눈앞에 휴대폰을 들고 볼과 팔꿈치가 프레임에 들어오게 해요.
