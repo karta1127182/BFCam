@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useState} from 'react';
 import {Gesture} from 'react-native-gesture-handler';
 import {runOnJS, useSharedValue} from 'react-native-reanimated';
 import {clamp} from '../utils/zoom';
@@ -13,7 +13,7 @@ export function useCameraZoom(minZoom: number, maxZoom: number, initialZoom: num
     zoom.set(next);
     setZoomLevel(next);
   }, [maxZoom, minZoom, zoom]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     setZoom(initialZoom);
   }, [initialZoom, setZoom]);
   const pinchGesture = useMemo(

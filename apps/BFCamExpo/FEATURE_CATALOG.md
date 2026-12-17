@@ -9,7 +9,7 @@
 | CAM-001 | 相機預覽與權限 | [CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-002 | 相機錯誤恢復 | [src/utils/cameraErrors.ts](src/utils/cameraErrors.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-003 | 快門與照片取得 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 拍照倍率直接顯示於取景底部，依裝置提供最多三個快捷鍵。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 |
+| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 啟動預設 1×，虛擬鏡頭依主鏡頭切換點換算。iOS 拍照倍率直接顯示於取景底部，依裝置提供最多三個快捷鍵。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 |
 | CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 相機主畫面的「濾鏡」捷徑可直接開關濾鏡，工具列收合時也能使用（EDT-002、CAM-008）。輪廓可從相機主畫面進入調整、旋轉與重設，選單可垂直捲動。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
@@ -74,6 +74,8 @@
 此專案已接上共用功能與 Swift 原生入口；JS／Hermes 匯出、Xcode 編譯、簽章安裝、實機操作與商店驗收分開記錄，見 [IOS_VALIDATION.md](IOS_VALIDATION.md)。Windows 環境未執行 Swift 編譯。
 
 ## 本次修改
+
+2026-12-17 CAM-004，相關 CAM-001、CAM-003。啟動時先換算 1× 再同步原生倍率，保留手動超廣角及長焦。型別檢查與 59 項 Expo 檢查通過，Release 已建置並安裝至 iPhone 17，實機取景待驗收。
 
 2026-12-17 CMP-014、POS-002，相關 CMP-007／008／013、OVL-001～004、CAM-007。iOS 姿勢步驟加入可收合的即時推薦，使用既有取樣與姿態辨識，同步風格、站坐、對鏡及換一組流程。已套用輪廓可手動移動與縮放。程式檢查、素材與待驗收項目見[智慧姿勢推薦 P1](../../docs/smart-pose-p1.md)。
 

@@ -70,7 +70,7 @@ import {
 import {detectFaces} from '../../utils/faceDetection';
 import {friendlyCameraError} from '../../utils/cameraErrors';
 import {fallbackCameraCapabilities} from '../../utils/cameraCapabilities';
-import {cameraZoomOptions, normalizeRotation} from '../../utils/zoom';
+import {cameraZoomOptions, initialCameraZoom, normalizeRotation} from '../../utils/zoom';
 import {filterMatrix, filters} from '../../filters';
 import {
   defaultCameraPreferences,
@@ -710,9 +710,11 @@ export function CameraScreen() {
   const maximumZoom = zoomCapabilities.maximum;
   const zoomDisplayFactor = zoomCapabilities.displayFactor;
 
-  const initialZoom = Math.min(
-    Math.max(1, minimumZoom),
-    maximumZoom,
+  const telephotoActive = zoomCapabilities.telephotoActive === true;
+  const ultraWideActive = Boolean(selectedLens && selectedLens === zoomCapabilities.ultraWideLens);
+  const initialZoom = initialCameraZoom(
+    minimumZoom, maximumZoom, zoomDisplayFactor,
+    ultraWideActive || telephotoActive,
   );
 
   const {pinchGesture, setZoom, zoom, zoomLevel} = useCameraZoom(
@@ -721,8 +723,6 @@ export function CameraScreen() {
     initialZoom,
   );
 
-  const telephotoActive = zoomCapabilities.telephotoActive === true;
-  const ultraWideActive = Boolean(selectedLens && selectedLens === zoomCapabilities.ultraWideLens);
   useEffect(() => {
     if (!cameraReady || ultraWideActive || telephotoActive || requestedMainZoom.current === null) return;
     const target = requestedMainZoom.current;

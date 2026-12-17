@@ -16,9 +16,13 @@ extension CameraView {
     let main = devices.first { $0.deviceType == .builtInWideAngleCamera }
     let ultra = devices.first { $0.deviceType == .builtInUltraWideCamera }
     let tele = devices.first { $0.deviceType == .builtInTelephotoCamera }
-    // FOV derives from the active formats, so the label follows hardware rather than a fixed 0.5x.
+    // Match Expo’s wide-lens starting point on virtual cameras. Use FOV for physical lenses.
     let radians = Double.pi / 360
-    let factor = main.map { tan(Double($0.activeFormat.videoFieldOfView) * radians) / tan(Double(device.activeFormat.videoFieldOfView) * radians) } ?? 1
+    var factor = main.map { tan(Double($0.activeFormat.videoFieldOfView) * radians) / tan(Double(device.activeFormat.videoFieldOfView) * radians) } ?? 1
+    if device.constituentDevices.contains(where: { $0.deviceType == .builtInUltraWideCamera }),
+       let wideZoom = device.virtualDeviceSwitchOverVideoZoomFactors.first?.doubleValue, wideZoom > 0 {
+      factor = 1 / wideZoom
+    }
     var result: [String: Any] = ["previewFrames": true, "minimumExposure": Double(device.minExposureTargetBias), "maximumExposure": Double(device.maxExposureTargetBias), "minimum": Double(device.minAvailableVideoZoomFactor), "maximum": Double(device.maxAvailableVideoZoomFactor), "displayFactor": factor, "hasFlash": device.hasFlash, "focusSupported": device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.autoFocus)]
     result["mainLens"] = main?.deviceType.rawValue
     result["ultraWideLens"] = ultra?.deviceType.rawValue

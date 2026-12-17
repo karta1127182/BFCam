@@ -1,3 +1,8 @@
+// A virtual camera's native 1 can be the ultra-wide end of its range.
+export function initialCameraZoom(minimum: number, maximum: number, displayFactor: number, separateLens: boolean) {
+  return clamp(separateLens ? minimum : 1 / displayFactor, minimum, maximum);
+}
+
 export function clamp(value: number, minimum: number, maximum: number) {
   'worklet';
   return Math.min(Math.max(value, minimum), maximum);

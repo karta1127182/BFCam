@@ -72,7 +72,7 @@ import {
   type CompositionRecommendation,
   type NormalizedFaceBounds,
 } from '../../utils/compositionRecommender';
-import {cameraMaximumZoom, cameraZoomOptions, normalizeRotation} from '../../utils/zoom';
+import {cameraMaximumZoom, cameraZoomOptions, initialCameraZoom, normalizeRotation} from '../../utils/zoom';
 import {friendlyCameraError, isCameraTransitionError} from '../../utils/cameraErrors';
 import {filters} from '../../filters';
 import {
@@ -725,9 +725,9 @@ export function CameraScreen() {
   const maximumZoom = cameraMaximumZoom(minimumZoom,
     zoomCapabilities?.maximum ?? device?.maxZoom ?? 1, zoomDisplayFactor);
 
-  const initialZoom = Math.min(
-    Math.max((useSeparateUltraWide || useSeparateTelephoto) && position === 'back' ? minimumZoom : 1 / zoomDisplayFactor, minimumZoom),
-    maximumZoom,
+  const initialZoom = initialCameraZoom(
+    minimumZoom, maximumZoom, zoomDisplayFactor,
+    position === 'back' && (useSeparateUltraWide || useSeparateTelephoto),
   );
 
   const {pinchGesture, setZoom, zoom, zoomLevel} = useCameraZoom(
