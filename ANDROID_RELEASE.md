@@ -1,7 +1,14 @@
 # Android 上傳包與簽署
 
-目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.6`，versionCode `35`（Release 與 ClosedTesting 共用）。
+目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.7`，versionCode `36`（Release 與 ClosedTesting 共用）。
 
+
+## 2026-12-17 Android 正式版 2.0.7（36）
+
+- REL-002、REL-003，相關 CMP-007、CMP-013、CMP-014、OVL-001～002、EDT-002、EDT-014。發布來源 `aa430bf`。雙平台型別、405 項 Jest、61 項 Expo 和 2 項底片渲染檢查通過。
+- 實機測試包 `artifacts/BFCam-2.0.7-36-fixed-pose-qa-arm64.apk` 已驗簽、檢查 16 KB 對齊，安裝到 I2501 的獨立套件 `com.bfcam.filmqa` 並啟動。裝置檔案與建置檔 SHA-256 一致。實拍和商店安裝待驗。
+- [正式版 AAB](artifacts/BFCam-2.0.7-36-upload.aab) 通過 bundletool 1.18.3 驗證。核對 `com.bfcam`、版本、四種 ABI、Hermes 固定輪廓與底片程式，以及全部 958 個項目的上傳憑證簽章。SHA-256 `1830683cbc396df895dcbd5a00d233026c94ee54de85d51961ead9601449bb8f`。
+- [Google Play 發布總覽](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 顯示 36 (2.0.7) 開始全面推出列於「審查中的變更」。已提交繁中及美式英文版本資訊，原指定地區 100%，未啟用控管型發布。提交時仍在快速檢查。
 
 ## 2026-12-17 Android 正式版 2.0.6（35）
 
