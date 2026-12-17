@@ -17,7 +17,7 @@
 | CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。停止錄影後回到拍照，並短暫顯示儲存結果。錄影時隱藏上方模式切換。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 清單沒有可存取的照片時提供系統設定及重試入口，方便更新個別照片授權後重新讀取。 重新匯入時沿用同一相簿項目的識別（PRO-001）。 |
 | CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[BFCamRemoteCameraModule.swift](modules/bfcam-pose-detector/ios/BFCamRemoteCameraModule.swift) | iPhone 直拍畫面的遠端拍攝按鈕產生 QR code。另一台手機加入同一個 Wi-Fi 後，可從 BFCam 掃碼看取景、構圖線及參考姿勢輪廓，並遙控拍照、選構圖、拖曳縮放參考輪廓、切鏡頭及調倍率。掃碼成功後關閉掃描視窗，既有相機畫面直接切換取景及工具列目的地；中斷即恢復本機相機。配對期間提高取景更新頻率。直橫轉換、照片編輯與錄影時保留配對，暫時收不到取景時繼續重試。任一端可手動斷線，App 到背景時關閉該端連線。iPhone 控制端在直向及橫向都可點按快門旁的錄影按鈕開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。區網 HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 智慧構圖時由拍攝端傳送方向、強度及四邊色調，遙控端於取景解碼後繪製金色邊光、遠近箭頭及對齊綠光，並觸發對齊震動。等待影格、清除、停止連線或舊版未提供狀態時隱藏邊光（CMP-011、CMP-013）。 |
-| CAM-012 | 即時光線引導 | [LightingGuide.tsx](src/components/Camera/LightingGuide.tsx)、[lighting.ts](src/utils/lighting.ts)、[原生取樣與驗收](../../docs/adr/lighting-frame-source.md) | 拍照工具列「光線」預設關閉，點按切換，長按選人像與場景或僅曝光警告。記住模式與開關。點選主臉，提示過暗、過亮、高反差、疑似逆光、臉部陰影及多人光照差異。半透明提示顯示一個調整動作。人像與場景模式中，光線良好時綠色提示持續顯示，觸控穿透至取景區。 |
+| CAM-012 | 即時光線引導 | [LightingGuide.tsx](src/components/Camera/LightingGuide.tsx)、[lighting.ts](src/utils/lighting.ts)、[原生取樣與驗收](../../docs/adr/lighting-frame-source.md) | 拍照工具列「光線」預設關閉，點按切換，長按選人像與場景或僅曝光警告。記住模式與開關。點選主臉，提示過暗、過亮、高反差、疑似逆光、側光亮側、面光均勻、臉部陰影及多人光照差異。避開評分與倍率，空間不足時縮短或隱藏。人像與場景模式中，光線良好時綠色提示持續顯示，觸控穿透至取景區。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | 取景與構圖卡使用固定細線寬及柔和暖白。保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 兩版均提供 24 個模板，既有模板索引保留。 構圖面板可左右反轉參考線與站位。 |
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 專用場景、線條與人物建議一起排序，移除重複模板。高低角度使用手機重力與場景線索。 視線留白、極簡留白及單手伸展依取景左右對稱推薦。 |
@@ -74,6 +74,8 @@
 此專案已接上共用功能與 Swift 原生入口；JS／Hermes 匯出、Xcode 編譯、簽章安裝、實機操作與商店驗收分開記錄，見 [IOS_VALIDATION.md](IOS_VALIDATION.md)。Windows 環境未執行 Swift 編譯。
 
 ## 本次修改
+
+2026-12-17 CAM-012，相關 CAM-004、CAM-006、CMP-014、SYS-001。新增畫面亮側、面光確認和光線提示讓位。iOS 使用已鏡射影像，兩版共用判斷與顯示規則。型別、59 項 Expo 檢查及兩種尺寸的模擬器元件預覽通過。完整相機實機取景與校準待驗。見[光線測試紀錄](../../docs/lighting-test-report.md)。
 
 2026-12-17 CAM-004，相關 CAM-001、CAM-003。啟動時先換算 1× 再同步原生倍率，保留手動超廣角及長焦。型別檢查與 59 項 Expo 檢查通過，Release 已建置並安裝至 iPhone 17，實機取景待驗收。
 

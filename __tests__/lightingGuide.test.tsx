@@ -2,7 +2,7 @@ import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {StyleSheet} from 'react-native';
 import {Pressable, View} from '../src/i18n/components';
-import {LightingGuide, LightingNotice} from '../src/components/Camera/LightingGuide';
+import {LightingGuide, LightingNotice, lightingSlot} from '../src/components/Camera/LightingGuide';
 
 jest.mock('lucide-react-native', () => ({Sun: () => null}));
 
@@ -117,4 +117,27 @@ test('good light stays visible and translucent until the scene changes', async (
   for (; timestamp <= 12000; timestamp += 200) await advance(200);
   expect(renderer.root.findByType(LightingNotice).props.state).toBe('dark');
   expect(renderer.root.findAllByType(Pressable)).toHaveLength(0);
+});
+
+test('keeps light advice between the score and zoom and hides it when text cannot fit', async () => {
+  expect(lightingSlot(300, 100, 90, 0)).toBeNull();
+  for (const h of [375, 460, 630, 740]) {
+    const slot = lightingSlot(h, 70, 42, 12)!;
+    expect(slot.top).toBe(118);
+    expect(slot.top + slot.availableHeight).toBeLessThanOrEqual(Math.min(h * .48, h - 12 - 68 - 64));
+  }
+  const visible = jest.fn();
+  await act(async () => {
+    renderer = create(<LightingNotice onVisibilityChange={visible} top={118} availableHeight={40} state="lightLeft" />);
+  });
+  const badge = renderer.root.findByType(View);
+  const measure = (height: number) => act(() => badge.props.onLayout({nativeEvent: {layout: {height}}}));
+  await measure(36);
+  expect(visible).toHaveBeenLastCalledWith(true);
+  expect(badge.props.accessible).toBe(true);
+  expect(badge.props.pointerEvents).toBe('none');
+  await measure(58);
+  expect(visible).toHaveBeenLastCalledWith(false);
+  expect(StyleSheet.flatten(badge.props.style).opacity).toBe(0);
+  expect(badge.props.accessibilityElementsHidden).toBe(true);
 });

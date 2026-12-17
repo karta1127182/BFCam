@@ -928,3 +928,9 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 趴在沙發或床上，上半身斜向前鏡頭。|Lie on your front on a sofa or bed with your upper body angled toward the front camera.|ソファやベッドにうつ伏せになり、上半身をインカメラに斜めに向けます。|소파나 침대에 엎드려 상체를 전면 카메라에 비스듬히 향하게 해요.
 一側手肘撐在靠墊上，用手掌輕托臉頰。|Rest one elbow on a cushion and support your cheek lightly with your palm.|片肘をクッションに置き、手のひらで頬を軽く支えます。|한쪽 팔꿈치를 쿠션에 대고 손바닥으로 볼을 가볍게 받쳐요.
 另一手把手機伸到眼睛前方，留出臉頰和手肘的空間。|Hold the phone in front of your eyes with your other hand and leave room for your cheek and elbow.|もう片方の手で目の前にスマホを構え、頬と肘が画面に入るようにします。|다른 손으로 눈앞에 휴대폰을 들고 볼과 팔꿈치가 프레임에 들어오게 해요.
+移到光源那側，請人物面向鏡頭|Shoot from the light source’s side with the subject facing you.|光源側に回り、カメラを向いてもらう|빛이 있는 쪽으로 이동해 인물이 카메라를 보게 하세요
+側光 · 畫面左側較亮|Side light · Brighter on screen left|側光 · 画面左側が明るめ|측면광 · 화면 왼쪽이 밝아요
+請人物往畫面左側微轉臉|Turn the face slightly toward screen left.|顔を画面左へ少し向ける|얼굴을 화면 왼쪽으로 살짝 돌리세요
+側光 · 畫面右側較亮|Side light · Brighter on screen right|側光 · 画面右側が明るめ|측면광 · 화면 오른쪽이 밝아요
+請人物往畫面右側微轉臉|Turn the face slightly toward screen right.|顔を画面右へ少し向ける|얼굴을 화면 오른쪽으로 살짝 돌리세요
+面光均勻，保持這個角度|Even face lighting · Hold this angle|顔の明るさが均一です。この角度をキープ|얼굴에 빛이 고르게 들어와요. 이 각도를 유지하세요

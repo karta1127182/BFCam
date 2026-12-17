@@ -173,6 +173,7 @@ type Props = {
   onToggleFlash: () => void;
 
   lightingEnabled?: boolean;
+  reserveLightingSpace?: boolean;
   onLightingOptions?: () => void;
   onToggleLighting?: () => void;
   onToggleGuide: () => void;
@@ -406,7 +407,7 @@ export function CameraControls(
     if (isIOS && adjustingOutline) updatePanel(null);
   }, [adjustingOutline, isIOS]);
   const showHint = !props.cameraError && (!props.cameraReady ||
-    (!adjustingOutline && !props.smartCompositionActive && (!isIOS || toolsExpanded)));
+    (!props.reserveLightingSpace && !adjustingOutline && !props.smartCompositionActive && (!isIOS || toolsExpanded)));
   const smartDisabled = props.isCapturing || props.isDetecting ||
     (!props.cameraReady && !props.smartCompositionActive);
 

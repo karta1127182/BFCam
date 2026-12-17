@@ -1,6 +1,6 @@
 import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {analysisNow, compositionAnalysisUnavailable, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
-import {LightingGuide, LightingNotice} from '../../components/Camera/LightingGuide';
+import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
 import {Vibration} from 'react-native';
 import {supportsLineAlignment} from '../../utils/compositionAlignment';
 import {decodeCompositionFrame} from '../../utils/compositionFrame';
@@ -1916,8 +1916,14 @@ export function CameraScreen() {
     ? Math.max(insets.top, landscapePhoto ? 0 : captureHeaderBottom, viewfinderTop) - viewfinderTop + 8
     : undefined;
   const samplePausedPreview = async () => null;
-  const lightingTop = (scoreTop ?? 0) + (smartCompositionActive ? scoreHeight + 6 : 4);
-  const lightingSpaceAvailable = !isDetecting && !recommendations.length && recommendedPosePersonCount === null && !autoCountdown;
+  const lightingBlocked = !cameraReady || cameraError || isCapturing || isDetecting || videoMode || remote ||
+    !appActive || pendingPhotoPath || video.state === 'saveFailed' || (landscapePhoto && landscapeToolsVisible) ||
+    recommendations.length || recommendedPosePersonCount !== null || autoCountdown || saveNotice ||
+    (!silhouetteLocked && visibleSilhouette);
+  const lightSlot = !lightingBlocked && lightingSlot(
+    viewfinderSize.height, scoreTop ?? 0, smartCompositionActive || detectedFaces.length ? scoreHeight : 0,
+    landscapePhoto ? Math.max(insets.bottom, 12) : 0,
+  );
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
     <View style={styles.container}>
       <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
@@ -1986,11 +1992,11 @@ export function CameraScreen() {
           />
         </View>
 
-        {lightingSpaceAvailable && lightingUnavailableVisible && !remote && !videoMode && <LightingNotice state="unavailable" top={lightingTop} />}
-        {lightingSpaceAvailable && lightingAttached && cameraReady && !isCapturing && !isDetecting && viewfinderSize.height > 0 &&
+        {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" {...lightSlot} />}
+        {lightSlot && lightingAttached &&
           <LightingGuide
             key={`${device.id}-${landscapePhoto}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
-            top={lightingTop}
+            {...lightSlot}
             exposureWarningsOnly={exposureWarningsOnly}
             tap={meterPoint}
             mirror={position === 'front'}

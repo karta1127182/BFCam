@@ -4,6 +4,8 @@ import type {PoseLandmark} from './poseDetection';
 type Face = {x: number; y: number; width: number; height: number};
 type Point = {x: number; y: number};
 
+export const darkFaceAdvisory = '臉有點暗，可以面向光源。';
+
 export function compositionAdvisory({
   face, projectedFace, landmarks, projectPose, fullBody, image,
 }: {
@@ -40,7 +42,7 @@ export function compositionAdvisory({
     const faceBrightness = brightness / area;
     const sceneBrightness = image.pixels.reduce((sum, value) => sum + value, 0) / image.pixels.length;
     if (faceBrightness < 50 && sceneBrightness - faceBrightness >= 35) {
-      return '臉有點暗，可以面向光源。';
+      return darkFaceAdvisory;
     }
   }
 

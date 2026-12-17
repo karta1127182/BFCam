@@ -1,6 +1,6 @@
 import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {analysisNow, compositionAnalysisUnavailable, compositionResultTtl, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
-import {LightingGuide, LightingNotice} from '../../components/Camera/LightingGuide';
+import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
 import {supportsLineAlignment} from '../../utils/compositionAlignment';
 import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
@@ -94,7 +94,7 @@ import {TRIAL_LIMIT} from '../../store/premiumTrial';
 import {Platform} from 'react-native';
 import {createLiveComposition, updateLiveComposition} from '../../utils/liveComposition';
 import {readCompositionFrame} from '../../utils/compositionFrame';
-import {compositionAdvisory} from '../../utils/compositionAdvisory';
+import {compositionAdvisory, darkFaceAdvisory} from '../../utils/compositionAdvisory';
 import {autoCaptureReferenceArtwork} from '../../silhouettes/referenceJoints';
 import {groupReferenceJoints, isGroupReferencePose} from '../../silhouettes/groupReferenceJoints';
 import {groupFaceTarget, matchOutlineGroup, matchReferencePoseDetails, outlineFaceTarget, type OutlinePlacementReader} from '../../utils/referencePoseMatch';
@@ -190,6 +190,7 @@ export function CameraScreen() {
     lightingFaces.current = {time: performance.now(), boxes: [stamp, ...boxes]};
   };
   const [exposureWarningsOnly, setExposureWarningsOnly] = useState(false);
+  const [lightingVisible, setLightingVisible] = useState(false);
   const [lightingEnabled, setLightingEnabled] = useState(false);
   const [meteringRevision, setMeteringRevision] = useState(0);
   const [meterPoint, setMeterPoint] = useState<{x: number; y: number}>();
@@ -1795,8 +1796,15 @@ export function CameraScreen() {
     (window.height - headerBottom - videoDockBottom) * videoAspect,
   ));
   const showRecommendationPanel = smartCompositionActive && smartStep !== 'tracking';
-  const lightingTop = (landscapePhoto ? insets.top + 8 : photoHintTop) + (smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly ? scoreHeight + 6 : 4);
-  const lightingSpaceAvailable = !showRecommendationPanel && countdown === 0;
+  const lightingBlocked = !cameraReady || cameraError || isCapturing || isDetecting || videoMode || remote ||
+    !appActive || pendingPhotoPath || video.state === 'saveFailed' || (landscapePhoto && landscapeToolsVisible) ||
+    showRecommendationPanel || countdown > 0 || videoSavedNotice || (!silhouetteLocked && silhouetteVisible);
+  const lightSlot = !lightingBlocked && lightingSlot(
+    window.height - (landscapePhoto ? 0 : Math.max(photoDockHeight, insets.bottom)),
+    landscapePhoto ? insets.top + 8 : photoHintTop,
+    smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly ? scoreHeight : 0,
+    landscapePhoto ? Math.max(insets.bottom, 12) : 0,
+  );
   const viewfinderChromeVisible = !landscapePhoto || landscapeToolsVisible;
   const dimLandscapePreview = landscapePhoto && landscapeToolsVisible &&
     (showRecommendationPanel || silhouetteLocked || !silhouetteVisible);
@@ -2102,11 +2110,11 @@ export function CameraScreen() {
           />
         </View>
 
-        {lightingSpaceAvailable && lightingUnavailableVisible && !remote && !videoMode && <LightingNotice state="unavailable" top={lightingTop} />}
-        {lightingSpaceAvailable && isIOS && lightingEnabled && cameraReady && appActive && !remote &&
-          !videoMode && !isCapturing && !isDetecting && !premium.plansVisible && !libraryVisible && !onboardingVisible && <LightingGuide
+        {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" onVisibilityChange={setLightingVisible} {...lightSlot} />}
+        {lightSlot && isIOS && lightingEnabled && !premium.plansVisible && !libraryVisible && !onboardingVisible && <LightingGuide
             key={`${position}-${cameraSession}-${selectedLens}-${landscape}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
-            top={lightingTop}
+            {...lightSlot}
+            onVisibilityChange={setLightingVisible}
             exposureWarningsOnly={exposureWarningsOnly}
             tap={meterPoint}
             onUnavailable={lightingUnavailable}
@@ -2176,6 +2184,7 @@ export function CameraScreen() {
           right={insets.right + 14}
           {...(portraitAdjustingOutline ? {left: insets.left + 12, maxWidth: window.width * 0.31} : {})} />}
       {isIOS && smartCompositionActive && smartStep === 'tracking' && advisory.length > 0 && countdown === 0 &&
+        !(lightingVisible && advisory === darkFaceAdvisory) && !portraitAdjustingOutline &&
         (!landscapePhoto || !landscapeToolsVisible) && (
           <View pointerEvents="none" style={[styles.compositionAdvisory, {
             bottom: (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + bottomAboveZoom,
@@ -2485,6 +2494,7 @@ export function CameraScreen() {
           setFlashEnabled(value => !value);
         }}
         lightingEnabled={lightingEnabled}
+        reserveLightingSpace={lightingVisible}
         onLightingOptions={showLightingOptions}
         onToggleLighting={!remote && isIOS && preferencesHydrated
           ? toggleLighting : undefined}

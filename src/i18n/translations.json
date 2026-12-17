@@ -1,4 +1,10 @@
 {
+  "移到光源那側，請人物面向鏡頭": ["Shoot from the light source’s side with the subject facing you.", "光源側に回り、カメラを向いてもらう", "빛이 있는 쪽으로 이동해 인물이 카메라를 보게 하세요"],
+  "側光 · 畫面左側較亮": ["Side light · Brighter on screen left", "側光 · 画面左側が明るめ", "측면광 · 화면 왼쪽이 밝아요"],
+  "請人物往畫面左側微轉臉": ["Turn the face slightly toward screen left.", "顔を画面左へ少し向ける", "얼굴을 화면 왼쪽으로 살짝 돌리세요"],
+  "側光 · 畫面右側較亮": ["Side light · Brighter on screen right", "側光 · 画面右側が明るめ", "측면광 · 화면 오른쪽이 밝아요"],
+  "請人物往畫面右側微轉臉": ["Turn the face slightly toward screen right.", "顔を画面右へ少し向ける", "얼굴을 화면 오른쪽으로 살짝 돌리세요"],
+  "面光均勻，保持這個角度": ["Even face lighting · Hold this angle", "顔の明るさが均一です。この角度をキープ", "얼굴에 빛이 고르게 들어와요. 이 각도를 유지하세요"],
   "智慧姿勢推薦": [
     "Smart pose recommendations",
     "スマートポーズ提案",

@@ -1,7 +1,8 @@
 // Native packet: scene, background, left and right cheek. Each region holds
 // 64 histogram counts followed by dark count, highlight count and luma sum.
 const size = 67;
-export type Lighting = 'unknown' | 'bright' | 'dark' | 'backlight' | 'uneven' | 'group' | 'contrast' | 'good'
+type PortraitLight = 'lightLeft' | 'lightRight' | 'frontLight';
+export type Lighting = PortraitLight | 'unknown' | 'bright' | 'dark' | 'backlight' | 'uneven' | 'group' | 'contrast' | 'good'
   | 'dim' | 'glare' | 'faceDark' | 'faceBright' | 'upperShadow' | 'lowerShadow' | 'unavailable';
 
 export function histogram(data: number[], offset = 0) {
@@ -70,7 +71,7 @@ export function createGuide() {
   let average: number[] = [];
   let centerX = 0;
   let centerY = 0;
-  return (bins: number[], now: number, quality = 1, x = 0, y = 0, conflict = false, localShadow?: VerticalShadow): Lighting => {
+  return (bins: number[], now: number, quality = 1, x = 0, y = 0, conflict = false, localShadow?: VerticalShadow, direction?: PortraitLight): Lighting => {
     const dt = now - last;
     if (dt <= 0) return stable;
     const moved = Math.hypot(x - centerX, y - centerY) > .15;
@@ -96,10 +97,16 @@ export function createGuide() {
     average = average.length ? bins.map((n,i) => average[i] + alpha * (n - average[i])) : bins;
     if (now - start < 600) return 'unknown';
     let next = classify(average, stable, quality);
+    // Require current patch evidence as well as the smoothed exposure check.
+    if (direction && (next === 'good' || (next === 'uneven' && direction !== 'frontLight'))) next = direction;
     if (quality >= .55 && localShadow && next !== 'backlight' && next !== 'faceBright' && next !== 'faceDark') {
       next = localShadow;
     }
     if (quality >= .55 && conflict) next = 'group';
+    // Drop old directional instructions immediately while a new reading settles.
+    if ((stable === 'lightLeft' || stable === 'lightRight' || stable === 'frontLight') && stable !== next) {
+      stable = 'unknown';
+    }
     if (next !== candidate || !streak) {
       since = now;
       candidate = next;
@@ -117,7 +124,7 @@ export function createGuide() {
 
 export type MeterPoint = {x: number; y: number};
 type VerticalShadow = 'upperShadow' | 'lowerShadow';
-type Candidate = MeterPoint & {width: number; height: number; cheeks: number[]; localShadow?: VerticalShadow};
+type Candidate = MeterPoint & {width: number; height: number; cheeks: number[]; direction?: PortraitLight; localShadow?: VerticalShadow};
 
 // Each native region contains 22 triples of unsigned 16-bit counts and the luma sum.
 function unpack(packet: number[], offset: number) {
@@ -136,6 +143,7 @@ export function decodeLighting(packet: number[], mirror: boolean) {
   const [quality, heat, duration, age, timestamp] = packet;
   if (quality < 0 || quality > 1 || age < 0 || age > 700 || duration < 0) return null;
   const scene = [...unpack(packet, 5), ...unpack(packet, 28)];
+  const background = histogram(scene, size);
   const faces: Candidate[] = [];
   for (let i = 51; i < packet.length; i += 54) {
     const x = mirror ? 1 - packet[i] : packet[i];
@@ -154,7 +162,25 @@ export function decodeLighting(packet: number[], mirror: boolean) {
       Math.min(Math.abs(leftDelta), Math.abs(rightDelta)) >= .18 &&
       Math.min(upperLeft + upperRight, lowerLeft + lowerRight) / 2 <= .18;
     const localShadow = consistent ? (leftDelta < 0 ? 'upperShadow' : 'lowerShadow') : undefined;
-    faces.push({x, y, width: packet[i+2], height: packet[i+3], cheeks, localShadow});
+    // These are preview coordinates. iOS mirrors the buffer natively, Android mirrors here.
+    // Patch agreement reduces false turns from partial shadows or a face at an angle.
+    const upper = upperLeft - upperRight;
+    const lower = lowerLeft - lowerRight;
+    const delta = left.p50 - right.p50;
+    const patches = [upperLeft, lowerLeft, upperRight, lowerRight];
+    let direction: PortraitLight | undefined;
+    if (quality >= .70 && patches.every(v => v >= 0 && v <= 1) &&
+        Math.max(left.bright, right.bright) < .08 && Math.max(left.dark, right.dark) < .10) {
+      if (Math.abs(delta) >= .16 && Math.min(upper * Math.sign(delta), lower * Math.sign(delta)) >= .12) {
+        direction = (delta > 0) !== mirror ? 'lightLeft' : 'lightRight';
+      } else if (Math.abs(delta) <= .06 && Math.min(...patches) >= .32 && Math.max(...patches) <= .78 &&
+          Math.max(...patches) - Math.min(...patches) <= .10 &&
+          Math.min(left.p10, right.p10) > .18 && Math.max(left.p90, right.p90) < .90 &&
+          background.count >= 150 && background.p50 <= Math.min(left.p50, right.p50) + .12) {
+        direction = 'frontLight';
+      }
+    }
+    faces.push({x, y, direction, width: packet[i+2], height: packet[i+3], cheeks, localShadow});
   }
   return {quality, heat, duration, age, timestamp, scene, faces};
 }
@@ -206,7 +232,7 @@ export function createLightingTracker(tap?: MeterPoint) {
     const portraits = faces.map(face => classify([...scene, ...face.cheeks], 'unknown', quality));
     const conflict = portraits.some(status => status === 'backlight' || status === 'faceDark' || status === 'faceBright') &&
       portraits.some(status => status !== portraits[0]);
-    return guide([...scene, ...best.cheeks], timestamp, quality, best.x, best.y, conflict, best.localShadow);
+    return guide([...scene, ...best.cheeks], timestamp, quality, best.x, best.y, conflict, best.localShadow, best.direction);
   };
 }
 

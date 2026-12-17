@@ -91,7 +91,7 @@ test('selected face takes precedence over central face on mirrored preview', () 
     guide({...frame,timestamp:t});
     automatic({...frame,timestamp:t});
   }
-  expect(guide({...frame,timestamp:1000})).toBe('uneven');
+  expect(guide({...frame,timestamp:1000})).toBe('lightLeft');
   expect(automatic({...frame,timestamp:1000})).toBe('good');
 });
 
@@ -107,8 +107,8 @@ test('temporary change of dominant face leaves the current person selected', () 
   const original = decodeLighting(samplePacket(portrait(.25,.15,.42)), false)!;
   const group = decodeLighting(samplePacket(portrait(.25,.15,.42), portrait(.55,.4,.4)), false)!;
   for (let t=0; t<=1000; t+=200) guide({...original,timestamp:t});
-  expect(guide({...group,timestamp:1200})).toBe('uneven');
-  expect(guide({...group,timestamp:1600})).toBe('uneven');
+  expect(guide({...group,timestamp:1200})).toBe('lightRight');
+  expect(guide({...group,timestamp:1600})).toBe('lightRight');
   expect(guide({...group,timestamp:1800})).toBe('unknown');
 });
 
@@ -158,4 +158,40 @@ test('shadows below the nose have a separate correction from shadows over the ey
   const guide = createLightingTracker();
   for (let timestamp = 0; timestamp < 1000; timestamp += 200) guide({...frame, timestamp});
   expect(guide({...frame, timestamp:1000})).toBe('lowerShadow');
+});
+
+describe.each([
+  ['Android', {createLightingTracker, decodeLighting}],
+  ['iOS', require('../apps/BFCamExpo/src/utils/lighting') as typeof import('../src/utils/lighting')],
+] as const)('%s portrait lighting', (_, api) => {
+  function track(person: number[], mirrored = false, bg = .45) {
+    const tracker = api.createLightingTracker();
+    const frame = api.decodeLighting([.95,0,12,20,100,...pack(.5),...pack(bg),...person], mirrored)!;
+    for (let t = 0; t < 1000; t += 200) tracker({...frame, timestamp:t});
+    return tracker({...frame, timestamp:1000});
+  }
+  it('points to the bright side in preview coordinates only with matching patches', () => {
+    expect(track(portrait(.5,.61,.32))).toBe('lightLeft');
+    expect(track(portrait(.5,.61,.32), true)).toBe('lightRight');
+    expect(track(portrait(.5,.32,.61))).toBe('lightRight');
+    const mixed = portrait(.5,.15,.45);
+    mixed[mixed.length - 1] = .12;
+    expect(track(mixed)).toBe('uneven');
+  });
+  it('distinguishes even facial light, bright backgrounds and loss of detail', () => {
+    expect(track(portrait(.5,.5,.53))).toBe('frontLight');
+    expect(track(portrait(.5,.5,.53), false,.95)).toBe('good');
+    expect(track(portrait(.5,.04,.04), false,.95)).toBe('backlight');
+    expect(track(portrait(.5,.98,.98))).toBe('faceBright');
+  });
+  it('withdraws a stale direction immediately and waits for a stable reversal', () => {
+    const tracker = api.createLightingTracker();
+    const read = (t: number, a: number, b: number) =>
+      tracker({...api.decodeLighting(samplePacket(portrait(.5,a,b)), false)!,timestamp:t});
+    for (let t = 0; t < 1000; t += 200) read(t,.5,.2);
+    expect(read(1000,.5,.2)).toBe('lightLeft');
+    expect(read(1200,.2,.5)).toBe('unknown');
+    for (let t = 1400; t < 2400; t += 200) read(t,.2,.5);
+    expect(read(2400,.2,.5)).toBe('lightRight');
+  });
 });

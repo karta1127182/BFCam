@@ -1,5 +1,6 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {StyleSheet} from 'react-native';
+import {bottomAboveZoom} from '../CameraControls/ZoomStrip';
 import {Sun} from 'lucide-react-native';
 import {Text, View} from '../../i18n/components';
 import {createLightingRate, createLightingTracker, decodeLighting, type MeterPoint, type Lighting} from '../../utils/lighting';
@@ -33,7 +34,15 @@ const tips = {
   },
   backlight: {
     title: '可能逆光',
-    action: '請人物面向亮處，從亮處那側拍',
+    action: '移到光源那側，請人物面向鏡頭',
+  },
+  lightLeft: {
+    title: '側光 · 畫面左側較亮',
+    action: '請人物往畫面左側微轉臉',
+  },
+  lightRight: {
+    title: '側光 · 畫面右側較亮',
+    action: '請人物往畫面右側微轉臉',
   },
   uneven: {
     title: '兩邊臉頰明暗不一',
@@ -59,11 +68,26 @@ const tips = {
 
 const messages = {
   good: '光線適合拍攝',
+  frontLight: '面光均勻，保持這個角度',
   unavailable: '此相機模式暫不支援光線引導',
 };
 
-type Props = {
+// Coordinates are local to the preview, which already excludes the portrait dock.
+export function lightingSlot(previewHeight: number, headerBottom: number, scoreHeight: number, bottomInset: number) {
+  const top = headerBottom + (scoreHeight > 0 ? scoreHeight + 6 : 4);
+  // Keep the middle clear, and leave room for the zoom strip and a two-line framing hint.
+  const bottom = Math.min(previewHeight * .48, previewHeight - bottomInset - bottomAboveZoom - 64);
+  const availableHeight = Math.floor(bottom - top);
+  return availableHeight >= 32 ? {top, availableHeight} : null;
+}
+
+type NoticeLayout = {
   top: number;
+  availableHeight?: number;
+  onVisibilityChange?: (visible: boolean) => void;
+};
+
+type Props = NoticeLayout & {
   exposureWarningsOnly?: boolean;
   tap?: MeterPoint;
   mirror?: boolean;
@@ -71,7 +95,7 @@ type Props = {
   onUnavailable: () => void;
 };
 
-export function LightingGuide({top, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
+export function LightingGuide({top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
   const [state, setState] = useState<Lighting>('unknown');
   const sampler = useRef(sample);
   sampler.current = sample;
@@ -132,36 +156,51 @@ export function LightingGuide({top, sample, onUnavailable, tap, mirror = false, 
     };
   }, [tap, mirror, exposureWarningsOnly]);
 
-  return state === 'unknown' ? null : <LightingNotice top={top} state={state} />;
+  return state === 'unknown' ? null : <LightingNotice
+    top={top} availableHeight={availableHeight} onVisibilityChange={onVisibilityChange} state={state} />;
 }
 
-export function LightingNotice({top, state}: {top: number; state: Exclude<Lighting, 'unknown'>}) {
-  if (state === 'good' || state === 'unavailable') {
-    const color = state === 'good' ? '#A6FFCA' : '#FFD384';
-    return <View pointerEvents="none" style={[styles.hint, styles.compact, {top}]}>
+export function LightingNotice({top, availableHeight = Infinity, onVisibilityChange, state}:
+  NoticeLayout & {state: Exclude<Lighting, 'unknown'>}) {
+  const [height, setHeight] = useState(0);
+  const compact = availableHeight < 76;
+  const simple = state === 'good' || state === 'frontLight' || state === 'unavailable';
+  const tip = simple ? null : tips[state];
+  const color = !tip && state !== 'unavailable' ? '#A6FFCA' : '#FFD384';
+  const fits = height <= availableHeight && (height > 0 || availableHeight === Infinity);
+  useLayoutEffect(() => {
+    if (!fits || !onVisibilityChange) return;
+    onVisibilityChange(true);
+    return () => onVisibilityChange(false);
+  }, [fits, onVisibilityChange]);
+  return <View pointerEvents="none" accessible={fits} accessibilityLiveRegion={fits ? 'polite' : 'none'}
+    accessibilityElementsHidden={!fits} importantForAccessibility={fits ? 'auto' : 'no-hide-descendants'}
+    onLayout={event => setHeight(Math.ceil(event.nativeEvent.layout.height))}
+    style={[styles.hint, tip && !compact ? styles.advice : styles.compact, tip && styles.amber, {top}, !fits && styles.hidden]}>
+    {simple ? <>
       <Sun size={14} color={color} />
-      <Text accessibilityLiveRegion="polite" style={[styles.label, {color}]}>{messages[state]}</Text>
-    </View>;
-  }
-  const tip = tips[state];
-  return <View pointerEvents="none" style={[styles.hint, styles.advice, {top}]} accessible accessibilityLiveRegion="polite">
-    <View style={styles.heading}>
-      <Sun size={14} color="#FFD384" />
-      <Text style={styles.title}>{tip.title}</Text>
-    </View>
-    <Text style={styles.action}>{tip.action}</Text>
+      <Text style={[styles.label, {color}]}>{messages[state]}</Text>
+    </> : <>
+      {compact ? <Sun size={14} color={color} /> : <View style={styles.heading}>
+        <Sun size={14} color={color} />
+        <Text style={styles.title}>{tips[state].title}</Text>
+      </View>}
+      <Text style={styles.action}>{tips[state].action}</Text>
+    </>}
   </View>;
 }
 
 const styles = StyleSheet.create({
+  hidden: {opacity: 0},
   hint: {
     position: 'absolute', alignSelf: 'center', maxWidth: '78%', borderRadius: 14,
     paddingHorizontal: 10, paddingVertical: 5,
   },
   compact: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#08151099'},
-  advice: {gap: 2, backgroundColor: '#101010AD'},
+  advice: {gap: 2},
+  amber: {backgroundColor: '#101010D6'},
   heading: {flexDirection: 'row', alignItems: 'center', gap: 5},
   title: {flexShrink: 1, color: '#FFD384', fontWeight: '700', fontSize: 13},
-  action: {color: '#FFFFFF', fontSize: 14, lineHeight: 19, fontWeight: '500'},
+  action: {flexShrink: 1, color: '#FFFFFF', fontSize: 14, lineHeight: 19, fontWeight: '500'},
   label: {flexShrink: 1, fontSize: 13, fontWeight: '600'},
 });
