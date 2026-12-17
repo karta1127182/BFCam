@@ -1,5 +1,9 @@
 # iOS 功能同步與驗收
 
+## 2026-12-17 iOS 1.0.3（55）
+
+REL-003，相關 CAM-004、CAM-012、CMP-014、POS-002、OVL-004、EDT-003、EDT-009。以 `8cd0bc7` 和 Xcode 版號覆寫封存，已核對 com.bfcam.expo、版本、簽章。App Store Connect 上傳成功，部分第三方框架缺少 dSYM。Build 55 已完成處理。[App Store 正式審查](https://appstoreconnect.apple.com/apps/6842359335/distribution/reviewsubmissions/details/98e584f4-fc3e-4f33-8950-8762eeeecd08)已提交，狀態為「正在等待審查」，核准後自動發佈。TestFlight 已加入既有內部與外部 test 群組，外部測試已送審，啟用核准後自動通知 8 位測試人員。未實機驗收此商店封存版。
+
 ## 2026-12-14 自動倒數期間的快門
 
 CAM-011、CAM-003，相關 CAM-006。Expo TypeScript、iOS Release 建置與簽章通過。建置 32 已透過 USB 安裝並啟動於 iPhone 17。雙機倒數尾段待實測。
