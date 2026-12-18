@@ -1,3 +1,4 @@
+import {rememberStrength} from '../../store/filterLibrary';
 import {ZoomStrip, floatingZoomBottom, bottomAboveZoom} from './ZoomStrip';
 import {ColorSlider} from '../Filters/ColorSlider';
 import {PoseCatalogNavigation, type PoseCatalogStep} from './PoseCatalogNavigation';
@@ -321,7 +322,7 @@ export function CameraControls(
     results: [],
   };
 
-  const filterCategories = ['全部', ...categories];
+  const filterCategories = ['全部', '收藏', '最近使用', ...categories];
 
 
   const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
@@ -401,12 +402,7 @@ export function CameraControls(
   const smartDisabled = props.isCapturing || props.isDetecting ||
     (!props.cameraReady && !props.smartCompositionActive);
 
-  const commonZoom = props.zoomOptions.filter(zoom => {
-    const factor = zoom * props.zoomDisplayFactor;
-    return Math.abs(factor - 1) < .01 || Math.abs(factor - 2) < .01;
-  });
-  const visibleZoomOptions = isIOS && !props.remoteControl ? (commonZoom.length ? commonZoom : props.zoomOptions.slice(0, 1)) : props.zoomOptions;
-  const hasZoomControls = Boolean(props.onToggleUltraWide || props.onToggleTelephoto) || visibleZoomOptions.length > 0;
+  const hasZoomControls = Boolean(props.onToggleUltraWide || props.onToggleTelephoto) || props.zoomOptions.length > 0;
   useEffect(() => {
     if (landscapePhoto && !landscapeToolsVisible) {
       updatePanel(null);
@@ -414,7 +410,7 @@ export function CameraControls(
     }
   }, [landscapePhoto, landscapeToolsVisible]);
 
-  const zoomButtons = <ZoomStrip {...props} zoomOptions={visibleZoomOptions} />;
+  const zoomButtons = <ZoomStrip {...props} />;
 
   const toggleSmartComposition = () => {
     setPanel(null);
@@ -546,7 +542,7 @@ export function CameraControls(
             </ScrollView>
 
             <CameraPanelTransition key={filterCategory}>
-              <FilterStrip
+              <FilterStrip cameraCarousel
                 category={filterCategory}
                 image={filterPreview}
                 disabled={props.isCapturing}
@@ -568,7 +564,9 @@ export function CameraControls(
                     if (value !== null && !props.isCapturing) props.onFilterStrength(value);
                   }}
                   onCommit={value => {
-                    if (!props.isCapturing) props.onFilterStrength(value);
+                    if (props.isCapturing) return;
+                    if (!props.remoteControl) rememberStrength(props.filterIndex, value);
+                    props.onFilterStrength(value);
                   }}
                 />
               </View>

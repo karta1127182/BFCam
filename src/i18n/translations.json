@@ -1,4 +1,10 @@
 {
+  "等待人物入鏡": ["Waiting for someone to enter the frame", "人物がフレームに入るのを待っています", "인물이 화면에 들어오기를 기다리는 중"],
+  "長按濾鏡縮圖即可收藏": ["Hold a filter thumbnail to add it to Favorites", "フィルターを長押ししてお気に入りに追加", "필터를 길게 눌러 즐겨찾기에 추가하세요"],
+  "使用過的濾鏡會顯示在這裡": ["Your recent filters will appear here", "最近使ったフィルターがここに表示されます", "최근 사용한 필터가 여기에 표시돼요"],
+  "長按加入收藏": ["Hold to add to Favorites", "長押しでお気に入りに追加", "길게 눌러 즐겨찾기에 추가"],
+  "長按取消收藏": ["Hold to remove from Favorites", "長押しでお気に入りから削除", "길게 눌러 즐겨찾기에서 삭제"],
+  "最近使用": ["Recent", "使用履歴", "최근 사용"],
   "推薦濾鏡": ["Suggested", "おすすめ", "추천 필터"],
   "切換推薦濾鏡": ["Next suggested filter", "次のおすすめフィルター", "다음 추천 필터"],
   "套用": ["Apply", "適用", "적용"],

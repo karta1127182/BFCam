@@ -1,3 +1,4 @@
+import {filterStrengthFor, rememberFilter, rememberStrength} from '../../store/filterLibrary';
 import {FilmLayer} from '../../filters/filmRender';
 import {RetouchLoupe, BrushRing} from '../../components/Filters/RetouchLoupe';
 import {CompareRow} from '../../components/Filters/CompareRow';
@@ -181,7 +182,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const [comparing, setComparing] = useState(false);
   const [filterStrengthOpen, setFilterStrengthOpen] = useState(false);
   const [retouchSettingsOpen, setRetouchSettingsOpen] = useState(false);
-  const categories = useMemo(() => ['全部', ...filterCategories], []);
+  const categories = useMemo(() => ['全部', '收藏', '最近使用', ...filterCategories], []);
 
   const {filterIndex, strength, adjustments, geometry} = edit;
   const [geometryDraft, setGeometryDraft] = useState<{key: 'straighten' | 'perspectiveVertical' | 'perspectiveHorizontal'; value: number} | null>(null);
@@ -649,6 +650,8 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       <Icon size={20} color={selected ? colors.primarySoft : colors.textSecondary} strokeWidth={1.8} />
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
         style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{label}</Text>
+      {sectionTab && label === '調整' && Object.values(previewAdjustments).some(value => Math.round(value * 100) !== 0) &&
+        <View pointerEvents="none" style={styles.adjustedDot} />}
       {selected && <View style={styles.editorIndicator} />}
     </Pressable>
   );
@@ -870,8 +873,11 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
           <SlidersHorizontal size={16} color={colors.text} />
         </Pressable>
       </View>
-      <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={previewStrength} adjustments={adjustments} disabled={!!colorDraft}
-        onSelect={index => {if (index !== filterIndex) commit({...edit, filterIndex: index, strength: index === 0 ? strength : strength || 1});}} />
+      <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={previewStrength}
+        adjustments={adjustments} disabled={!!colorDraft} onSelect={index => {
+          rememberFilter(filters[index].name);
+          if (index !== filterIndex) commit({...edit, filterIndex: index, strength: filterStrengthFor(index, strength)});
+        }} />
       {filterStrengthOpen && filterIndex !== 0 && <View style={styles.strengthControl}>
         <View style={styles.sliderLabelRow}>
           <Text style={styles.sliderLabel}>濾鏡強度</Text>
@@ -879,7 +885,10 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         </View>
         <ColorSlider label="濾鏡強度" disabled={filterIndex === 0} value={previewStrength}
           onPreview={value => setColorDraft(value === null ? null : {target: 'strength', value})}
-          onCommit={value => {if (value !== strength) commit({...edit, strength: value});}} />
+          onCommit={value => {
+            rememberStrength(filterIndex, value);
+            if (value !== strength) commit({...edit, strength: value});
+          }} />
       </View>}
     </View> : section === 'retouch' ? <View style={styles.retouchTools}>
       <View style={styles.retouchToolbar}>
@@ -938,15 +947,18 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         {(Object.keys(adjustmentLabels) as AdjustmentKey[]).map(key => {
           const Icon = adjustmentIcons[key];
           const selected = adjustmentTool === key;
+          const percent = Math.round(previewAdjustments[key] * 100);
           return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={adjustmentLabels[key]}
             accessibilityState={{selected, disabled: !!colorDraft}} disabled={!!colorDraft}
             onPress={() => {setAdjustmentTool(key); setEditorToolLabel('');}}
-            accessibilityValue={{text: Math.round(previewAdjustments[key] * 100) + '%'}}
+            accessibilityValue={{text: percent + '%'}}
             style={({pressed}) => [styles.adjustmentOption, selected && styles.selected, pressed && styles.toolPressed]}>
-            <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />
+            {percent !== 0
+              ? <Text numberOfLines={1} adjustsFontSizeToFit style={styles.adjustedValue}>{percent > 0 ? '+' : ''}{percent}%</Text>
+              : <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />}
             <Text numberOfLines={1} adjustsFontSizeToFit
               style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{adjustmentLabels[key]}</Text>
-            {previewAdjustments[key] !== 0 && <View pointerEvents="none" style={styles.adjustedDot} />}
+
           </Pressable>;
         })}
       </EditorToolRail>
@@ -1109,6 +1121,7 @@ const styles = StyleSheet.create({
   panelSafeArea: {backgroundColor: colors.surface},
   editorToolCaption: {color: colors.primarySoft, textAlign: 'center', fontSize: 12, paddingVertical: 3},
   bottomTabs: {gap: 4,zIndex: 30, marginTop: 'auto', paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
+  adjustedValue: {fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.primarySoft, lineHeight: 21},
   adjustedDot: {position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary},
   activeTab: {backgroundColor: colors.primaryMuted},
   toolPressed: {opacity: 0.65},

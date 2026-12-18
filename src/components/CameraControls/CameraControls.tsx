@@ -1,3 +1,4 @@
+import {rememberStrength} from '../../store/filterLibrary';
 import {ZoomStrip, floatingZoomBottom} from './ZoomStrip';
 import {OutlineRail} from './OutlineRail';
 import {PoseCatalogNavigation, type PoseCatalogStep} from './PoseCatalogNavigation';
@@ -368,7 +369,7 @@ export function CameraControls(
     results: [],
   };
 
-  const filterCategories = ['全部', ...categories];
+  const filterCategories = ['全部', '收藏', '最近使用', ...categories];
 
   const button = (
     label: string,
@@ -441,7 +442,9 @@ export function CameraControls(
           if (value !== null && !props.isCapturing) props.onFilterStrength(value);
         }}
         onCommit={value => {
-          if (!props.isCapturing) props.onFilterStrength(value);
+          if (props.isCapturing) return;
+          if (!props.remoteControl) rememberStrength(props.filterIndex, value);
+          props.onFilterStrength(value);
         }}
       />
     </View>
@@ -523,10 +526,7 @@ export function CameraControls(
 
             <CameraPanelTransition key={filterCategory}>
               <FilterStrip cameraCarousel category={filterCategory} image={filterPreview} selectedIndex={props.filterIndex}
-                strength={props.filterStrength} disabled={props.isCapturing} onSelect={index => {
-                  if (index !== 0 && index !== props.filterIndex && props.filterStrength === 0) props.onFilterStrength(1);
-                  props.onSelectFilter(index);
-                }} />
+                strength={props.filterStrength} disabled={props.isCapturing} onSelect={props.onSelectFilter} />
             </CameraPanelTransition>
 
             {!landscapePhoto && filterStrengthControl}

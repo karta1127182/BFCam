@@ -50,3 +50,15 @@ it('keeps the divider inside the preview for dragging and screen readers', async
   tree.root.findByType(Pressable).props.onPress();
   expect(onToggle).toHaveBeenCalledTimes(1);
 });
+
+it('shows one ultra-wide shortcut and routes 5× to its native zoom', async () => {
+  const onZoom = jest.fn();
+  await act(async () => {tree = create(<ZoomStrip zoomOptions={[1, 1.2, 2, 4, 6, 10, 20]}
+    zoomDisplayFactor={.5} zoomLevel={1} cameraReady ultraWideActive isCapturing={false}
+    onToggleUltraWide={jest.fn()} onZoom={onZoom} />);});
+  const buttons = tree.root.findAllByType(Pressable);
+  expect(buttons.map(button => button.props.accessibilityLabel))
+    .toEqual(['超廣角', '1 倍', '2 倍', '3 倍', '5 倍', '10 倍']);
+  buttons[4].props.onPress();
+  expect(onZoom).toHaveBeenCalledWith(10);
+});

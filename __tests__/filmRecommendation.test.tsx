@@ -1,3 +1,8 @@
+import {FilmRecommendation as IOSRow} from '../apps/BFCamExpo/src/components/RecommendationPanel/FilmRecommendation';
+import {filters as androidFilters} from '../src/filters';
+import {filters as iosFilters} from '../apps/BFCamExpo/src/filters';
+jest.mock('../apps/BFCamExpo/node_modules/react-native', () => jest.requireActual('react-native'));
+jest.mock('../apps/BFCamExpo/src/i18n/components', () => jest.requireActual('../src/i18n/components'));
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import * as android from '../src/filters/filmRecommendation';
@@ -98,7 +103,7 @@ for (const [platform, model, useFilms, stocks] of [
 it('only applies the explicitly chosen film even if the scene changes while browsing', () => {
   const apply = jest.fn();
   const row = (name: string) => <FilmRecommendation films={[{name, strength: .7}, {name: name + '2', strength: .8}]}
-    bottom={68} disabled={false} onHide={jest.fn()} onApply={apply} />;
+    bottom={68} disabled={false} onHide={jest.fn()} onPreview={jest.fn()} onApply={apply} />;
   let root!: ReactTestRenderer;
   act(() => { root = create(row('A')); });
   const buttons = () => root.root.findAllByType(Pressable);
@@ -109,3 +114,34 @@ it('only applies the explicitly chosen film even if the scene changes while brow
   expect(apply).toHaveBeenCalledWith({name: 'A2', strength: .8});
   act(() => root.unmount());
 });
+
+for (const [platform, Row, filters] of [
+  ['Android', FilmRecommendation, androidFilters],
+  ['iOS', IOSRow, iosFilters],
+] as const) {
+  it(platform + ' previews each tapped recommendation without committing and restores on close', () => {
+    const preview = jest.fn();
+    const apply = jest.fn();
+    const films = [{name: '奶油 160', strength: .75}, {name: '東京 400', strength: .7}, {name: '香港 800', strength: .8}];
+    let root!: ReactTestRenderer;
+    const row = (choices: typeof films) => <Row films={choices} bottom={68} disabled={false}
+      onPreview={preview} onHide={() => root.unmount()} onApply={apply} />;
+    act(() => {root = create(row(films));});
+    const tap = (index: number) => act(() => {root.root.findAllByType(Pressable)[index].props.onPress();});
+    expect(preview).toHaveBeenCalledTimes(1);
+    const latest = [{name: '夏日 100', strength: .85}, ...films.slice(1)];
+    tap(0);
+    act(() => root.update(row(latest)));
+    tap(0);
+    tap(0);
+    expect(preview.mock.calls).toEqual([...films, latest[0]].map(choice => [
+      {index: filters.findIndex(filter => filter.name === choice.name), strength: choice.strength},
+    ]));
+    act(() => root.update(row(films)));
+    expect(preview).toHaveBeenLastCalledWith({index: filters.findIndex(filter => filter.name === films[0].name), strength: films[0].strength});
+    expect(apply).not.toHaveBeenCalled();
+    tap(2);
+    expect(preview).toHaveBeenLastCalledWith(null);
+    expect(apply).not.toHaveBeenCalled();
+  });
+}

@@ -1,6 +1,9 @@
 import {analysisNow, compositionResultTtl} from './compositionAnalysis';
 import type {CompositionScore} from './compositionScore';
 
+// A no-face sample and an expired sample must show the same pending label.
+export const waitingForPerson = '等待人物入鏡';
+
 // Only the local photo overlay may use this history. Capture eligibility
 // and pose matching always use the original frame and their own expiry.
 export const trackingDisplayMs = 1500;

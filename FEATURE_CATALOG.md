@@ -103,7 +103,7 @@ Expo 版位於 [apps/BFCamExpo](apps/BFCamExpo)，有自己的 [功能目錄](ap
 | EDT-011 | 復原、重做與重設 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [__tests__/App.test.tsx](__tests__/App.test.tsx) | 僅有應用程式基礎回歸；完整操作序列需另行驗收。 |
 | EDT-012 | 拍後局部拉長 | [verticalStretchModel.ts](src/filters/verticalStretchModel.ts)、[VerticalStretchControls.tsx](src/components/Filters/VerticalStretchControls.tsx) | [verticalStretch.test.ts](__tests__/verticalStretch.test.ts) | 拍後「拉長」用兩條水平線框選部位，拖動滑桿調整高度；預覽與匯出共用垂直映射，框外分別依螢幕實體像素和輸出像素整列平移，維持框外比例及輸出像素尺寸，原圖上下邊緣合計最多裁去高度的 6%。可復原、重做與比較原圖。 |
 | EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | [captureEditUi.test.tsx](__tests__/captureEditUi.test.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線只用於預覽。 |
-| EDT-014 | 智慧濾鏡推薦 | [推薦規則](src/filters/filmRecommendation.ts)、[取景狀態](src/hooks/useFilmRecommendation.ts)、[推薦列](src/components/RecommendationPanel/FilmRecommendation.tsx)、[相機](src/screens/CameraScreen/CameraScreen.tsx) | [filmRecommendation.test.tsx](__tests__/filmRecommendation.test.tsx) | 開啟智慧構圖後從 24 款中單列輪看三款底片與強度，點套用才生效。漏幀保留上次推薦。[雙平台驗證](docs/film-filters.md) |
+| EDT-014 | 智慧濾鏡推薦 | [推薦規則](src/filters/filmRecommendation.ts)、[取景狀態](src/hooks/useFilmRecommendation.ts)、[推薦列](src/components/RecommendationPanel/FilmRecommendation.tsx)、[相機](src/screens/CameraScreen/CameraScreen.tsx) | [filmRecommendation.test.tsx](__tests__/filmRecommendation.test.tsx) | 開啟智慧構圖後從 24 款中單列輪看三款底片與強度，第一款出現和切換時皆即時預覽，點套用後才用於拍攝。漏幀保留上次推薦。[雙平台驗證](docs/film-filters.md) |
 
 ## OUT — 輸出與分享
 
@@ -172,6 +172,9 @@ Git commit：（提交後再填寫）
 
 | 日期 | 功能編號 | 變更 | 驗證／交付狀態 |
 |---|---|---|---|
+| 2026-12-18 | EDT-014，相關 EDT-002、CAM-003、CAM-006、CAM-007 | 切換推薦款式即依推薦強度預覽，按 × 還原。只有「套用」會更新拍攝設定及最近使用紀錄。 | 雙平台型別檢查、Jest 428 項與 Expo 61 項通過。實機取景待驗，未產出 APK／AAB。 |
+| 2026-12-18 | CMP-013，相關 CMP-008、CAM-003、SYS-001 | 人像構圖未偵測到人臉時，雙平台統一顯示「等待人物入鏡」。iOS 評分框在空影格與提示逾時之間維持同一文案，避免寬度跳動。保留原有評分、姿勢及快門條件。 | [等待提示回歸測試](__tests__/waitingForPerson.test.tsx)。修正後實機待驗，本次未產出 APK／AAB。 |
+| 2026-12-18 | CAM-004、CAM-006、CAM-007、EDT-002、EDT-003，相關 CAM-012、EDT-014、OVL-001、SYS-001 | 雙平台依鏡頭範圍統一倍率快捷鍵。底片推薦避開倒數、輪廓調整及空間不足的取景區，光線提示預留推薦列高度。相機與編輯器共用 [filterLibrary.ts](src/store/filterLibrary.ts)，長按收藏、最近 12 款及各款強度保存於本機。調整分頁以金點提示，已調參數顯示正負百分比。 | 雙平台型別檢查、Jest 425 項、Expo 61 項通過。iPhone SE 和 17 模擬器已預覽編輯器。雙平台實機待驗，未產出 APK／AAB。 |
 | 2026-12-18 | EDT-002、EDT-014，相關 CAM-006、OUT-001、OUT-002 | 新增白紗、雨巷、紅葉、翡翠、暮紫、舞台、柔銀、沙丘，維持舊索引與單列智慧推薦。 | [101 款渲染驗證](docs/film-filters.md)，新增 8 款待實拍。 |
 | 2026-12-18 | EDT-002，相關 CAM-006、EDT-003、EDT-011、EDT-014、OUT-001、OUT-002 | 兩平台 93 款濾鏡的影像縮圖、拍後及輸出使用連續色調曲線及色域壓縮，保持原有款式索引。 | 雙平台程式檢查通過，測試版已安裝並啟動，實拍待驗。見[濾鏡驗證](docs/film-filters.md#2026-12-18-全系列濾鏡調色)。 |
 | 2026-12-17 | REL-002、REL-003，相關 CMP-013、CMP-014、EDT-002、EDT-014 | aa430bf 雙平台送審。Android 2.0.7（36）審查中，iOS 1.0.3（62）正式與 TestFlight 外部 test 群組均已送審。 | [Android 建置與送審](ANDROID_RELEASE.md)、[iOS 與 Beta 審查](apps/BFCamExpo/IOS_VALIDATION.md)。 |

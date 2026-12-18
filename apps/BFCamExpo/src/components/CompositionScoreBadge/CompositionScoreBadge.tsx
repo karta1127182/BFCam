@@ -1,3 +1,4 @@
+import {waitingForPerson} from '../../utils/trackingDisplay';
 import {Pressable, Text, View} from '../../i18n/components';
 import React from 'react';
 import {StyleSheet} from 'react-native';
@@ -24,7 +25,7 @@ export function CompositionScoreBadge({onHeightChange, score, jointScore, showPe
   const value = score?.total ?? jointScore;
   if (value === undefined && !showPending) return null;
   const label = !score && jointScore !== undefined ? '關節辨識' : '構圖';
-  const hint = score?.hint ?? (trackingHint || (jointScore === undefined ? '等待人物入鏡' : '依可見關節評估'));
+  const hint = score?.hint ?? (trackingHint || (jointScore === undefined ? waitingForPerson : '依可見關節評估'));
   const primaryHint = trackingHint || hint;
   return <View onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}
     pointerEvents={autoCaptureToggle ? 'auto' : 'none'} style={[styles.badge, top !== undefined && {top},

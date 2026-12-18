@@ -1,3 +1,4 @@
+import {filterStrengthFor, rememberFilter, rememberStrength} from '../../store/filterLibrary';
 import {FilmLayer} from '../../filters/filmRender';
 import {RetouchLoupe, BrushRing} from '../../components/Filters/RetouchLoupe';
 import {CompareRow} from '../../components/Filters/CompareRow';
@@ -11,12 +12,12 @@ import {innerMouthContour, protectSkinMask} from '../../filters/skinMask';
 import {clipBrushToFeature, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, featheredSkinMask, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from '../../filters/skinMaskPath';
 import {Alert, Pressable, Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {ActivityIndicator, AppState, BackHandler, FlatList, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import {ActivityIndicator, AppState, BackHandler, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useCanvasRef, BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage, type SkImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {detectFaces} from '../../utils/faceDetection';
-import {selectPhotoFilter, cropAspectRatio, darkCircleMatrix, editMatrix, filterCategories, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
+import {selectPhotoFilter, cropAspectRatio, darkCircleMatrix, editMatrix, filterCategories, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {faceReshapeEffect, faceReshapeUniformBatches} from '../../filters/faceReshape';
 import {mapOutputPointToReshapeSource, reshapePreviewBounds} from '../../filters/faceReshapeModel';
 import {isSkinBrush, darkCircleLayers, addBrushDabs, appendBrushPoint, BRUSH_FEATHER_LAYERS, cancelDraftBrushForTouches, commitDraftBrush, eraseManualRetouch, featherLayerOpacity, healBlendLayers, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius} from '../../filters/manualRetouch';
@@ -25,11 +26,9 @@ import {colors, radii} from '../../theme';
 import {appendEditorHistory, centerEditorPoint, clampEditorPan, clampEditorZoom, zoomFromPinch} from '../../utils/editorViewport';
 import {invertPerspectiveMatrix, perspectiveMatrix, projectPerspectivePoint} from '../../utils/perspective';
 import {saveEditorDraft, type EditorDraft, type EditorEditState, type EditorFaceValues} from '../../store/editorDraft';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {FilterStrip} from '../../components/Filters/FilterStrip';
 import {oneTapBeautyValues} from '../../utils/oneTapBeauty';
 
-const FAVORITE_FILTERS_KEY = '@bfcam/favorite-filters/v1';
-const RECENT_FILTERS_KEY = '@bfcam/recent-filters/v1';
 
 type Props = {
   photoId: string;
@@ -178,8 +177,6 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   const draftErasePointsRef = useRef<RetouchPoint[]>([]);
   const healGestureMoved = useRef(false);
   const [category, setCategory] = useState('全部');
-  const [favoriteFilterNames, setFavoriteFilterNames] = useState<string[]>([]);
-  const [recentFilterNames, setRecentFilterNames] = useState<string[]>([]);
   const [adjustmentTool, setAdjustmentTool] = useState<AdjustmentKey>('exposure');
   const [cropBarWidths, setCropBarWidths] = useState<Partial<Record<'cropZoom' | 'cropOffsetX' | 'cropOffsetY' | 'straighten' | 'perspectiveVertical' | 'perspectiveHorizontal', number>>>({});
   const [comparing, setComparing] = useState(false);
@@ -199,14 +196,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   const [cropMenu, setCropMenu] = useState<'aspect' | 'transform' | 'perspective' | 'position'>('aspect');
   const [filterStrengthOpen, setFilterStrengthOpen] = useState(false);
   const [retouchSettingsOpen, setRetouchSettingsOpen] = useState(false);
-  const categories = useMemo(() => ['全部', '收藏', '最近', ...filterCategories], []);
-  const visibleFilters = category === '全部' ? filters : category === '收藏' ? favoriteFilterNames.map(name => filters.find(filter => filter.name === name)).filter((filter): filter is typeof filters[number] => Boolean(filter)) : category === '最近' ? recentFilterNames.map(name => filters.find(filter => filter.name === name)).filter((filter): filter is typeof filters[number] => Boolean(filter)) : filters.filter(filter => filter.category === category || (category === '底片' && filter === filters[0]));
-  useEffect(() => {
-    Promise.all([AsyncStorage.getItem(FAVORITE_FILTERS_KEY), AsyncStorage.getItem(RECENT_FILTERS_KEY)]).then(([favorites, recent]) => {
-      try {if (favorites) setFavoriteFilterNames(JSON.parse(favorites));} catch {}
-      try {if (recent) setRecentFilterNames(JSON.parse(recent));} catch {}
-    }).catch(() => undefined);
-  }, []);
+  const categories = useMemo(() => ['全部', '收藏', '最近使用', ...filterCategories], []);
   useEffect(() => {if (editZoom <= 1) setEditPan({x: 0, y: 0});}, [editZoom]);
   const {filterIndex, strength, adjustments, geometry} = edit;
   const [stretchDraft, setStretchDraft] = useState<VerticalStretch | null>(null);
@@ -528,15 +518,6 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     setShowMore(false);
     setConfirmingReset(false);
   };
-  const selectFilter = (index: number) => {
-    if (index !== filterIndex) commit({...edit, filterIndex: index, strength: index !== 0 && strength === 0 ? 1 : strength});
-    const next = [filters[index].name, ...recentFilterNames.filter(name => name !== filters[index].name)].slice(0, 12);
-    setRecentFilterNames(next); AsyncStorage.setItem(RECENT_FILTERS_KEY, JSON.stringify(next)).catch(() => undefined);
-  };
-  const toggleFavoriteFilter = (name: string) => {
-    const next = favoriteFilterNames.includes(name) ? favoriteFilterNames.filter(item => item !== name) : [name, ...favoriteFilterNames];
-    setFavoriteFilterNames(next); AsyncStorage.setItem(FAVORITE_FILTERS_KEY, JSON.stringify(next)).catch(() => undefined);
-  };
   const oneTapRetouchValues = useCallback((scope: 'all' | 'selected', targetIndex = selectedFaceIndex, intensity = edit.beautyIntensity) => retouchFaces.reduce<Record<number, FaceRetouchValues>>((values, face, index) => {
     if (scope === 'selected' && index !== targetIndex) return values;
     const base = oneTapBeautyValues('natural', {eyes: face.eyes.length === 2, mouth: Boolean(face.contours.UPPER_LIP_TOP?.length && face.contours.LOWER_LIP_BOTTOM?.length), detailedSkin: (skinMaskForFace(face)?.exclusions.length ?? 0) === 6});
@@ -712,6 +693,8 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       <Icon size={20} color={selected ? colors.primarySoft : colors.textSecondary} strokeWidth={1.8} />
       <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
         style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{label}</Text>
+      {sectionTab && label === '調整' && Object.values(previewAdjustments).some(value => Math.round(value * 100) !== 0) &&
+        <View pointerEvents="none" style={styles.adjustedDot} />}
       {selected && <View style={styles.editorIndicator} />}
     </Pressable>
   );
@@ -977,36 +960,19 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
           <SlidersHorizontal size={16} color={colors.text} />
         </Pressable>
       </View>
-      <FlatList horizontal style={styles.toolScroll} contentContainerStyle={styles.filters}
-        initialNumToRender={6} maxToRenderPerBatch={4} windowSize={5}
-        data={visibleFilters} keyExtractor={filter => filter.name}
-        renderItem={({item: filter}) => {
-          const index = filters.indexOf(filter);
-          const favorite = favoriteFilterNames.includes(filter.name);
-          const amount = index === filterIndex ? previewStrength : previewStrength || 1;
-          const thumbnailFilm = selectPhotoFilter(index, amount);
-          return <Pressable accessibilityRole="button" accessibilityLabel={`${filter.name}${favorite ? '，已收藏' : ''}`}
-            accessibilityHint="長按切換收藏" accessibilityState={{selected: filterIndex === index}}
-            onPress={() => selectFilter(index)} onLongPress={() => toggleFavoriteFilter(filter.name)}
-            style={[styles.filterCard, filterIndex === index && styles.selected]}>
-            <Text style={styles.filterFavorite}>{favorite ? '★' : '☆'}</Text>
-            <View style={styles.filterSwatch}>
-              {image ? <Canvas style={StyleSheet.absoluteFill}>
-                <FilmLayer film={thumbnailFilm} width={50} height={36}>
-                <SkiaImage image={image} x={0} y={0} width={50} height={36} fit="cover">
-                  <ColorMatrix matrix={filterMatrix(thumbnailFilm ? 0 : index, amount)} />
-                </SkiaImage>
-                </FilmLayer>
-              </Canvas> : <Text style={styles.filterPlaceholder}>{filter.name.slice(0, 1)}</Text>}
-            </View>
-            <Text style={styles.buttonText}>{filter.name}</Text>
-          </Pressable>;
+      <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={previewStrength}
+        adjustments={adjustments} disabled={!!colorDraft} onSelect={index => {
+          rememberFilter(filters[index].name);
+          if (index !== filterIndex) commit({...edit, filterIndex: index, strength: filterStrengthFor(index, strength)});
         }} />
       {filterStrengthOpen && filterIndex !== 0 && <View style={styles.strengthControl}>
         <Text style={styles.adjustValue}>濾鏡強度 {Math.round(previewStrength * 100)}%</Text>
         <ColorSlider label="濾鏡強度" value={previewStrength}
           onPreview={value => setColorDraft(value === null ? null : {target: 'strength', value})}
-          onCommit={value => {if (value !== strength) commit({...edit, strength: value});}} />
+          onCommit={value => {
+            rememberStrength(filterIndex, value);
+            if (value !== strength) commit({...edit, strength: value});
+          }} />
       </View>}
     </View> : section === 'retouch' ? <View style={styles.retouchTools}>
       <View style={styles.retouchToolbar}>
@@ -1064,15 +1030,18 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
         {(Object.keys(adjustmentLabels) as AdjustmentKey[]).map(key => {
           const Icon = adjustmentIcons[key];
           const selected = adjustmentTool === key;
+          const percent = Math.round(previewAdjustments[key] * 100);
           return <Pressable key={key} accessibilityRole="tab" accessibilityLabel={adjustmentLabels[key]}
             accessibilityState={{selected, disabled: !!colorDraft}} disabled={!!colorDraft}
             onPress={() => {setAdjustmentTool(key); setEditorToolLabel('');}}
-            accessibilityValue={{text: Math.round(previewAdjustments[key] * 100) + '%'}}
+            accessibilityValue={{text: percent + '%'}}
             style={({pressed}) => [styles.adjustmentOption, selected && styles.selected, pressed && styles.toolPressed]}>
-            <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />
+            {percent !== 0
+              ? <Text numberOfLines={1} adjustsFontSizeToFit style={styles.adjustedValue}>{percent > 0 ? '+' : ''}{percent}%</Text>
+              : <Icon size={21} strokeWidth={1.8} color={selected ? colors.primarySoft : colors.textSecondary} />}
             <Text numberOfLines={1} adjustsFontSizeToFit
               style={[styles.editorTabLabel, selected && styles.editorTabLabelActive]}>{adjustmentLabels[key]}</Text>
-            {previewAdjustments[key] !== 0 && <View pointerEvents="none" style={styles.adjustedDot} />}
+
           </Pressable>;
         })}
       </EditorToolRail>
@@ -1221,12 +1190,7 @@ const styles = StyleSheet.create({
   filterStrengthButton: {minWidth: 44, minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
   categories: {flexGrow: 1, gap: 6, paddingHorizontal: 8, paddingVertical: 3},
   category: {flexGrow: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 15, backgroundColor: '#20262C', borderWidth: 1, borderColor: '#343C43'},
-  filters: {flexGrow: 1, justifyContent: 'space-evenly', gap: 9, paddingHorizontal: 14, paddingVertical: 7},
   toolScroll: {flexGrow: 0, flexShrink: 1},
-  filterCard: {width: 76, height: 78, alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 16, backgroundColor: '#20262C', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)'},
-  filterFavorite: {position: 'absolute', zIndex: 2, top: 4, right: 7, color: colors.primarySoft, fontSize: 12},
-  filterSwatch: {width: 50, height: 36, borderRadius: 7, overflow: 'hidden', backgroundColor: '#3c464d'},
-  filterPlaceholder: {color: '#FFF0CF', fontSize: 16, fontWeight: '700', textAlign: 'center', lineHeight: 36},
   fineTune: {flexDirection: 'row', alignItems: 'center'},
   stepSymbol: {color: colors.primarySoft, fontSize: 21},
   adjustValue: {minWidth: 46, color: '#fff', textAlign: 'center', fontSize: 12, fontVariant: ['tabular-nums']},
@@ -1288,6 +1252,7 @@ const styles = StyleSheet.create({
   bottomTabs: {gap: 4, flexShrink: 0, paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 16, elevation: 18},
   toolsToggle: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
   toolPanel: {flexGrow: 0, flexShrink: 1, backgroundColor: colors.surface},
+  adjustedValue: {fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.primarySoft, lineHeight: 21},
   adjustedDot: {position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary},
   activeTab: {backgroundColor: colors.primaryMuted},
   toolPressed: {opacity: 0.65},

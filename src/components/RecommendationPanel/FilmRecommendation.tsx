@@ -1,6 +1,7 @@
-import React, {useState} from 'react';
+import React, {useLayoutEffect, useState} from 'react';
 import {StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
+import {filters} from '../../filters';
 import {colors} from '../../theme';
 
 type Choice = {name: string; strength: number};
@@ -9,24 +10,35 @@ type Props = {
   bottom: number;
   onHide: () => void;
   disabled: boolean;
+  onPreview: (preview: {index: number; strength: number} | null) => void;
   onApply: (choice: Choice) => void;
 };
 
 export const filmRowSpace = 50;
 
-export function FilmRecommendation({films, bottom, onHide, disabled, onApply}: Props) {
+export function FilmRecommendation({films, bottom, onHide, disabled, onPreview, onApply}: Props) {
   // Keep the list the user started browsing until they cycle back to the first item.
   const [browse, setBrowse] = useState<{list: Choice[]; index: number}>();
   const [pressedList, setPressedList] = useState<Choice[]>();
   const list = pressedList ?? browse?.list ?? films;
   const index = browse?.index ?? 0;
   const shown = list[index];
+  const name = shown?.name;
+  const strength = shown?.strength;
+  useLayoutEffect(() => () => onPreview(null), [onPreview]);
+  useLayoutEffect(() => {
+    const filterIndex = filters.findIndex(filter => filter.name === name);
+    onPreview(filterIndex < 0 || strength === undefined ? null : {index: filterIndex, strength});
+  }, [name, strength, onPreview]);
+  const cycle = () => {
+    setBrowse(index + 1 < list.length ? {list, index: index + 1} : undefined);
+  };
   if (!shown) return null;
   return <View pointerEvents="box-none" style={[styles.anchor, {bottom}]}>
     <View style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityHint="切換推薦濾鏡" disabled={disabled}
         onPressIn={() => setPressedList(list)} onPressOut={() => setPressedList(undefined)}
-        style={styles.cycle} onPress={() => setBrowse(index + 1 < list.length ? {list, index: index + 1} : undefined)}>
+        style={styles.cycle} onPress={cycle}>
         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>推薦濾鏡</Text>
         <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit>{shown.name}</Text>
         <Text style={styles.detail}>{Math.round(shown.strength * 100)}%</Text>

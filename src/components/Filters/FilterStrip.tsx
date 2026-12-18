@@ -1,7 +1,8 @@
+import {toggleFilterFavorite, useFilterLibrary} from '../../store/filterLibrary';
 import {FilmLayer} from '../../filters/filmRender';
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Canvas, ColorMatrix, Image, type SkImage} from '@shopify/react-native-skia';
-import {FlatList, Platform, StyleSheet} from 'react-native';
+import {FlatList, StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
 import {selectPhotoFilter, editMatrix, filterMatrix, filters, type PhotoAdjustments} from '../../filters';
 import {colors, radii} from '../../theme';
@@ -50,14 +51,23 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     const timer = setTimeout(() => setThumbnailStrength(strength), 120);
     return () => clearTimeout(timer);
   }, [cameraCarousel, strength]);
-  const options = useMemo(() => filters.filter(filter =>
-    category === '全部' || filter.category === category || filter === filters[0]), [category]);
+  const {favorites, recent, strengths} = useFilterLibrary();
+  // Keep the recent list in place while browsing it.
+  const [recentOrder, setRecentOrder] = useState(recent);
+  useEffect(() => {
+    if (category !== '最近使用' || !recentOrder.length) setRecentOrder(recent);
+  }, [category, recent, recentOrder.length]);
+  const options = useMemo(() => {
+    const names = category === '收藏' ? favorites : category === '最近使用' ? recentOrder : null;
+    if (names) return names.map(name => filters.find(filter => filter.name === name))
+      .filter((filter): filter is typeof filters[number] => Boolean(filter));
+    return filters.filter(filter => category === '全部' || filter.category === category || filter === filters[0]);
+  }, [category, favorites, recentOrder]);
   const list = useRef<FlatList<(typeof filters)[number]>>(null);
   const [viewportWidth, setViewportWidth] = useState(0);
   const gesture = useRef({active: false, released: false, x: 0, target: undefined as number | undefined});
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const leftAligned = Platform.OS === 'android';
-  const sidePadding = leftAligned ? 4 : Math.max(0, (viewportWidth - cameraItemWidth) / 2);
+  const sidePadding = 4;
   const selectedPosition = Math.max(0, options.indexOf(filters[selectedIndex]));
   const maxScrollOffset = Math.max(0, options.length * cameraItemWidth + sidePadding * 2 - viewportWidth);
   const selectedOffset = Math.min(selectedPosition * cameraItemWidth, maxScrollOffset);
@@ -81,7 +91,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
   }, [category, clearSettleTimer, disabled]);
 
   const selectAtOffset = (offset: number) => {
-    const reachedEnd = leftAligned && viewportWidth > 0 && maxScrollOffset > 0 && offset >= maxScrollOffset - 1;
+    const reachedEnd = viewportWidth > 0 && maxScrollOffset > 0 && offset >= maxScrollOffset - 1;
     const position = reachedEnd ? options.length - 1
       : Math.max(0, Math.min(options.length - 1, Math.round(offset / cameraItemWidth)));
     const index = filters.indexOf(options[position]);
@@ -99,6 +109,9 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
     settleTimer.current = setTimeout(() => finishScroll(gesture.current.target ?? gesture.current.x), 120);
   };
 
+  if (!options.length) return <View style={styles.empty}>
+    <Text style={styles.emptyText}>{category === '收藏' ? '長按濾鏡縮圖即可收藏' : '使用過的濾鏡會顯示在這裡'}</Text>
+  </View>;
   return <FlatList
     key={category}
     ref={list}
@@ -152,10 +165,17 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
       const index = filters.indexOf(item);
       const selected = index === selectedIndex;
       const swatchStrength = cameraCarousel ? thumbnailStrength : strength;
-      const previewStrength = selected ? swatchStrength : swatchStrength || 1;
+      const previewStrength = selected ? swatchStrength : strengths[item.name] ?? (swatchStrength || 1);
+      const favorite = favorites.includes(item.name);
       return <Pressable
         accessibilityRole="button"
         accessibilityLabel={item.name}
+        accessibilityHint={favorite ? '長按取消收藏' : '長按加入收藏'}
+        onLongPress={() => {
+          clearSettleTimer();
+          gesture.current.active = false;
+          toggleFilterFavorite(item.name);
+        }}
         accessibilityState={{selected, disabled}}
         disabled={disabled}
         onPress={() => {
@@ -168,6 +188,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
           <View style={[styles.swatch, cameraCarousel && styles.cameraSwatch]}>
             <FilterSwatch image={image} index={index} strength={previewStrength} adjustments={adjustments} width={cameraCarousel ? cameraThumbnailSize : swatchWidth}
               height={cameraCarousel ? cameraThumbnailSize : swatchHeight} />
+            {favorite && <Text pointerEvents="none" style={styles.star}>★</Text>}
           </View>
         </View>
         <Text numberOfLines={1} style={[styles.label, selected && styles.selectedLabel]}>{item.name}</Text>
@@ -177,6 +198,10 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
 }
 
 const styles = StyleSheet.create({
+  star: {position: 'absolute', top: 2, right: 2, width: 18, lineHeight: 18, textAlign: 'center',
+    borderRadius: 9, overflow: 'hidden', fontSize: 13, color: colors.primarySoft, backgroundColor: '#111419E6'},
+  empty: {minHeight: 78, justifyContent: 'center', alignItems: 'center'},
+  emptyText: {fontSize: 13, color: colors.textSecondary},
   list: {flexGrow: 0},
   strip: {flexGrow: 1, justifyContent: 'space-evenly', gap: 8, paddingHorizontal: 12, paddingVertical: 4},
   carousel: {paddingVertical: 4},

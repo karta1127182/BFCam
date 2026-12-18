@@ -1,6 +1,7 @@
+import {filterStrengthFor, rememberFilter} from '../../store/filterLibrary';
 import {FilmRecommendation, filmRowSpace} from '../../components/RecommendationPanel/FilmRecommendation';
 import {useFilmRecommendation} from '../../hooks/useFilmRecommendation';
-import {createTrackingDisplay} from '../../utils/trackingDisplay';
+import {createTrackingDisplay, waitingForPerson} from '../../utils/trackingDisplay';
 import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {analysisNow, compositionAnalysisUnavailable, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
 import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
@@ -255,6 +256,10 @@ export function CameraScreen() {
     useState<string | null>(null);
 
   const [filterStrength, setFilterStrength] = useState(1);
+  // Preview only. Capture, editor and saved preferences use the applied filter.
+  const [filmPreview, setFilmPreview] = useState<{index: number; strength: number} | null>(null);
+  const previewIndex = filmPreview?.index ?? filterIndex;
+  const previewStrength = filmPreview?.strength ?? filterStrength;
   const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
   const [capturedFilter, setCapturedFilter] = useState<typeof shutterFilter.current>();
   useEffect(() => {
@@ -444,7 +449,7 @@ export function CameraScreen() {
 
   const [useSeparateUltraWide, setUseSeparateUltraWide] = useState(false);
   const [useSeparateTelephoto, setUseSeparateTelephoto] = useState(false);
-  const remoteMainZoom = useRef<number | null>(null);
+  const requestedMainZoom = useRef<number | null>(null);
   const cameraDevices = useCameraDevices();
   const separateUltraWide = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'ultra-wide-angle' && !candidate.isVirtualDevice);
   const separateTelephoto = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'telephoto' && !candidate.isVirtualDevice);
@@ -547,7 +552,7 @@ export function CameraScreen() {
     setPosition(value => value === 'back' ? 'front' : 'back');
     setUseSeparateUltraWide(false);
     setUseSeparateTelephoto(false);
-    remoteMainZoom.current = null;
+    requestedMainZoom.current = null;
     setFlashEnabled(false);
   };
 
@@ -740,14 +745,14 @@ export function CameraScreen() {
   );
 
   useEffect(() => {
-    if (!cameraReady || telephotoActive || remoteMainZoom.current === null) return;
-    const target = remoteMainZoom.current;
-    remoteMainZoom.current = null;
+    if (!cameraReady || telephotoActive || requestedMainZoom.current === null) return;
+    const target = requestedMainZoom.current;
+    requestedMainZoom.current = null;
     setZoom(target / zoomDisplayFactor);
   }, [cameraReady, setZoom, telephotoActive, zoomDisplayFactor]);
 
   const localCamera = !remote;
-  const {films, showFilms, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
+  const {films, showFilms: filmsAvailable, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
     smartCompositionActive && localCamera && !videoMode, position === 'front', flashEnabled,
   );
   const [heldScore, setHeldScore] = useState<CompositionScore | null>(null);
@@ -1148,7 +1153,8 @@ export function CameraScreen() {
     runtime.previousFramingHint = trackingFaces.length === 1 ? score?.hint ?? '' : '';
     setDetectedFaces(facesForScore);
     setSmartHint(androidSmartComposition
-      ? trackingFaces.length !== 1 ? '請讓一張人臉入鏡。'
+      ? faces.length === 0 ? waitingForPerson
+        : trackingFaces.length !== 1 ? '請讓一張人臉入鏡。'
         : !trackedFace ? '請保持臉部穩定。'
           : score?.hint ?? '請依構圖參考線調整取景'
       : hint === '保持不動' ? (trackedFace && tracked.candidate === hint ? '構圖穩定，可以拍攝。' : '') : hint);
@@ -1947,13 +1953,18 @@ export function CameraScreen() {
     ? Math.max(insets.top, landscapePhoto ? 0 : captureHeaderBottom, viewfinderTop) - viewfinderTop + 8
     : undefined;
   const samplePausedPreview = async () => null;
+  const filmBottom = bottomAboveZoom + (landscapePhoto ? Math.max(insets.bottom, 12) : 0);
+  const roomForFilms = viewfinderSize.height - filmBottom - (scoreTop ?? 0)
+    >= scoreHeight + 64 + filmRowSpace;
+  const showFilms = filmsAvailable && roomForFilms && cameraReady && !isCapturing && !isDetecting &&
+    !(landscapePhoto && landscapeToolsVisible) && !autoCountdown && (silhouetteLocked || !visibleSilhouette);
   const lightingBlocked = !cameraReady || cameraError || isCapturing || isDetecting || videoMode || remote ||
     !appActive || pendingPhotoPath || video.state === 'saveFailed' || (landscapePhoto && landscapeToolsVisible) ||
     recommendations.length || recommendedPosePersonCount !== null || autoCountdown || saveNotice ||
     (!silhouetteLocked && visibleSilhouette);
   const lightSlot = !lightingBlocked && lightingSlot(
     viewfinderSize.height, scoreTop ?? 0, smartCompositionActive || detectedFaces.length ? scoreHeight : 0,
-    landscapePhoto ? Math.max(insets.bottom, 12) : 0,
+    (landscapePhoto ? Math.max(insets.bottom, 12) : 0) + (showFilms ? filmRowSpace : 0),
   );
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
     <View style={styles.container}>
@@ -2012,8 +2023,8 @@ export function CameraScreen() {
             liveFaceDetectionEnabled={videoMode ? videoTrackingAttached : lightingAttached || (smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)}
             device={device}
             photoOutput={photoOutput}
-            filterIndex={filterIndex}
-            filterStrength={filterStrength}
+            filterIndex={previewIndex}
+            filterStrength={previewStrength}
             videoOutput={videoMode ? videoOutput : undefined}
             lockConfiguration={videoBusy}
             pinchGesture={pinchGesture}
@@ -2080,11 +2091,12 @@ export function CameraScreen() {
           <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{autoCountdown}</Text>
         </View>}
 
-        {showFilms && <FilmRecommendation films={films} bottom={bottomAboveZoom}
+        {showFilms && <FilmRecommendation films={films} bottom={filmBottom} onPreview={setFilmPreview}
           disabled={isCapturing || isDetecting || !!autoCountdown} onHide={hideFilms}
           onApply={({name, strength}) => {
             const index = filters.findIndex(filter => filter.name === name);
             if (index < 0) return;
+            rememberFilter(name);
             shutterFilter.current = {index, strength};
             setFilterIndex(index);
             setFilterStrength(strength);
@@ -2132,11 +2144,11 @@ export function CameraScreen() {
         {!landscapePhoto && (showPoseCoaching ? <PoseCoaching
           key={pose + ':' + poseCoachingRevision + ':' + position}
           pose={selectedPose}
-          bottom={Platform.OS === 'android' ? bottomAboveZoom + (showFilms ? filmRowSpace : 0) : undefined}
+          bottom={Platform.OS === 'android' ? filmBottom + (showFilms ? filmRowSpace : 0) : undefined}
           hint={compositionHint}
           checkPose={checkCoachingPose}
           initiallyCollapsed
-        /> : <SmartCompositionHint text={compositionHint} bottom={Platform.OS === 'android' ? bottomAboveZoom + (showFilms ? filmRowSpace : 0) : undefined} />)}
+        /> : <SmartCompositionHint text={compositionHint} bottom={Platform.OS === 'android' ? filmBottom + (showFilms ? filmRowSpace : 0) : undefined} />)}
         </>}
         </>}
         </View>
@@ -2241,8 +2253,12 @@ export function CameraScreen() {
         }
         onSelectFilter={index => {
           hideFilms();
-          shutterFilter.current = {...shutterFilter.current, index};
+          rememberFilter(filters[index].name);
+          const current = shutterFilter.current;
+          const strength = current.index === index ? current.strength : filterStrengthFor(index, current.strength);
+          shutterFilter.current = {index, strength};
           setFilterIndex(index);
+          setFilterStrength(strength);
           setActiveScenarioId(null);
         }}
         onFilterStrength={value => {
@@ -2272,7 +2288,15 @@ export function CameraScreen() {
         zoomLevel={zoomLevel}
         zoomOptions={zoomOptions}
         zoomDisplayFactor={zoomDisplayFactor}
-        onZoom={setZoom}
+        onZoom={value => {
+          if (useSeparateUltraWide && toggleUltraWide) {
+            if (captureLock.current || !readyRef.current) return;
+            requestedMainZoom.current = value * zoomDisplayFactor;
+            toggleUltraWide();
+          } else {
+            setZoom(value);
+          }
+        }}
         ultraWideActive={position === 'back' && useSeparateUltraWide}
         onToggleUltraWide={toggleUltraWide}
         template={template}
@@ -2504,7 +2528,7 @@ export function CameraScreen() {
           const value = Number(action.slice(5));
           if (Number.isFinite(value) && value > 0) {
             if (telephotoActive && value < minimumZoom * zoomDisplayFactor && toggleRemoteTelephoto) {
-              remoteMainZoom.current = value;
+              requestedMainZoom.current = value;
               toggleRemoteTelephoto();
             } else {
               setZoom(value / zoomDisplayFactor);

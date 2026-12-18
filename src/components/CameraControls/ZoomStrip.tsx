@@ -9,6 +9,7 @@ const zoomStripPadding = 2;
 export const bottomAboveZoom = floatingZoomBottom + zoomTargetSize + 2 * zoomStripPadding + 10;
 
 type Props = {
+  remoteControl?: boolean;
   zoomLevel: number;
   zoomOptions: number[];
   zoomDisplayFactor: number;
@@ -21,8 +22,12 @@ type Props = {
   onZoom: (value: number) => void;
 };
 
-export function ZoomStrip({zoomLevel, zoomOptions, zoomDisplayFactor, cameraReady, isCapturing,
+export function ZoomStrip({remoteControl, zoomLevel, zoomOptions: available, zoomDisplayFactor, cameraReady, isCapturing,
   ultraWideActive, telephotoActive, onToggleUltraWide, onToggleTelephoto, onZoom}: Props) {
+  // A separate ultra-wide button already represents the low end of a virtual camera.
+  const presets = available.filter((value, index) => value * zoomDisplayFactor >= .99 ||
+    (index === 0 && !onToggleUltraWide));
+  const zoomOptions = remoteControl || !presets.length ? available : presets;
   const disabled = !cameraReady || isCapturing;
   const current = Number((zoomLevel * zoomDisplayFactor).toFixed(1));
   const closest = zoomOptions.reduce<number | undefined>((best, value) =>

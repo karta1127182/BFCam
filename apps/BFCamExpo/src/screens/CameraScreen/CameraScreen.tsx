@@ -1,6 +1,7 @@
+import {filterStrengthFor, rememberFilter} from '../../store/filterLibrary';
 import {FilmRecommendation, filmRowSpace} from '../../components/RecommendationPanel/FilmRecommendation';
 import {useFilmRecommendation} from '../../hooks/useFilmRecommendation';
-import {createTrackingDisplay} from '../../utils/trackingDisplay';
+import {createTrackingDisplay, waitingForPerson} from '../../utils/trackingDisplay';
 import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {analysisNow, compositionAnalysisUnavailable, compositionResultTtl, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
 import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
@@ -349,13 +350,17 @@ export function CameraScreen() {
     useState<string | null>(null);
 
   const [filterStrength, setFilterStrength] = useState(1);
+  // Preview only. Capture, editor and saved preferences use the applied filter.
+  const [filmPreview, setFilmPreview] = useState<{index: number; strength: number} | null>(null);
+  const previewIndex = filmPreview?.index ?? filterIndex;
+  const previewStrength = filmPreview?.strength ?? filterStrength;
   const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
   useEffect(() => {
     shutterFilter.current = {index: filterIndex, strength: filterStrength};
   }, [filterIndex, filterStrength]);
   const previewFilterMatrix = useMemo(() =>
-    videoMode || filterIndex === 0 || filterStrength === 0 ? [] : filterMatrix(filterIndex, filterStrength),
-  [filterIndex, filterStrength, videoMode]);
+    videoMode || previewIndex === 0 || previewStrength === 0 ? [] : filterMatrix(previewIndex, previewStrength),
+  [previewIndex, previewStrength, videoMode]);
   const [position, setPosition] =
     useState<'back' | 'front'>('back');
 
@@ -764,7 +769,7 @@ export function CameraScreen() {
     setAdvisory('');
   }), []);
   const localCamera = !remote;
-  const {films, showFilms, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
+  const {films, showFilms: filmsAvailable, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
     smartCompositionActive && localCamera && !videoMode, position === 'front', flashEnabled,
   );
   const guideTemplate = compositionTemplates[scoringTemplateIndex];
@@ -1019,7 +1024,7 @@ export function CameraScreen() {
           } else if (matched && autoCaptureEnabled) {
             setSmartHint(readyStreak.current >= 2 ? '已達標，即將自動拍攝。' : '請保持姿勢。');
           } else if (!projectedFaces.length) {
-            setSmartHint('請讓臉部入鏡以計算構圖分數。');
+            setSmartHint(waitingForPerson);
           } else if (autoCaptureEnabled && autoCaptureSupported && !multiplePeople && projectedFaces.length > 1) {
             setSmartHint('自動快門請保持單人入鏡。');
           } else {
@@ -1829,6 +1834,11 @@ export function CameraScreen() {
     (window.height - headerBottom - videoDockBottom) * videoAspect,
   ));
   const showRecommendationPanel = smartCompositionActive && smartStep !== 'tracking';
+  const filmBottom = (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + bottomAboveZoom;
+  const roomForFilms = window.height - filmBottom - (landscapePhoto ? insets.top + 8 : photoHintTop)
+    >= scoreHeight + 64 + filmRowSpace;
+  const showFilms = filmsAvailable && roomForFilms && cameraReady && !isCapturing && !isDetecting &&
+    !(landscapePhoto && landscapeToolsVisible) && countdown === 0 && (silhouetteLocked || !silhouetteVisible);
   const lightingBlocked = !cameraReady || cameraError || isCapturing || isDetecting || videoMode || remote ||
     !appActive || pendingPhotoPath || video.state === 'saveFailed' || (landscapePhoto && landscapeToolsVisible) ||
     showRecommendationPanel || countdown > 0 || videoSavedNotice || (!silhouetteLocked && silhouetteVisible);
@@ -1836,7 +1846,7 @@ export function CameraScreen() {
     window.height - (landscapePhoto ? 0 : Math.max(photoDockHeight, insets.bottom)),
     landscapePhoto ? insets.top + 8 : photoHintTop,
     smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly ? scoreHeight : 0,
-    landscapePhoto ? Math.max(insets.bottom, 12) : 0,
+    (landscapePhoto ? Math.max(insets.bottom, 12) : 0) + (showFilms ? filmRowSpace : 0),
   );
   const viewfinderChromeVisible = !landscapePhoto || landscapeToolsVisible;
   const dimLandscapePreview = landscapePhoto && landscapeToolsVisible &&
@@ -1900,7 +1910,6 @@ export function CameraScreen() {
     }
     toggleOutlineLock();
   };
-  const filmBottom = (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + bottomAboveZoom;
   const landscapePanelFrame = {
     top: insets.top + (landscapeAutoCaptureVisible || outlineControlVisible ? 60 : 8),
     bottom: Math.max(insets.bottom, 12) + 56,
@@ -2207,7 +2216,7 @@ export function CameraScreen() {
       {!remote && smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly &&
         <CompositionScoreBadge score={displayScore} onHeightChange={setScoreHeight}
           showPending
-          compact={landscapePhoto}
+          compact={landscapePhoto || portraitAdjustingOutline}
           autoCaptureThreshold={autoCaptureEnabled && autoCaptureSupported
             ? autoCaptureMinimum : undefined}
           autoCaptureStatus={!autoCaptureEnabled ? isIOS ? undefined : '自動快門已關閉。'
@@ -2215,8 +2224,7 @@ export function CameraScreen() {
             : autoCaptureSupported ? undefined : '此姿勢使用手動快門。'}
           trackingHint={displayHint}
           top={landscapePhoto ? insets.top + 8 : photoHintTop}
-          right={insets.right + 14}
-          {...(portraitAdjustingOutline ? {left: insets.left + 12, maxWidth: window.width * 0.31} : {})} />}
+          right={insets.right + 14} />}
       {isIOS && smartCompositionActive && smartStep === 'tracking' && advisory.length > 0 && countdown === 0 &&
         !(lightingVisible && advisory === darkFaceAdvisory) && !portraitAdjustingOutline &&
         (!landscapePhoto || !landscapeToolsVisible) && (
@@ -2247,11 +2255,12 @@ export function CameraScreen() {
           if (menu) remote.send(`recommend/${menu.revision}/${menu.choices.indexOf(choice)}`);
         }}
       />}
-      {showFilms && <FilmRecommendation films={films} bottom={filmBottom}
+      {showFilms && <FilmRecommendation films={films} bottom={filmBottom} onPreview={setFilmPreview}
           disabled={isCapturing || isDetecting || !!countdown} onHide={hideFilms}
           onApply={({name, strength}) => {
             const index = filters.findIndex(filter => filter.name === name);
             if (index < 0) return;
+            rememberFilter(name);
             shutterFilter.current = {index, strength};
             setFilterIndex(index);
             setFilterStrength(strength);
@@ -2446,14 +2455,12 @@ export function CameraScreen() {
         }
         onSelectFilter={index => {
           hideFilms();
-          shutterFilter.current = {
-            index,
-            strength: index !== 0 && index !== shutterFilter.current.index && shutterFilter.current.strength === 0
-              ? 1
-              : shutterFilter.current.strength,
-          };
+          rememberFilter(filters[index].name);
+          const current = shutterFilter.current;
+          const strength = current.index === index ? current.strength : filterStrengthFor(index, current.strength);
+          shutterFilter.current = {index, strength};
           setFilterIndex(index);
-          setFilterStrength(shutterFilter.current.strength);
+          setFilterStrength(strength);
           setActiveScenarioId(null);
         }}
         onFilterStrength={value => {

@@ -965,3 +965,9 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 側光 · 畫面右側較亮|Side light · Brighter on screen right|側光 · 画面右側が明るめ|측면광 · 화면 오른쪽이 밝아요
 請人物往畫面右側微轉臉|Turn the face slightly toward screen right.|顔を画面右へ少し向ける|얼굴을 화면 오른쪽으로 살짝 돌리세요
 面光均勻，保持這個角度|Even face lighting · Hold this angle|顔の明るさが均一です。この角度をキープ|얼굴에 빛이 고르게 들어와요. 이 각도를 유지하세요
+長按濾鏡縮圖即可收藏|Hold a filter thumbnail to add it to Favorites|フィルターを長押ししてお気に入りに追加|필터를 길게 눌러 즐겨찾기에 추가하세요
+使用過的濾鏡會顯示在這裡|Your recent filters will appear here|最近使ったフィルターがここに表示されます|최근 사용한 필터가 여기에 표시돼요
+長按加入收藏|Hold to add to Favorites|長押しでお気に入りに追加|길게 눌러 즐겨찾기에 추가
+長按取消收藏|Hold to remove from Favorites|長押しでお気に入りから削除|길게 눌러 즐겨찾기에서 삭제
+最近使用|Recent|使用履歴|최근 사용
+等待人物入鏡|Waiting for someone to enter the frame|人物がフレームに入るのを待っています|인물이 화면에 들어오기를 기다리는 중
