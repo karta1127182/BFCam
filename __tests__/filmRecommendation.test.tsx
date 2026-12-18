@@ -36,6 +36,14 @@ for (const [platform, model, useFilms, stocks] of [
       [day, 0, 'Highway', false, false, '洛城 250D', .75],
       [{...dark, warmth: -15}, 0, 'Neon', false, false, '霓虹 500T', .8],
       [day, 0, 'Monochrome architecture', false, false, '銀鹽 400', 1],
+      [day, 1, 'Bride', false, false, '白紗 100', .65],
+      [{...day, brightness: 130}, 0, 'Umbrella', false, false, '雨巷 400', .75],
+      [day, 0, 'Autumn foliage', false, false, '紅葉 200', .75],
+      [day, 0, 'Waterfall', false, false, '翡翠 64', .8],
+      [day, 0, 'Twilight', false, false, '暮紫 320', .7],
+      [dark, 2, 'Concert', false, false, '舞台 1600', .75],
+      [day, 1, 'Black and white', false, false, '柔銀 125', 1],
+      [day, 0, 'Desert', false, false, '沙丘 50', .8],
     ] as const)('%s %s %s → %s %s %s', (light, people, text, front, flash, name, strength) => {
       const next = model.recommendStock(light, {people, labels: [{text, confidence: .9}]}, front, flash);
       const observe = model.createFilmTracker();

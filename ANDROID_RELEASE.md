@@ -3,6 +3,11 @@
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.7`，versionCode `36`（Release 與 ClosedTesting 共用）。
 
 
+## 2026-12-18 Android 2.0.7（37）全系列濾鏡測試版
+
+- EDT-002、REL-001、REL-003，相關 CAM-006、EDT-014、OUT-001、OUT-002。[ARM64 測試 APK](artifacts/BFCam-2.0.7-37-filter93-qa-arm64.apk) 以含 93 款新調色的工作區建置，套件 `com.bfcam.filmqa`。APK v2 簽章與前一測試版相同，16 KB ZIP 對齊及 Hermes 新調色程式驗證通過。無 AAB 產出。
+- 已透過 USB 更新 I2501 的獨立測試版並冷啟動，確認正式版仍可並存。裝置與 APK 的 SHA-256 相同，為 `a2564e5953c2bbb483619734f67d154d1d5b1d37659aa4e513cc868c4ba4e84a`。實拍與輸出畫質待驗。
+
 ## 2026-12-17 Android 正式版 2.0.7（36）
 
 - REL-002、REL-003，相關 CMP-007、CMP-013、CMP-014、OVL-001～002、EDT-002、EDT-014。發布來源 `aa430bf`。雙平台型別、405 項 Jest、61 項 Expo 和 2 項底片渲染檢查通過。

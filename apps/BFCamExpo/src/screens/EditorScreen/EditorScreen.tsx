@@ -1,4 +1,3 @@
-import {selectFilm} from '../../filters/film';
 import {FilmLayer} from '../../filters/filmRender';
 import {RetouchLoupe, BrushRing} from '../../components/Filters/RetouchLoupe';
 import {CompareRow} from '../../components/Filters/CompareRow';
@@ -17,7 +16,7 @@ import {useCanvasRef, BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, 
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {detectFaces} from '../../utils/faceDetection';
-import {cropAspectRatio, darkCircleMatrix, editMatrix, filterCategories, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
+import {selectPhotoFilter, cropAspectRatio, darkCircleMatrix, editMatrix, filterCategories, filterMatrix, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, type CropAspect, type ExportOptions, type FaceRegion, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {faceReshapeEffect, faceReshapeUniformBatches} from '../../filters/faceReshape';
 import {mapOutputPointToReshapeSource, reshapePreviewBounds} from '../../filters/faceReshapeModel';
 import {isSkinBrush, darkCircleLayers, addBrushDabs, appendBrushPoint, BRUSH_FEATHER_LAYERS, cancelDraftBrushForTouches, commitDraftBrush, eraseManualRetouch, featherLayerOpacity, healBlendLayers, makeWarpStroke, MAX_MANUAL_WARPS, smoothingBlurRadius} from '../../filters/manualRetouch';
@@ -216,7 +215,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   const previewStrength = colorDraft?.target === 'strength' ? colorDraft.value : strength;
   const previewAdjustments = useMemo(() => colorDraft && colorDraft.target !== 'strength'
     ? {...adjustments, [colorDraft.target]: colorDraft.value} : adjustments, [adjustments, colorDraft]);
-  const film = useMemo(() => selectFilm(filters[filterIndex].name, previewStrength), [filterIndex, previewStrength]);
+  const film = useMemo(() => selectPhotoFilter(filterIndex, previewStrength), [filterIndex, previewStrength]);
   const matrixIndex = film ? 0 : filterIndex;
   const matrix = useMemo(() => editMatrix(matrixIndex, previewStrength, previewAdjustments), [matrixIndex, previewAdjustments, previewStrength]);
   useEffect(() => {setColorDraft(null);}, [section, toolsExpanded, adjustmentTool, filterStrengthOpen]);
@@ -985,7 +984,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
           const index = filters.indexOf(filter);
           const favorite = favoriteFilterNames.includes(filter.name);
           const amount = index === filterIndex ? previewStrength : previewStrength || 1;
-          const thumbnailFilm = selectFilm(filter.name, amount);
+          const thumbnailFilm = selectPhotoFilter(index, amount);
           return <Pressable accessibilityRole="button" accessibilityLabel={`${filter.name}${favorite ? '，已收藏' : ''}`}
             accessibilityHint="長按切換收藏" accessibilityState={{selected: filterIndex === index}}
             onPress={() => selectFilter(index)} onLongPress={() => toggleFavoriteFilter(filter.name)}

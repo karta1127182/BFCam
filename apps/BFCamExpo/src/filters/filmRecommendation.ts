@@ -17,25 +17,44 @@ const choices = {
   la: {name: '洛城 250D', strength: .75},
   neon: {name: '霓虹 500T', strength: .80},
   silver: {name: '銀鹽 400', strength: 1},
+  veil: {name: '白紗 100', strength: .65},
+  rain: {name: '雨巷 400', strength: .75},
+  maple: {name: '紅葉 200', strength: .75},
+  jade: {name: '翡翠 64', strength: .80},
+  dusk: {name: '暮紫 320', strength: .70},
+  stage: {name: '舞台 1600', strength: .75},
+  softSilver: {name: '柔銀 125', strength: 1},
+  dune: {name: '沙丘 50', strength: .80},
 };
 type Stock = keyof typeof choices;
 const alternatives: Record<Stock, [Stock, Stock]> = {
-  cream: ['petal', 'paris'], tokyo: ['kyoto', 'silver'], seoul: ['cream', 'petal'],
-  hongKong: ['amber', 'night'], summer: ['okinawa', 'tokyo'], paris: ['amber', 'la'],
+  cream: ['veil', 'petal'], tokyo: ['rain', 'silver'], seoul: ['cream', 'petal'],
+  hongKong: ['amber', 'night'], summer: ['okinawa', 'tokyo'], paris: ['dusk', 'amber'],
   ccd: ['neon', 'silver'], night: ['neon', 'hongKong'],
-  kyoto: ['tokyo', 'nordic'], okinawa: ['summer', 'la'], petal: ['cream', 'seoul'],
-  amber: ['paris', 'cream'], nordic: ['silver', 'tokyo'], la: ['tokyo', 'amber'],
-  neon: ['night', 'hongKong'], silver: ['nordic', 'tokyo'],
+  kyoto: ['jade', 'maple'], okinawa: ['summer', 'la'], petal: ['cream', 'seoul'],
+  amber: ['paris', 'cream'], nordic: ['silver', 'tokyo'], la: ['dune', 'tokyo'],
+  neon: ['night', 'stage'], silver: ['softSilver', 'tokyo'],
+  veil: ['cream', 'softSilver'], rain: ['tokyo', 'nordic'], maple: ['amber', 'kyoto'],
+  jade: ['kyoto', 'summer'], dusk: ['paris', 'night'], stage: ['neon', 'silver'],
+  softSilver: ['silver', 'cream'], dune: ['la', 'amber'],
 };
 
 export function recommendStock(light: FilmLight, scene: FilmScene, front: boolean, flash: boolean): Stock {
   const {brightness, warmth, sky} = light;
   const has = (pattern: RegExp) => scene.labels.some(label => label.confidence >= .55 && pattern.test(label.text));
+  if (!flash && brightness < 135 && has(/concert|stage lighting|spotlight|live music/i)) return 'stage';
   if (flash || (scene.people > 1 && has(/party|celebration/i))) return 'ccd';
   if (brightness < 78 || (brightness < 115 && has(/night|neon|street light/i))) {
     if (has(/neon|nightclub/i) && warmth < -8) return 'neon';
     return warmth > 9 || has(/market|street light|lantern/i) ? 'hongKong' : 'night';
   }
+  if (scene.people && brightness > 150 && has(/wedding|bride|bridal|backlit|backlight/i)) return 'veil';
+  if (scene.people && has(/monochrome|black and white/i)) return 'softSilver';
+  if (has(/dusk|twilight|blue hour/i) && warmth <= 16) return 'dusk';
+  if (has(/\brain\b|rainy|umbrella|wet street/i) && brightness < 170) return 'rain';
+  if (has(/autumn|maple|fall foliage/i)) return 'maple';
+  if (!scene.people && has(/waterfall|rainforest|tropical forest|jungle/i)) return 'jade';
+  if (!scene.people && has(/desert|sand dune/i)) return 'dune';
   if ((warmth > 16 && has(/sunset|dusk|twilight/i)) ||
       (warmth > 34 && scene.people >= 2 && brightness < 185)) return 'paris';
   if (has(/beach|ocean|seaside|coast/i) && sky > .12 && warmth < 8) return 'okinawa';
@@ -43,7 +62,7 @@ export function recommendStock(light: FilmLight, scene: FilmScene, front: boolea
   if (has(/flower|blossom|bouquet/i)) return 'petal';
   if (warmth > 12 && has(/coffee|cafe|bakery|dessert|pastry/i)) return 'amber';
   if (!scene.people && has(/snow|glacier|foggy|misty/i)) return 'nordic';
-  if (!scene.people && has(/highway|desert|freeway/i)) return 'la';
+  if (!scene.people && has(/highway|freeway/i)) return 'la';
   if (!scene.people && has(/architecture|skyscraper/i) && has(/monochrome|black and white/i)) return 'silver';
   if (sky > .21 || (brightness > 120 && warmth < 8 && has(/beach|ocean|seaside|coast/i))) return 'summer';
   if (front && (brightness < 158 || has(/indoor|room|home/i))) return 'seoul';

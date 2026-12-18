@@ -1,11 +1,23 @@
-// The native viewfinders use the affine part. The editor samples a 3×3×3
-// colour cube with separate shadow and highlight casts, then adds texture.
+// The native viewfinder uses the affine part of each photo grade.
 type RGB = [number, number, number];
-// Baked at startup. Weight by chroma so each neutral node stays on its tone curve.
 type Tint = {green?: RGB; blue?: RGB; red?: RGB};
+type Profile = {
+  name: string;
+  category: string;
+  matrix: number[];
+  mono: boolean;
+  curvature: RGB;
+  tint: Tint;
+  texture: [number, number, number, number];
+  contrast: number;
+  skinProtection: number;
+};
+
+const neutral: RGB = [0, 0, 0];
 function stock(name: string, gain: RGB, lift: RGB, shadows: RGB, lights: RGB,
-  saturation: number, grain: number, bloom: number, halation: number, vignette: number, tint: Tint = {}) {
-  // Linearise the split toning around middle grey for native camera preview.
+  saturation: number, grain: number, bloom: number, halation: number, vignette: number, tint: Tint = {},
+  {contrast = 0, skinProtection = .38}: Partial<Pick<Profile, 'contrast' | 'skinProtection'>> = {}): Profile {
+  // The matrix is the tangent of the split tone curve at middle grey.
   const luma = [.2126, .7152, .0722];
   const matrix = gain.flatMap((value, i) => {
     const slope = lights[i] - shadows[i];
@@ -14,24 +26,9 @@ function stock(name: string, gain: RGB, lift: RGB, shadows: RGB, lights: RGB,
     return [...row, 0, lift[i] + .25 * (shadows[i] + lights[i]) - .5 * slope];
   });
   matrix.push(0, 0, 0, 1, 0);
-  const cube: number[] = [];
-  for (const blue of [0, .5, 1]) {
-    for (const green of [0, .5, 1]) {
-      for (const red of [0, .5, 1]) {
-        const y = .2126 * red + .7152 * green + .0722 * blue;
-        const foliage = Math.max(0, green - Math.max(red, blue));
-        const sky = Math.max(0, blue - Math.max(red, green));
-        const warm = Math.max(0, red - Math.max(green, blue));
-        [red, green, blue].forEach((channel, i) => {
-          const value = (y + saturation * (channel - y)) * gain[i] + lift[i];
-          cube.push(value + shadows[i] * (1 - y) ** 2 + lights[i] * y ** 2
-            + foliage * (tint.green?.[i] ?? 0) + sky * (tint.blue?.[i] ?? 0) + warm * (tint.red?.[i] ?? 0));
-        });
-        cube.push(1);
-      }
-    }
-  }
-  return {name, mono: saturation === 0, category: '底片', matrix, cube, texture: [grain, bloom, halation, vignette]};
+  const curvature: RGB = [shadows[0] + lights[0], shadows[1] + lights[1], shadows[2] + lights[2]];
+  return {name, mono: saturation === 0, category: '底片', matrix, curvature, tint,
+    texture: [grain, bloom, halation, vignette], contrast, skinProtection};
 }
 
 export const filmStocks = [
@@ -59,67 +56,133 @@ export const filmStocks = [
     1.12, .057,.085,.096,.185, {blue: [.19,-.015,.025], red: [.035,-.025,.21]}),
   stock('銀鹽 400', [1.13,1.13,1.13], [-.06,-.06,-.06], [.04,.04,.04], [-.035,-.035,-.035],
     0, .085,.022,0,.145),
+  stock('白紗 100', [.90,.91,.935], [.107,.105,.10], [.018,.025,.03], [-.008,-.012,-.025],
+    .70, .011,.108,.004,.018, {green: [.04,-.06,.06]}, {contrast: -.16, skinProtection: .72}),
+  stock('雨巷 400', [.89,.98,1.01], [-.013,.007,.012], [.013,.048,.056], [.042,-.036,-.078],
+    .68, .047,.036,.012,.17, {blue: [-.05,.12,-.02], red: [.09,.01,-.03]}, {contrast: .19, skinProtection: .52}),
+  stock('紅葉 200', [1.11,.95,.88], [-.012,.002,.016], [.043,.013,.026], [-.044,.018,.041],
+    1.13, .028,.037,.032,.08, {green: [.26,-.15,-.03], red: [.075,-.026,.005]}, {contrast: .10, skinProtection: .63}),
+  stock('翡翠 64', [.93,1.055,.95], [-.034,-.028,-.015], [.019,.017,.048], [.059,-.034,.027],
+    1.20, .016,.012,.002,.085, {green: [-.08,-.06,.20], blue: [.035,-.06,.04]}, {contrast: .18, skinProtection: .56}),
+  stock('暮紫 320', [1.01,.89,1.07], [.044,.032,.048], [.033,.008,.065], [-.042,.03,-.105],
+    .91, .036,.082,.048,.092, {blue: [.13,.01,.035], red: [.03,.016,.09]}, {contrast: -.09, skinProtection: .60}),
+  stock('舞台 1600', [1.09,1.075,1.02], [-.071,-.069,-.056], [.038,.025,.02], [-.024,-.012,.038],
+    1.16, .064,.022,.038,.24, {blue: [.05,-.045,.035], red: [-.06,.02,.035]}, {contrast: .28, skinProtection: .58}),
+  stock('柔銀 125', [.85,.85,.85], [.071,.071,.071], [.024,.024,.024], [.021,.021,.021],
+    0, .027,.065,0,.058, {}, {contrast: -.08}),
+  stock('沙丘 50', [.985,.89,.77], [.066,.054,.05], [.034,.018,.012], [-.038,.013,.088],
+    .55, .018,.015,.01,.065, {blue: [.09,.05,-.11], green: [.11,-.03,-.02]}, {contrast: .18, skinProtection: .42}),
 ];
 
-export type Film = {stock: typeof filmStocks[number]; strength: number};
-export function selectFilm(name: string, strength: number): Film | undefined {
-  if (!Number.isFinite(strength) || strength <= 0) return;
-  const profile = filmStocks.find(item => item.name === name);
-  if (profile) return {stock: profile, strength: Math.min(1, strength)};
+// Contrast shapes midtones, while the toe and shoulder preserve detail at both ends.
+const styles: Record<string, {contrast: number; skinProtection: number; texture: Profile['texture']}> = {
+  '基本': {contrast: .04, skinProtection: .28, texture: [0, 0, 0, 0]},
+  '人物': {contrast: -.12, skinProtection: .62, texture: [0, 0, 0, 0]},
+  '美食': {contrast: .12, skinProtection: .20, texture: [0, 0, 0, 0]},
+  '風景': {contrast: .16, skinProtection: .33, texture: [0, 0, 0, 0]},
+  '夜景': {contrast: .10, skinProtection: .42, texture: [0, .025, 0, 0]},
+  '電影': {contrast: .22, skinProtection: .48, texture: [.014, .028, 0, .04]},
+  '復古': {contrast: -.14, skinProtection: .32, texture: [.025, .03, 0, .045]},
+  '黑白': {contrast: .13, skinProtection: 0, texture: [.024, 0, 0, .025]},
+  '季節': {contrast: .08, skinProtection: .36, texture: [0, 0, 0, 0]},
+  '風格': {contrast: .14, skinProtection: .32, texture: [.014, 0, 0, .025]},
+};
+
+export function createPhotoProfile(preset: Pick<Profile, 'name' | 'category' | 'matrix'>): Profile {
+  const {matrix} = preset;
+  const mono = matrix.slice(0, 5).every((value, i) => value === matrix[5 + i] && value === matrix[10 + i]);
+  return {...preset, ...styles[preset.category], mono, curvature: neutral, tint: {}};
 }
 
-// Constant indexes also work on GPU backends without dynamic array indexing.
-const rows = Array.from({length: 9}, (_, i) =>
-  '(cube[' + i * 3 + '].rgb * r.x + cube[' + (i * 3 + 1) + '].rgb * r.y + cube[' +
-  (i * 3 + 2) + '].rgb * r.z) * g.' + 'xyz'[i % 3] + ' * b.' + 'xyz'[Math.floor(i / 3)]);
+export type Film = {stock: Profile; strength: number};
 
 export const filmSource = `
 uniform shader image;
-uniform float4 cube[27];
+uniform float4 redRow;
+uniform float4 greenRow;
+uniform float4 blueRow;
+uniform float3 curvature;
+uniform float3 tintRed;
+uniform float3 tintGreen;
+uniform float3 tintBlue;
 uniform float4 textureParams;
 uniform float4 bounds;
-uniform float strength;
-uniform float mono;
+uniform float4 gradeParams; // strength, monochrome, contrast, skin protection
 
-float3 weights(float c) {
-  float t = 2.0 * c;
-  return max(1.0 - abs(float3(t, t-1.0, t-2.0)), 0.0);
+const float3 luma = float3(.2126, .7152, .0722);
+
+float3 grade(float3 c, float y) {
+  float4 rgba = float4(c, 1.0);
+  float3 rgb = float3(dot(redRow, rgba), dot(greenRow, rgba), dot(blueRow, rgba));
+  float3 dominant = max(c - max(c.gbr, c.brg), 0.0);
+  float split = y - .5;
+  return rgb + curvature * split * split + tintRed * dominant.r
+    + tintGreen * dominant.g + tintBlue * dominant.b;
 }
-float3 grade(float3 c) {
-  float3 r = weights(c.r), g = weights(c.g), b = weights(c.b);
-  return ${rows.join(' + ')};
-}
+
 float bright(float2 p) {
-  float3 c = image.eval(p).rgb;
-  return smoothstep(.65, 1.0, dot(c, float3(.3,.59,.11)));
+  float4 pixel = image.eval(p);
+  return smoothstep(.65, 1.0, dot(pixel.rgb, luma));
 }
+
+float3 compressGamut(float3 rgb) {
+  float y = dot(rgb, luma);
+  float shoulder = max(y - .92, 0.0);
+  float toe = max(.05 - y, 0.0);
+  float mapped = y - shoulder * shoulder / (.08 + shoulder) + toe * toe / (.05 + toe);
+  float3 chroma = rgb - y;
+  float positive = max(max(chroma.r, chroma.g), chroma.b);
+  float negative = -min(min(chroma.r, chroma.g), chroma.b);
+  float room = min((1.0-mapped) / max(positive, .0001), mapped / max(negative, .0001));
+  return mapped + chroma * clamp(room, 0.0, 1.0);
+}
+
 half4 main(float2 p) {
   half4 src = image.eval(p);
-  if (src.a <= 0.0) return src;
+  if (src.a <= 0.0 || gradeParams.x <= 0.0) return src;
   float3 c = clamp(float3(src.rgb) / src.a, 0.0, 1.0);
-  float y = dot(c, float3(.2126,.7152,.0722));
-  // Soft colour-range mask, independent of face detection and face count.
+  float y = dot(c, luma);
+  // Restrict skin protection to plausible hues, chroma and exposure.
   float skin = smoothstep(.012,.085,c.r-c.b) * smoothstep(-.035,.025,c.r-c.g)
-    * smoothstep(-.045,.015,c.g-c.b) * (1.0-smoothstep(.28,.52,c.r-c.g));
-  float3 rgb = mix(grade(c), c, .38 * skin);
-  float3 high = max(rgb - .78, 0.0);
-  rgb -= high * high / (.39 + high);
+    * smoothstep(-.045,.015,c.g-c.b) * (1.0-smoothstep(.28,.52,c.r-c.g))
+    * smoothstep(.04,.20,y) * (1.0-smoothstep(.84,1.0,y));
+  float3 rgb = grade(c, y);
+  rgb += gradeParams.z * y * (1.0-y) * (2.0*y-1.0);
+  if (gradeParams.y < .5) {
+    // Reduce hue shifts without undoing the grade's exposure or contrast.
+    float3 originalChromaAtGradedLuma = c + (dot(rgb, luma)-y);
+    rgb = mix(rgb, originalChromaAtGradedLuma, gradeParams.w * skin);
+  }
+
   float scale = max(bounds.z, bounds.w) / 1500.0;
-  float2 dx = float2(max(1.0,scale*3.0),0.0), dy = dx.yx;
-  float glow = (bright(p+dx)+bright(p-dx)+bright(p+dy)+bright(p-dy)
-    + bright(p+dx+dy)+bright(p-dx-dy)+bright(p+dx-dy)+bright(p-dx+dy)) * .125;
-  rgb += glow * (1.0-c) * (textureParams.y + textureParams.z * float3(1.0,.16,.035));
-  float2 uv = (p-bounds.xy) / bounds.zw - .5;
-  rgb *= 1.0 - textureParams.w * smoothstep(.055,.5,dot(uv,uv));
-  float2 cell = floor((p-bounds.xy) / max(1.0,scale));
-  float noise = fract(52.982 * fract(dot(cell,float2(.06711056,.00583715)))) - .5;
-  rgb += noise * textureParams.x * (.35 + 2.6*y*(1.0-y)) * (1.0-.45*skin);
-  // Skin recovery and glow can reintroduce colour even with a neutral cube.
-  if (mono > .5) rgb = float3(dot(rgb, float3(.2126,.7152,.0722)));
-  return half4(mix(c, clamp(rgb, 0.0, 1.0), strength) * src.a, src.a);
+  if (textureParams.y + textureParams.z > 0.0) {
+    float2 dx = float2(max(1.0,scale*3.0),0.0), dy = dx.yx;
+    float glow = (bright(p+dx)+bright(p-dx)+bright(p+dy)+bright(p-dy)
+      + bright(p+dx+dy)+bright(p-dx-dy)+bright(p+dx-dy)+bright(p-dx+dy)) * .125;
+    rgb += glow * (1.0-c) * (textureParams.y + textureParams.z * float3(1.0,.16,.035));
+  }
+  if (textureParams.w > 0.0) {
+    float2 uv = (p-bounds.xy) / bounds.zw - .5;
+    rgb *= 1.0 - textureParams.w * smoothstep(.055,.5,dot(uv,uv));
+  }
+  if (textureParams.x > 0.0) {
+    float2 cell = floor((p-bounds.xy) / max(1.0,scale));
+    float noise = fract(52.982 * fract(dot(cell,float2(.06711056,.00583715)))) - .5;
+    rgb += noise * textureParams.x * (.35 + 2.6*y*(1.0-y)) * (1.0-.45*skin);
+  }
+  if (gradeParams.y > .5) rgb = float3(dot(rgb, luma));
+  return half4(mix(c, clamp(compressGamut(rgb), 0.0, 1.0), gradeParams.x) * src.a, src.a);
 }`;
 
 export function filmUniforms(film: Film, width: number, height: number, x = 0, y = 0) {
-  return {cube: film.stock.cube, textureParams: film.stock.texture,
-    bounds: [x, y, Math.max(width, 1), Math.max(height, 1)], strength: film.strength, mono: film.stock.mono ? 1 : 0};
+  const {matrix, curvature, tint, texture, mono, contrast, skinProtection} = film.stock;
+  return {
+    redRow: [matrix[0], matrix[1], matrix[2], matrix[4]],
+    greenRow: [matrix[5], matrix[6], matrix[7], matrix[9]],
+    blueRow: [matrix[10], matrix[11], matrix[12], matrix[14]],
+    curvature, tintRed: tint.red ?? neutral, tintGreen: tint.green ?? neutral, tintBlue: tint.blue ?? neutral,
+    textureParams: texture,
+    bounds: [x, y, Math.max(width, 1), Math.max(height, 1)],
+    gradeParams: [film.strength, mono ? 1 : 0, contrast, skinProtection],
+  };
 }

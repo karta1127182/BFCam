@@ -6,7 +6,7 @@ import {filmSource, filmUniforms, type Film} from './film';
 let effect: SkRuntimeEffect | null | undefined;
 function filmEffect() {
   if (effect === undefined) effect = Skia.RuntimeEffect.Make(filmSource);
-  if (!effect) throw new Error('無法套用底片濾鏡');
+  if (!effect) throw new Error('無法套用濾鏡');
   return effect;
 }
 
@@ -25,13 +25,13 @@ export function renderFilm(image: SkImage, film?: Film): SkImage {
   if (!film) return image;
   const source = filmEffect();
   const width = image.width(), height = image.height();
-  const {cube, textureParams, bounds, strength, mono} = filmUniforms(film, width, height);
+  const uniforms = Object.values(filmUniforms(film, width, height)).flat();
   const target = Skia.Surface.MakeOffscreen(width, height);
-  if (!target) throw new Error('無法套用底片濾鏡');
+  if (!target) throw new Error('無法套用濾鏡');
   const paint = Skia.Paint();
   const input = image.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None);
   try {
-    const shader = source.makeShaderWithChildren([...cube, ...textureParams, ...bounds, strength, mono], [input]);
+    const shader = source.makeShaderWithChildren(uniforms, [input]);
     try {
       paint.setShader(shader);
       target.getCanvas().drawRect(Skia.XYWHRect(0, 0, width, height), paint);

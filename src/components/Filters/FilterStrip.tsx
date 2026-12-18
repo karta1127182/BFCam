@@ -1,10 +1,9 @@
-import {selectFilm} from '../../filters/film';
 import {FilmLayer} from '../../filters/filmRender';
 import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Canvas, ColorMatrix, Image, type SkImage} from '@shopify/react-native-skia';
 import {FlatList, Platform, StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
-import {editMatrix, filterMatrix, filters, type PhotoAdjustments} from '../../filters';
+import {selectPhotoFilter, editMatrix, filterMatrix, filters, type PhotoAdjustments} from '../../filters';
 import {colors, radii} from '../../theme';
 
 const swatchWidth = 72;
@@ -27,7 +26,7 @@ type Props = {
 type SwatchProps = {image?: SkImage | null; index: number; strength: number; width: number; height: number; adjustments?: PhotoAdjustments};
 
 const FilterSwatch = memo(function FilterSwatch({image, index, strength, width, height, adjustments}: SwatchProps) {
-  const film = !image ? undefined : selectFilm(filters[index].name, strength);
+  const film = !image ? undefined : selectPhotoFilter(index, strength);
   const baseIndex = film ? 0 : index;
   const matrix = adjustments ? editMatrix(baseIndex, strength, adjustments) : filterMatrix(baseIndex, strength);
   return <>{image ? <Canvas style={StyleSheet.absoluteFill}>

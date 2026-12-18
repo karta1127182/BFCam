@@ -1,5 +1,5 @@
 import React from 'react';
-import {ColorMatrix, type SkImage} from '@shopify/react-native-skia';
+import {RuntimeShader, type SkImage} from '@shopify/react-native-skia';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {AccessibilityInfo, Animated, BackHandler, FlatList, Platform, StyleSheet} from 'react-native';
@@ -22,6 +22,10 @@ jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({Foo
 jest.mock('@shopify/react-native-skia', () => ({
   Canvas: ({children}: React.PropsWithChildren) => children,
   ColorMatrix: () => null,
+  Group: ({children, layer}: React.PropsWithChildren<{layer?: React.ReactNode}>) => <>{layer}{children}</>,
+  Paint: ({children}: React.PropsWithChildren) => children,
+  RuntimeShader: () => null,
+  Skia: {RuntimeEffect: {Make: () => ({})}},
   Image: ({children}: React.PropsWithChildren) => children,
 }));
 
@@ -35,18 +39,18 @@ test('keeps camera thumbnails stable during a strength drag', async () => {
     image: {} as SkImage, onSelect: jest.fn(),
   };
   let renderer: ReactTestRenderer | undefined;
-  const matrices = () => renderer!.root.findAllByType(ColorMatrix).map(node => node.props.matrix);
+  const uniforms = () => renderer!.root.findAllByType(RuntimeShader).map(node => node.props.uniforms);
   try {
     await act(async () => {renderer = create(<FilterStrip {...props} cameraCarousel />);});
-    const initial = matrices();
+    const initial = uniforms();
     expect(initial.length).toBeGreaterThan(1);
     for (const strength of [.8, .6, .4]) {
       await act(async () => renderer!.update(<FilterStrip {...props} strength={strength} cameraCarousel />));
       await act(async () => jest.advanceTimersByTimeAsync(40));
-      matrices().forEach((matrix, index) => expect(matrix).toBe(initial[index]));
+      uniforms().forEach((value, index) => expect(value).toBe(initial[index]));
     }
     await act(async () => jest.advanceTimersByTimeAsync(80));
-    expect(matrices()).not.toEqual(initial);
+    expect(uniforms().map(value => value.gradeParams[0])).toEqual(initial.map(() => .4));
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     jest.useRealTimers();

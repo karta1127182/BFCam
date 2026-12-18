@@ -1,9 +1,9 @@
-import {filmStocks} from './film';
+import {createPhotoProfile, filmStocks, type Film} from './film';
 import type {VerticalStretch} from './verticalStretchModel';
 
 export const identity = [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0];
 const tone = (red: number, green: number, blue: number, redOffset = 0, greenOffset = 0, blueOffset = 0) => [red,0,0,0,redOffset, 0,green,0,0,greenOffset, 0,0,blue,0,blueOffset, 0,0,0,1,0];
-export const filters = [
+const standardPresets = [
   {name: '原圖', category: '基本', matrix: identity},
   {name: '自然', category: '基本', matrix: [1.05,0,0,0,-0.02, 0,1.05,0,0,-0.02, 0,0,1.05,0,-0.02, 0,0,0,1,0]},
   {name: '暖色', category: '基本', matrix: [1.08,0,0,0,0.02, 0,1.02,0,0,0, 0,0,0.9,0,0, 0,0,0,1,0]},
@@ -90,8 +90,18 @@ export const filters = [
   {name: '冬雪', category: '季節', matrix: tone(.95,1.03,1.12,.045,.05,.06)},
   {name: '聖誕', category: '季節', matrix: [1.16,0,0,0,-.012, 0,1.08,0,0,-.02, 0,0,.86,0,.005, 0,0,0,1,0]},
   {name: '櫻花', category: '季節', matrix: tone(1.1,.99,1.02,.042,.038,.045)},
+];
+export const filters = [
+  ...standardPresets.map(createPhotoProfile),
   ...filmStocks,
 ];
+
+export function selectPhotoFilter(index: number, strength: number): Film | undefined {
+  const filter = filters[index];
+  if (index > 0 && filter && Number.isFinite(strength) && strength > 0) {
+    return {stock: filter, strength: Math.min(1, strength)};
+  }
+}
 export const filterCategories = ['底片', ...Array.from(new Set(filters.map(filter => filter.category))).filter(category => category !== '底片')];
 
 export function filterMatrix(index: number, strength: number) {
