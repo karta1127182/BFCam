@@ -29,9 +29,12 @@ test('face loss and background evidence are both required', () => {
 });
 test('warmup, persistence, cooldown and stale reset', () => {
   const sample = createGuide();
-  for (const time of [0,200,400,600,800]) expect(sample(scene(.01), time)).toBe('unknown');
-  expect(sample(scene(.01),1000)).toBe('dark');
-  expect(sample(scene(.99),1200)).toBe('dark');
+  for (const time of [0,200]) expect(sample(scene(.01), time)).toBe('unknown');
+  expect(sample(scene(.01),400)).toBe('dark');
+  expect(sample(scene(.99),600)).toBe('dark');
+  expect(sample(scene(.99),800)).toBe('dark');
+  expect(sample(scene(.99),1000)).toBe('dark');
+  expect(sample(scene(.99),1200)).toBe('bright');
   expect(sample(scene(.99),2000)).toBe('unknown');
 });
 
@@ -191,7 +194,7 @@ describe.each([
     for (let t = 0; t < 1000; t += 200) read(t,.5,.2);
     expect(read(1000,.5,.2)).toBe('lightLeft');
     expect(read(1200,.2,.5)).toBe('unknown');
-    for (let t = 1400; t < 2400; t += 200) read(t,.2,.5);
-    expect(read(2400,.2,.5)).toBe('lightRight');
+    expect(read(1400,.2,.5)).toBe('unknown');
+    expect(read(1600,.2,.5)).toBe('lightRight');
   });
 });

@@ -86,7 +86,7 @@ export function createGuide() {
     }
     if (bins.length !== 268) return 'unknown';
     last = now;
-    const alpha = 1 - Math.exp(-dt / 350);
+    const alpha = 1 - Math.exp(-dt / 220);
     // Never blend cheek statistics into a scene after the person leaves.
     const hasFace = (values: number[]) => values.slice(134,198).some(n => n > 0);
     if (average.length && hasFace(average) !== hasFace(bins)) {
@@ -95,7 +95,6 @@ export function createGuide() {
       streak = 0;
     }
     average = average.length ? bins.map((n,i) => average[i] + alpha * (n - average[i])) : bins;
-    if (now - start < 600) return 'unknown';
     let next = classify(average, stable, quality);
     // Require current patch evidence as well as the smoothed exposure check.
     if (direction && (next === 'good' || (next === 'uneven' && direction !== 'frontLight'))) next = direction;
@@ -113,8 +112,8 @@ export function createGuide() {
       streak = 0;
     }
     streak++;
-    if (candidate !== stable && streak >= 3 && now - since >= (candidate === 'unknown' ? 600 : 400) &&
-        (candidate === 'unknown' || now - changed >= 1200)) {
+    if (now - start >= 400 && candidate !== stable && streak >= 3 && now - since >= (candidate === 'unknown' ? 600 : 400) &&
+        (candidate === 'unknown' || now - changed >= 600)) {
       stable = candidate;
       if (stable !== 'unknown') changed = now;
     }
