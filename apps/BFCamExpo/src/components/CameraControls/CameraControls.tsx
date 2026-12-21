@@ -22,6 +22,7 @@ import {PoseDrawing} from '../Silhouette/Silhouette';
 import {
   poseCatalog,
   selectablePoseCatalog,
+  hasPoseGroups,
   silhouettePoseGroups,
   matchesSilhouettePoseGroup,
   type SilhouettePoseGroup,
@@ -264,7 +265,7 @@ export function CameraControls(
   const visibleSilhouettes = categorySilhouettes.filter(item =>
     (!poseGroup || matchesSilhouettePoseGroup(item, poseGroup)) &&
     (!poseScene || poseSceneIds(item).includes(poseScene)));
-  const groups = silhouetteCategory === '男' || silhouetteCategory === '女' || silhouetteCategory === '多人'
+  const groups = hasPoseGroups(silhouetteCategory)
     ? silhouettePoseGroups[silhouetteCategory] : [];
   const poseCategories = ['全部', '收藏', '最近',
     ...silhouetteCategories.filter(category => category !== '全部' && category !== '通用人物')] as const;
@@ -278,7 +279,7 @@ export function CameraControls(
     setSilhouetteCategory(category);
     setPoseGroup(null);
     setPoseScene(null);
-    setPoseCatalogStep(category === '男' || category === '女' || category === '多人' ? 'group'
+    setPoseCatalogStep(hasPoseGroups(category) ? 'group'
       : scenesFor(category, null).length ? 'scene' : 'results');
   };
   const choosePoseGroup = (group: typeof poseGroup) => {

@@ -1,10 +1,13 @@
 import type {ImageSourcePropType} from 'react-native';
 import type {PoseSceneId} from './poseScenes';
+import {shootingReferencePoses} from './shootingReferencePoses';
 
-export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '三人';
-export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'group' | 'pet';
+export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影';
+export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'group' | 'pet' | 'person';
 
-type ReferencePoseGuide = {
+export type ReferencePoseGuide = {
+  manualCaptureOnly?: boolean;
+  groupPosture?: '坐姿' | '站姿';
   width: number;
   height: number;
   centerInFrame?: boolean;
@@ -157,6 +160,7 @@ export const referencePoses = [
     ],
   }),
   pose('ref-trio-shoulder-link', '三人並肩搭肩', 'group', '三人', require('../assets/poses/redrawn/trio-shoulder-link.png'), false, true, {
+    groupPosture: '站姿',
     width: .85, height: .7,
     scenes: ['street', 'home'],
     steps: [
@@ -166,6 +170,7 @@ export const referencePoses = [
     ],
   }),
   pose('ref-trio-stairs-staggered', '三人階梯錯層', 'group', '三人', require('../assets/poses/redrawn/trio-stairs-staggered.png'), false, true, {
+    groupPosture: '坐姿',
     width: .78, height: .73,
     scenes: ['stairs', 'street'],
     steps: [
@@ -184,6 +189,7 @@ export const referencePoses = [
     ],
   }),
   pose('ref-trio-linked-walk', '三人挽手走拍', 'group', '三人', require('../assets/poses/redrawn/trio-linked-walk.png'), false, true, {
+    groupPosture: '站姿',
     width: .89, height: .73,
     scenes: ['street'],
     steps: [
@@ -442,6 +448,7 @@ export const referencePoses = [
   pose('ref-male-b-16', '男生方台側坐姿', 'male', '坐姿', require('../assets/poses/male-guide-b-16.png')),
   pose('ref-male-b-17', '男生回身插袋站姿', 'male', '站姿', require('../assets/poses/male-guide-b-17.png')),
   pose('ref-male-b-18', '男生方台抬膝側坐姿', 'male', '坐姿', require('../assets/poses/male-guide-b-18.png')),
+  ...shootingReferencePoses,
 ] as const;
 
 export type ReferencePoseId = typeof referencePoses[number]['id'];
@@ -453,4 +460,8 @@ export function getReferencePose(id: string) {
 
 export function isReferencePose(id: string): id is ReferencePoseId {
   return poseById.has(id as ReferencePoseId);
+}
+
+export function isManualCaptureReference(id: string) {
+  return getReferencePose(id)?.guide?.manualCaptureOnly === true;
 }

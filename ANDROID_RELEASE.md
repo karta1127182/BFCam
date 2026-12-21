@@ -3,6 +3,19 @@
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.7`，versionCode `36`（Release 與 ClosedTesting 共用）。
 
 
+## 2026-12-21 Android 2.0.8（44）
+
+- REL-001～003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。以本次工作區覆寫建置版號，兩版 TypeScript、436 項 Jest、61 項 Expo 檢查通過。
+- [獨立 ARM64 測試 APK](artifacts/BFCam-2.0.8-44-qa-arm64.apk) com.bfcam.filmqa 通過簽章及 16 KB 對齊檢查。I2501 重新連線後安裝並冷啟動成功，核對 2.0.8（44），裝置和 APK 的 SHA-256 均為 `1afab413d1cbe6699240f17c756a89f997a26153d9d8594d47b3e21a9d9a6d43`。原商店版保留，實拍待驗。
+- [正式 AAB](artifacts/BFCam-2.0.8-44-upload.aab) 通過 bundletool 1.18.3 驗證，確認 com.bfcam、四種 ABI、1100 個項目皆與版號 43 的上傳憑證一致。SHA-256 `6995220a853853ac83106b1b52949b2ff68289a4c66dbbb6f9e9739634389c69`。
+- [Google Play 發布總覽](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 已列入審查中的變更。原指定地區 100% 推出，繁中及美式英文更新資訊。Play 提醒下載大小增加。
+
+## 2026-12-18 Android 正式版 2.0.7（43）
+
+- REL-002、REL-003，相關 CAM-012、CAM-004、CAM-006、EDT-002、EDT-003、EDT-014、CMP-013。來源提交 `1ad5b50`。428 項 Jest 測試通過。
+- [正式 AAB](artifacts/BFCam-2.0.7-43-upload.aab) 已簽章並比對前版上傳憑證。核對四種 ABI，Google Play 已接受版號 43。SHA-256 `10c00d9c2ddc49a6156e7f2b7e7fdfbe9641421637c4bc211f88648d9bff0770`。
+- [Google Play 發布總覽](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 已列入審查中的變更，正在快速檢查。沿用原指定地區 100% 推出及繁中／美式英文更新資訊。商店版實機安裝待驗。
+
 ## 2026-12-18 Android 2.0.7（37）全系列濾鏡測試版
 
 - EDT-002、REL-001、REL-003，相關 CAM-006、EDT-014、OUT-001、OUT-002。[ARM64 測試 APK](artifacts/BFCam-2.0.7-37-filter93-qa-arm64.apk) 以含 93 款新調色的工作區建置，套件 `com.bfcam.filmqa`。APK v2 簽章與前一測試版相同，16 KB ZIP 對齊及 Hermes 新調色程式驗證通過。無 AAB 產出。

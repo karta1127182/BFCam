@@ -61,6 +61,7 @@ import {EditorScreen} from '../EditorScreen/EditorScreen';
 import {useCameraZoom} from '../../hooks/useCameraZoom';
 import {compositionTemplates} from '../../templates';
 import {poseCatalog} from '../../silhouettes/catalog';
+import {isManualCaptureReference} from '../../silhouettes/referencePoses';
 import {guidedScenes, guidedSceneTemplateIndex} from '../../scenarios/guidedCapture';
 import {resolveScenario, scenarioPresets, type ScenarioPreset} from '../../scenarios';
 import type {SilhouetteDefinition} from '../../types/composition';
@@ -418,8 +419,9 @@ export function CameraScreen() {
   }, [cameraSession, position, selectedLens, landscape, appActive, smartCompositionActive]);
   const smartPose = smartStep === 'tracking' && !smartGuideOnly ? pose : null;
   const groupedAutoCapturePose = smartPose !== null && isGroupReferencePose(smartPose);
+  const manualCapturePose = isManualCaptureReference(pose);
   const autoCaptureMinimum = isIOS ? iPhoneAutoCaptureCompositionMinimum : autoCaptureCompositionMinimum;
-  const autoCaptureSupported = Boolean(smartPose && (!isIOS || !groupedAutoCapturePose) &&
+  const autoCaptureSupported = Boolean(smartPose && !manualCapturePose && (!isIOS || !groupedAutoCapturePose) &&
     (poseCatalog.find(item => item.id === smartPose)?.category === '人物' || autoCaptureReferenceArtwork(smartPose)));
   const [foodObjects, setFoodObjects] = useState<SceneObjectBox[]>([]);
   const [smartReady, setSmartReady] = useState(false);
@@ -1250,7 +1252,7 @@ export function CameraScreen() {
     if(!smartCompositionActive){setSmartReady(false);setFoodObjects([]);readyStreak.current=0;if (isIOS) setAutoCaptureEnabled(false);}
   },[isIOS, smartCompositionActive]);
   useEffect(() => {
-    const armed = autoCaptureEnabled && smartCompositionActive && smartStep === 'tracking' &&
+    const armed = autoCaptureEnabled && !manualCapturePose && smartCompositionActive && smartStep === 'tracking' &&
       silhouetteLocked && silhouetteVisible && appActive && !pendingPhotoPath && !libraryVisible && !onboardingVisible &&
       (!flashEnabled || zoomCapabilities.previewFrames);
     if (!armed) {
@@ -1266,7 +1268,7 @@ export function CameraScreen() {
     tryCapture();
     const timer = setInterval(tryCapture, 350);
     return () => clearInterval(timer);
-  }, [autoCaptureEnabled, smartCompositionActive, smartStep, smartReady, silhouetteLocked, silhouetteVisible, appActive, pendingPhotoPath,
+  }, [autoCaptureEnabled, manualCapturePose, smartCompositionActive, smartStep, smartReady, silhouetteLocked, silhouetteVisible, appActive, pendingPhotoPath,
     countdown, libraryVisible, onboardingVisible, flashEnabled, zoomCapabilities.previewFrames, clearCountdown, trackingGuidance]);
 
   useEffect(() => {
@@ -1513,6 +1515,7 @@ export function CameraScreen() {
   };
 
   const changeAutoCapture = (enabled: boolean) => {
+    if (enabled && manualCapturePose) return;
     if (!enabled && autoCountdown.current) clearCountdown();
     if (enabled === autoCaptureEnabled) return;
     if (isIOS) {
@@ -1931,8 +1934,8 @@ export function CameraScreen() {
   const portraitAdjustingOutline = portraitPhoto && (remote ? remote.adjusting : !silhouetteLocked && silhouetteVisible);
   const remoteOutlineDisabled = remote ? !remote.ready || remote.busy : outlineControlDisabled;
   const showAutoShutter = remote ? typeof remote.camera?.autoShutter === 'boolean' : showTopAutoCapture;
-  const autoShutterOn = remote ? remote.camera?.autoShutter === true : autoCaptureEnabled;
-  const autoShutterDisabled = remote ? !remote.autoShutterReady : modeLocked;
+  const autoShutterOn = remote ? remote.camera?.autoShutter === true : autoCaptureEnabled && !manualCapturePose;
+  const autoShutterDisabled = remote ? !remote.autoShutterReady : modeLocked || manualCapturePose;
   const compactHeader = portraitPhoto && window.width - insets.left - insets.right < 390;
   const photoCaptureActions = (
     (remote || showTopAutoCapture || outlineControlVisible) && <View pointerEvents="box-none"
@@ -2219,7 +2222,7 @@ export function CameraScreen() {
           compact={landscapePhoto || portraitAdjustingOutline}
           autoCaptureThreshold={autoCaptureEnabled && autoCaptureSupported
             ? autoCaptureMinimum : undefined}
-          autoCaptureStatus={!autoCaptureEnabled ? isIOS ? undefined : '自動快門已關閉。'
+          autoCaptureStatus={manualCapturePose ? '此姿勢使用手動快門。' : !autoCaptureEnabled ? isIOS ? undefined : '自動快門已關閉。'
             : autoCountdown.current && countdown > 0 ? '自動快門倒數中。'
             : autoCaptureSupported ? undefined : '此姿勢使用手動快門。'}
           trackingHint={displayHint}
@@ -2296,7 +2299,7 @@ export function CameraScreen() {
           if (landscapePhoto) setLandscapeToolsVisible(false);
         }}
         onBack={backToSmartComposition}
-        onToggleAutoCapture={isIOS ? undefined : toggleAutoCapture}
+        onToggleAutoCapture={isIOS || manualCapturePose ? undefined : toggleAutoCapture}
         onRetry={detectComposition}
         onDismiss={clearSmartComposition}
         onApply={applySmartRecommendation}
@@ -2577,7 +2580,7 @@ export function CameraScreen() {
       readOutline={readRemoteOutline}
       cameraState={{
         edge: showEdgeGuide && !remoteCapturePaused ? {alignment: edgeAlignment ?? null, brightness: lineGuide.brightness} : undefined,
-        autoShutter: !videoMode && !remoteCapturePaused ? autoCaptureEnabled : undefined,
+        autoShutter: !videoMode && !remoteCapturePaused && !manualCapturePose ? autoCaptureEnabled : undefined,
         autoShutterPriority: true,
         autoShutterAcknowledgement,
         autoShutterCountdown: autoCountdown.current ? countdown : 0,

@@ -36,10 +36,10 @@
 | OVL-001 | 輪廓調整入口與鎖定 | [OutlineRail.tsx](src/components/CameraControls/OutlineRail.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
 | OVL-003 | 輪廓旋轉與重設 | [CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
-| OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 |
+| OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts)<br>[分組姿勢與素材](src/silhouettes/shootingReferencePoses.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 女女合照共 22 款，男男合照共 26 款。餐桌吃飯、背影各 20 款（男生、女生各 10 款），三人 28 款、四人 27 款。新增輪廓採手動快門並提供四語教學。每款提供透明紅線縮圖、取景輪廓及三步教學（POS-001、SYS-001）。 |
 | OVL-005 | 輪廓透明度、顯示及跟隨倍率 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | OVL-006 | 新輪廓初始位置 | [src/utils/posePlacement.ts](src/utils/posePlacement.ts) | 同步安全區位置，選取新姿勢時重設手勢與旋轉。 |
-| OVL-007 | 姿勢場景交叉篩選 | [src/silhouettes/poseScenes.ts](src/silhouettes/poseScenes.ts) | 支援九種場景、姿態、人物分類交叉篩選；含結果數、清除、無結果提示。 |
+| OVL-007 | 姿勢場景交叉篩選 | [src/silhouettes/poseScenes.ts](src/silhouettes/poseScenes.ts) | 支援九種場景、姿態、人物分類交叉篩選；含結果數、清除、無結果提示。 餐桌吃飯與背影可先選男生或女生，再選場景。情侶、女女、男男、三人與四人合照各有坐姿與站姿篩選。新增姿勢可按適用場景篩選；選「全部場景」可看到完整分組。 |
 | POS-001 | 分步姿勢教學 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | 同步分步教學；選姿勢、換鏡頭、重設後重啟。 |
 | POS-002 | 基本動作自動判定 | [src/utils/poseReadiness.ts](src/utils/poseReadiness.ts) | 同步基本動作判定；連續兩次符合才到位；坐姿／多人／對鏡等不支援項目請自行確認。 |
 | POS-003 | 原生關節、標籤與物件辨識 | [src/utils/poseDetection.ts](src/utils/poseDetection.ts) | 已有 Expo ML Kit 原生辨識；本次擴充分享、提醒與 iOS CoreMotion 水平儀。 |
@@ -582,3 +582,21 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 2026-12-18 EDT-002，相關 CAM-006、EDT-003、EDT-011、EDT-014、OUT-001、OUT-002。93 款濾鏡沿用原索引，完整調色同步至影像縮圖、編輯與輸出。見[雙平台濾鏡驗證](../../docs/film-filters.md#2026-12-18-全系列濾鏡調色)。
 
 2026-12-18 EDT-002、EDT-014，相關 CAM-006、OUT-001、OUT-002。新增白紗、雨巷、紅葉、翡翠、暮紫、舞台、柔銀、沙丘，維持舊索引與單列智慧推薦。見[雙平台驗證](../../docs/film-filters.md)。
+
+## 2026-12-21 OVL-004、OVL-007，相關 OVL-006、POS-001／002、CMP-014、CAM-003、SYS-001
+
+相機「姿勢」新增餐桌吃飯、背影兩類，「多人」下可選三人或四人。各新增 10 款，保留原有五款三人姿勢。縮圖及取景共用紅線素材，選取後可照三步教學手動拍攝。姿勢也可從智慧構圖的「查看其他姿勢」套用，並支援場景篩選、收藏與最近使用。
+
+程式驗證：雙版 TypeScript、433 項 Jest、61 項 Expo 測試通過，Android 和 iOS JavaScript 打包均含 40 張新素材。實機驗收：直／橫向取景與手動拍攝待驗。APK／AAB 及 iOS 安裝包：未產出。
+
+2026-12-21 OVL-004，相關 OVL-006／007、POS-001。依真人照片的姿態及原姿勢庫線稿，重繪餐桌吃飯、背影、三人及四人合照共 40 張透明紅線 PNG。沿用原選擇 ID、教學及收藏。兩版圖檔逐張一致，19 項 Jest 與 38 項 Expo iOS 測試通過。新版線稿待實機取景驗收，未重建 APK／AAB 或 iOS 安裝包。
+
+2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。「多人」與「查看其他姿勢」新增女女合照及男男合照各 10 款。餐桌吃飯、背影、三人及四人各增 5 款，累計分別為 15、15、20、15 款。新增輪廓採手動快門並提供四語教學。兩版 TypeScript、433 項 Jest、61 項 Expo 測試通過，素材逐張一致。實機待驗，未產出 APK／AAB 或 iOS 安裝包。
+
+2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。「多人」及「查看其他姿勢」可直接選情侶坐姿（11 款）或情侶站姿（35 款）。「情侶」總覽含平躺俯拍，共 47 款。新增階梯對望、背靠背仰望、矮牆靠肩背影與盤腿牽手四款手動快門坐姿。雙版 TypeScript、434 項 Jest、61 項 Expo 測試通過，素材一致。實機待驗，未產出 APK／AAB 或 iOS 安裝包。
+
+2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。「多人」及「查看其他姿勢」提供女女坐姿 10 款、女女站姿 10 款、男男坐姿 10 款、男男站姿 13 款。女女合照共 22 款，男男合照共 26 款，半身自拍、混合姿態與跳躍僅列在各自總覽。新增 28 張長邊 960 像素的透明紅線輪廓，附四語教學，使用手動快門。雙版 TypeScript、435 項 Jest、61 項 Expo 測試通過，素材逐張相同。實機待驗，未產出 APK／AAB 或 iOS 安裝包。
+
+2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。「多人」與「查看其他姿勢」提供三人、四人坐姿各 10 款，站姿各 11 款。三人總覽 28 款、四人總覽 27 款，含自拍、跳躍及混合姿態。新增 20 張長邊 960 像素的透明紅線輪廓，附四語三步教學，使用手動快門。兩版 TypeScript、435 項 Jest、61 項 Expo 測試通過，素材一致。雙平台實機待驗，未產出 APK／AAB 或 iOS 安裝包。
+
+2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。相機姿勢與「查看其他姿勢」支援男生用餐、女生用餐、男生背影、女生背影各 10 款。保留 30 款原 ID，新增 10 款透明紅線輪廓與四語手動拍攝教學。兩版 TypeScript 通過，Jest 436 項、Expo 61 項通過，圖檔逐一比對一致。未實機驗收，未產出 APK、AAB 或 iOS 安裝檔。

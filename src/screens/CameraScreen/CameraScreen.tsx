@@ -68,6 +68,7 @@ import {usePremiumTrial} from '../../hooks/usePremiumTrial';
 import {PremiumTrialPanel} from '../../components/PremiumTrialPanel';
 import {compositionTemplates} from '../../templates';
 import {poseCatalog} from '../../silhouettes/catalog';
+import {isManualCaptureReference} from '../../silhouettes/referencePoses';
 import {foodAngleFromGravity, normalizeFoodComposition, type FoodAngle, type FoodComposition} from '../../utils/foodComposition';
 import {resolveScenario, scenarioPresets, type ScenarioPreset} from '../../scenarios';
 import type {SilhouetteDefinition} from '../../types/composition';
@@ -332,6 +333,7 @@ export function CameraScreen() {
   const [recommendedPosePersonCount, setRecommendedPosePersonCount] = useState<number | null>(null);
   const [smartHint, setSmartHint] = useState('');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
+  const manualCapturePose = isManualCaptureReference(pose);
   const [autoShutterAcknowledgement, setAutoShutterAcknowledgement] = useState<{id: string; cancelled: boolean}>();
   const autoCaptureArmedAt = useRef(Infinity);
   const lastAutoCaptureAt = useRef(-Infinity);
@@ -1159,7 +1161,7 @@ export function CameraScreen() {
           : score?.hint ?? '請依構圖參考線調整取景'
       : hint === '保持不動' ? (trackedFace && tracked.candidate === hint ? '構圖穩定，可以拍攝。' : '') : hint);
 
-    if (trackingFaces.length !== 1 || !androidSmartComposition || !autoCaptureEnabled ||
+    if (trackingFaces.length !== 1 || !androidSmartComposition || !autoCaptureEnabled || manualCapturePose ||
       !silhouetteLocked || !appActive || !cameraReady || pendingPhotoPath || isCapturing ||
       isDetecting || recommendations.length || trial.plansVisible || !readyRef.current || captureLock.current ||
       !isAutoCaptureFrameReady(tracked, now, autoCaptureArmedAt.current, lastAutoCaptureAt.current)) {
@@ -1188,12 +1190,12 @@ export function CameraScreen() {
     setAutoCaptureEnabled(false);
     void capture();
   }, [filmScene, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
-    isCapturing, isDetecting, liveGuidance, scoreDisplay, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
+    isCapturing, isDetecting, liveGuidance, manualCapturePose, scoreDisplay, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
     smartCompositionActive, trial.plansVisible, videoGuides, videoMode, videoTrackingAvailable]);
 
   useEffect(() => {
     if (!autoCountdown) return;
-    if (!androidSmartComposition || !autoCaptureEnabled || !silhouetteLocked || !appActive ||
+    if (!androidSmartComposition || !autoCaptureEnabled || manualCapturePose || !silhouetteLocked || !appActive ||
       !cameraReady || videoMode || pendingPhotoPath || trial.plansVisible) {
       clearAutoCountdown();
       return;
@@ -1203,7 +1205,7 @@ export function CameraScreen() {
     }, 100);
     return () => clearInterval(watchdog);
   }, [androidSmartComposition, appActive, autoCaptureEnabled, autoCountdown, cameraReady, clearAutoCountdown,
-    pendingPhotoPath, silhouetteLocked, trial.plansVisible, videoMode]);
+    manualCapturePose, pendingPhotoPath, silhouetteLocked, trial.plansVisible, videoMode]);
 
   /**
    * 儲存編輯完成照片
@@ -1762,6 +1764,7 @@ export function CameraScreen() {
   };
 
   const changeAutoCapture = (enabled: boolean) => {
+    if (enabled && manualCapturePose) return;
     if (!enabled) clearAutoCountdown();
     if (enabled === autoCaptureEnabled) return;
     if (enabled && !silhouetteLocked) changeSilhouetteLock(true, enabled);
@@ -2307,8 +2310,9 @@ export function CameraScreen() {
         smartCompositionActive={
           smartCompositionActive
         }
-        autoCaptureEnabled={autoCaptureEnabled}
-        autoCaptureStatus={!autoCaptureEnabled ? undefined : !silhouetteLocked ? '輪廓調整中，自動快門暫停'
+        autoCaptureEnabled={autoCaptureEnabled && !manualCapturePose}
+        autoCaptureDisabled={isCapturing || manualCapturePose}
+        autoCaptureStatus={manualCapturePose ? '此姿勢使用手動快門。' : !autoCaptureEnabled ? undefined : !silhouetteLocked ? '輪廓調整中，自動快門暫停'
           : detectedFaces.length !== 1 ? '等待單張人臉入鏡並穩定'
             : autoCountdown > 0 ? '自動快門倒數中' : '構圖達 80 分開始倒數'}
         onToggleAutoCapture={!landscapePhoto || androidSmartComposition
@@ -2427,7 +2431,7 @@ export function CameraScreen() {
       readOutline={readRemoteOutline}
       cameraState={{
         edge: showEdgeGuide && !remoteCapturePaused ? {alignment: edgeAlignment ?? null, brightness: lineGuide.brightness} : undefined,
-        autoShutter: !videoMode && !remoteCapturePaused ? autoCaptureEnabled : undefined,
+        autoShutter: !videoMode && !remoteCapturePaused && !manualCapturePose ? autoCaptureEnabled : undefined,
         autoShutterPriority: true,
         autoShutterAcknowledgement,
         autoShutterCountdown: autoCountdown,

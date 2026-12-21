@@ -10,6 +10,7 @@ import type {CompositionRecommendation} from '../../utils/compositionRecommender
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import {autoCaptureReferenceArtwork, autoCaptureReferenceJoints} from '../../silhouettes/referenceJoints';
 import {isGroupReferencePose} from '../../silhouettes/groupReferenceJoints';
+import {isManualCaptureReference} from '../../silhouettes/referencePoses';
 import type {SilhouetteDefinition} from '../../types/composition';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 import {colors, radii} from '../../theme';
@@ -101,9 +102,9 @@ export function RecommendationPanel(props: Props) {
         </Pressable>}
         {step === 'pose' && allPoses && <OtherPoseBrowser onSelect={props.onSelectPose} />}
         {step === 'pose' && !allPoses && !props.smartPoseGuide?.expanded && suggested.map(pose => {
-          const supported = Platform.OS === 'ios'
+          const supported = !isManualCaptureReference(pose.id) && (Platform.OS === 'ios'
             ? !isGroupReferencePose(pose.id) && (pose.category === '人物' || Boolean(autoCaptureReferenceArtwork(pose.id)))
-            : pose.category === '人物' || Boolean(autoCaptureReferenceJoints(pose.id));
+            : pose.category === '人物' || Boolean(autoCaptureReferenceJoints(pose.id)));
           return <Pressable key={pose.id} accessibilityRole="button" onPress={() => props.onSelectPose(pose.id)} style={styles.option}>
             <View style={styles.thumbnail}><PoseDrawing variant={pose.id} /></View>
             <View style={styles.copy}>

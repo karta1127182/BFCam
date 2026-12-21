@@ -25,6 +25,18 @@ test('a reference pose still resolves through its saved ID', () => {
   expect(drawing.props.source).toBe(getReferencePose(variant)?.source);
 });
 
+test.each(['ref-dining-fork', 'ref-back-look', 'ref-trio-center-seat', 'ref-quartet-two-rows'])(
+  '%s renders its bundled artwork in both thumbnail and reference outline modes',
+  variant => {
+    for (const redOutline of [false, true]) {
+      const drawing = PoseDrawing({variant, redOutline});
+      expect(drawing.type).toBe(Image);
+      expect(drawing.props.source).toBe(getReferencePose(variant)?.source);
+      expect(drawing.props.resizeMode).toBe('contain');
+    }
+  },
+);
+
 test('food guides keep their vector drawing', () => {
   expect(PoseDrawing({variant: 'food-plate'}).type).toBe('Svg');
 });

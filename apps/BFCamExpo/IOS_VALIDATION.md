@@ -1,5 +1,13 @@
 # iOS 功能同步與驗收
 
+## 2026-12-21 iOS 1.0.5（70）
+
+REL-002、REL-003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。以本次工作區封存，兩版 TypeScript、436 項 Jest 及 61 項 Expo 檢查通過。iPhone 17 安裝並核對 com.bfcam.expo 1.0.5（70），解鎖後啟動成功，實拍待驗。Xcode 已將正式封存版上傳 App Store Connect，部分框架缺少 dSYM，未阻擋上傳。[App Store 1.0.5（70）](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight) 正式送審成功，狀態「正在等待審查」，核准後自動向所有使用者發佈。
+
+## 2026-12-18 iOS 1.0.4（69）
+
+REL-002、REL-003，相關 CAM-012、CAM-004、CAM-006、EDT-002、EDT-003、EDT-014、CMP-013。來源提交 `1ad5b50`，以 Xcode 27.2 封存。428 項 Jest 測試通過。App Store Connect 上傳成功，部分第三方框架的 dSYM 上傳警告未阻擋交付。1.0.4（69）已提交 App Store 正式審查，沿用核准後自動發佈。TestFlight 已加入既有內部與外部 test 群組，外部測試已送審。商店版實機安裝待驗。
+
 ## 2026-12-18 iOS 1.0.3（63）全系列濾鏡測試版
 
 EDT-002、REL-003，相關 CAM-006、EDT-014、OUT-001、OUT-002。以含 93 款新調色的工作區建置裝置版 Release，開發簽章驗證通過，確認 Hermes 內含新調色程式。已覆蓋安裝至 iPhone 17，核對 `com.bfcam.expo` 1.0.3（63）並啟動。試拍、存圖及畫質比對待驗。測試包為 [BFCam-iOS-1.0.3-63-filter93-qa.app.zip](../../artifacts/BFCam-iOS-1.0.3-63-filter93-qa.app.zip)。本次未封存正式版、未送審。

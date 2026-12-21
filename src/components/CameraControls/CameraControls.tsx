@@ -23,6 +23,7 @@ import {
   poseCatalog,
   selectablePoseCatalog,
   silhouetteCategories,
+  hasPoseGroups,
   silhouettePoseGroups,
   type SilhouetteCategory,
   type SilhouettePoseGroup,
@@ -312,7 +313,7 @@ export function CameraControls(
       return pose ? [pose] : [];
     });
 
-  const visiblePoseGroups = silhouetteCategory === '男' || silhouetteCategory === '女' || silhouetteCategory === '多人'
+  const visiblePoseGroups = hasPoseGroups(silhouetteCategory)
     ? silhouettePoseGroups[silhouetteCategory]
     : [];
   const poseCategories = ['全部', '收藏', '最近', ...silhouetteCategories.slice(1)] as const;
@@ -325,7 +326,7 @@ export function CameraControls(
     setSilhouetteCategory(category);
     setSilhouettePoseGroup(null);
     setPoseScene(null);
-    setPoseCatalogStep(category === '男' || category === '女' || category === '多人' ? 'group'
+    setPoseCatalogStep(hasPoseGroups(category) ? 'group'
       : scenesFor(category, null).length ? 'scene' : 'results');
   };
   const choosePoseGroup = (group: typeof silhouettePoseGroup) => {

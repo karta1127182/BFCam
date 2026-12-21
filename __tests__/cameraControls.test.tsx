@@ -227,7 +227,40 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('三人貼近自拍')).toBeDefined();
     expect(button('自拍對鏡')).toBeDefined();
     await act(async () => {button('返回上一層').props.onPress();});
+    for (const [label, count] of [
+      ['多人 · 三人坐姿輪廓', 10], ['多人 · 三人站姿輪廓', 11],
+      ['多人 · 四人坐姿輪廓', 10], ['多人 · 四人站姿輪廓', 11],
+      ['多人 · 情侶坐姿輪廓', 11], ['多人 · 情侶站姿輪廓', 35],
+      ['多人 · 女女合照輪廓', 22], ['多人 · 女女坐姿輪廓', 10], ['多人 · 女女站姿輪廓', 10],
+      ['多人 · 男男合照輪廓', 26], ['多人 · 男男坐姿輪廓', 10], ['多人 · 男男站姿輪廓', 13],
+    ] as const) {
+      await act(async () => {button(label).props.onPress();});
+      expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(count);
+      await act(async () => {button('返回上一層').props.onPress();});
+    }
+    await act(async () => {button('多人 · 四人輪廓').props.onPress();});
+    expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(27);
+    await act(async () => {button('自拍對鏡').props.onPress();});
+    expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual(['ref-quartet-selfie']);
+    await act(async () => {button('四人貼近自拍').props.onPress();});
+    expect(props.onSelectPose).toHaveBeenCalledWith('ref-quartet-selfie');
+    jest.mocked(props.onSelectPose).mockClear();
+    jest.mocked(AsyncStorage.setItem).mockClear();
     await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('返回上一層').props.onPress();});
+    for (const category of ['餐桌吃飯', '背影']) {
+      await act(async () => {button(`${category}輪廓`).props.onPress();});
+      expect(button('全部姿態')).toBeDefined();
+      expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(20);
+      for (const group of category === '背影' ? ['男生背影', '女生背影'] : ['男生用餐', '女生用餐']) {
+        await act(async () => {button(`${category} · ${group}輪廓`).props.onPress();});
+        expect(button('全部場景')).toBeDefined();
+        expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(10);
+        await act(async () => {button('返回上一層').props.onPress();});
+      }
+      await act(async () => {button('返回上一層').props.onPress();});
+    }
     await act(async () => {button('美食輪廓').props.onPress();});
     expect(button('全部場景')).toBeUndefined();
     expect(props.onSelectPose).not.toHaveBeenCalled();
@@ -241,11 +274,11 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual([pose.id]);
     await act(async () => {button(pose.name).props.onPress();});
     expect(props.onSelectPose).toHaveBeenCalledWith(pose.id);
-    expect(AsyncStorage.setItem).toHaveBeenCalledWith('@bfcam/recent-poses/v1', JSON.stringify([pose.id]));
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('@bfcam/recent-poses/v1', JSON.stringify([pose.id, 'ref-quartet-selfie']));
     jest.mocked(props.onSelectPose).mockClear();
     await act(async () => {button('返回上一層').props.onPress();});
     await act(async () => {button('最近輪廓').props.onPress();});
-    expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual([pose.id]);
+    expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual([pose.id, 'ref-quartet-selfie']);
     await act(async () => {button(pose.name).props.onLongPress();});
     await act(async () => {button('返回上一層').props.onPress();});
     await act(async () => {button('收藏輪廓').props.onPress();});
