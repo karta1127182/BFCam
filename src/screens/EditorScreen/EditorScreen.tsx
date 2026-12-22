@@ -203,9 +203,11 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
   const availableHeight = height - insets.top - insets.bottom;
   // Reserve room for the first brush slider above the fixed tabs on shorter screens.
   const previewRatio = retouchActive && availableHeight >= 740 ? .43 : .32;
-  const previewMinimum = Math.max(72, Math.min(360, availableHeight * previewRatio));
+  const usableWidth = width;
+  const splitLayout = usableWidth >= 600 && usableWidth > availableHeight;
+  const previewMinimum = splitLayout ? 0 : Math.max(72, Math.min(360, availableHeight * previewRatio));
   const [previewHeight, setPreviewHeight] = useState(Math.max(120, height - 390 - insets.top - insets.bottom));
-  const viewportWidth = Math.max(1, width);
+  const viewportWidth = Math.max(1, splitLayout ? Math.ceil(usableWidth / 2) : usableWidth);
   const sourceAspect = image ? image.width() / image.height() : viewportWidth / previewHeight;
   const rotatedSourceAspect = geometry.rotation % 180 === 0 ? sourceAspect : 1 / sourceAspect;
   const cropPositionOpen = toolsExpanded && section === 'crop' && cropMenu === 'position';
@@ -736,11 +738,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     {toolsExpanded ? <ChevronDown size={18} color={colors.text} /> : <ChevronUp size={18} color={colors.text} />}
   </Pressable>;
 
-  return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
-    <EditorHeader trialPanel={trialPanel} backLabel={importedPhoto ? '返回相機' : '重拍'} saveLabel={importedPhoto ? '另存副本' : '儲存'}
-      saving={saving} sharing={sharing} disabled={!image || !!colorDraft || !!stretchDraft || geometryDraft !== null}
-      onBack={requestDiscard} onShare={() => onShare(matrix, geometry, retouchSettings, {...exportOptions, film})}
-      onSave={() => onSave(matrix, geometry, retouchSettings, {...exportOptions, film})} />
+  const previewPane = <>
     <View onLayout={({nativeEvent: {layout}}) => {
       setPreviewHeight(Math.max(1, layout.height));
     }} style={[styles.preview, {minHeight: previewMinimum}]}>
@@ -857,7 +855,9 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         </View>
       </View>
     </Modal>
-    {toolsExpanded && <ScrollView key={section} style={styles.toolPanel}
+  </>;
+  const toolPane = <>
+    {toolsExpanded && <ScrollView key={section} style={splitLayout ? styles.sidePanel : styles.toolPanel}
       keyboardShouldPersistTaps="handled" nestedScrollEnabled>
     {section === 'filters' ? <View style={styles.filterTools}>
       <View style={styles.filterHeader}>
@@ -1047,6 +1047,17 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       {editorTab('拉長', ArrowUpDown, openStretch, section === 'stretch', true)}
     </View>
     <View style={[styles.panelSafeArea, {height: bottomInset}]} />
+  </>;
+
+  return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
+    <EditorHeader trialPanel={trialPanel} backLabel={importedPhoto ? '返回相機' : '重拍'} saveLabel={importedPhoto ? '另存副本' : '儲存'}
+      saving={saving} sharing={sharing} disabled={!image || !!colorDraft || !!stretchDraft || geometryDraft !== null}
+      onBack={requestDiscard} onShare={() => onShare(matrix, geometry, retouchSettings, {...exportOptions, film})}
+      onSave={() => onSave(matrix, geometry, retouchSettings, {...exportOptions, film})} />
+    {splitLayout ? <View style={styles.columns}>
+      <View style={{width: viewportWidth, paddingBottom: insets.bottom}}>{previewPane}</View>
+      <View style={styles.sidePanel}>{toolPane}</View>
+    </View> : <>{previewPane}{toolPane}</>}
   </View>;
 }
 
@@ -1117,6 +1128,8 @@ const styles = StyleSheet.create({
   retouchHint: {color: '#727C84', fontSize: 12, paddingHorizontal: 16, paddingTop: 2},
   retouchWarning: {color: '#E8A0A0', fontSize: 12, lineHeight: 16, paddingHorizontal: 16},
   toolsToggle: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
+  columns: {flex: 1, flexDirection: 'row'},
+  sidePanel: {flex: 1, minHeight: 0, backgroundColor: colors.surface},
   toolPanel: {flexGrow: 0, flexShrink: 1, backgroundColor: colors.surface},
   panelSafeArea: {backgroundColor: colors.surface},
   editorToolCaption: {color: colors.primarySoft, textAlign: 'center', fontSize: 12, paddingVertical: 3},

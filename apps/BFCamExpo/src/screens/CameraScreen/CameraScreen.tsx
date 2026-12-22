@@ -1,4 +1,4 @@
-import {filterStrengthFor, rememberFilter} from '../../store/filterLibrary';
+import {loadFilterLibrary, rememberFilter, rememberStrength, selectCameraFilter} from '../../store/filterLibrary';
 import {FilmRecommendation, filmRowSpace} from '../../components/RecommendationPanel/FilmRecommendation';
 import {useFilmRecommendation} from '../../hooks/useFilmRecommendation';
 import {createTrackingDisplay, waitingForPerson} from '../../utils/trackingDisplay';
@@ -355,6 +355,8 @@ export function CameraScreen() {
   const [filmPreview, setFilmPreview] = useState<{index: number; strength: number} | null>(null);
   const previewIndex = filmPreview?.index ?? filterIndex;
   const previewStrength = filmPreview?.strength ?? filterStrength;
+  // A paired controller can select a filter before this phone opens its filter panel.
+  useEffect(() => { void loadFilterLibrary(); }, []);
   const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
   useEffect(() => {
     shutterFilter.current = {index: filterIndex, strength: filterStrength};
@@ -774,6 +776,20 @@ export function CameraScreen() {
   const {films, showFilms: filmsAvailable, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
     smartCompositionActive && localCamera && !videoMode, position === 'front', flashEnabled,
   );
+  const applyCameraFilter = (index: number) => {
+    hideFilms();
+    const next = selectCameraFilter(index, shutterFilter.current);
+    shutterFilter.current = next;
+    setFilterIndex(index);
+    setFilterStrength(next.strength);
+    setActiveScenarioId(null);
+  };
+  const applyCameraStrength = (strength: number) => {
+    hideFilms();
+    shutterFilter.current = {...shutterFilter.current, strength};
+    setFilterStrength(strength);
+    setActiveScenarioId(null);
+  };
   const guideTemplate = compositionTemplates[scoringTemplateIndex];
   const smartPoseGuide = useSmartPoseGuide({
     available: localCamera && cameraReady && appActive && smartCompositionActive && smartStep === 'pose' &&
@@ -1937,8 +1953,8 @@ export function CameraScreen() {
   const autoShutterOn = remote ? remote.camera?.autoShutter === true : autoCaptureEnabled && !manualCapturePose;
   const autoShutterDisabled = remote ? !remote.autoShutterReady : modeLocked || manualCapturePose;
   const compactHeader = portraitPhoto && window.width - insets.left - insets.right < 390;
-  const photoCaptureActions = (
-    (remote || showTopAutoCapture || outlineControlVisible) && <View pointerEvents="box-none"
+  const photoCaptureActions = (landscapeRemote?: React.ReactNode) => (
+    (landscapeRemote || remote || showTopAutoCapture || outlineControlVisible) && <View pointerEvents="box-none"
         style={landscapePhoto
           ? [styles.landscapeAutoCapturePosition, {top: insets.top + 8, left: insets.left, right: insets.right}]
           : styles.portraitCaptureActions}>
@@ -1969,6 +1985,7 @@ export function CameraScreen() {
             </Text>
           </Pressable>
         </View>}
+        {landscapeRemote}
       </View>
   );
   const toggleUltraWide = position === 'back' && zoomCapabilities.ultraWideLens ? () => {
@@ -2098,7 +2115,7 @@ export function CameraScreen() {
             <Images size={21} strokeWidth={1.7} color="#F7F8F9" />
           </Pressable>}
         </View>
-        {portraitPhoto && photoCaptureActions}
+        {portraitPhoto && photoCaptureActions()}
         {remoteAction}
         {isIOS && videoMode && video.state === 'idle' && !recordFromShutter.current && !modeLocked &&
           <Pressable accessibilityRole="button" accessibilityLabel="返回拍照"
@@ -2307,7 +2324,7 @@ export function CameraScreen() {
 
       <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)} onPick={(uri, assetId) => openEditor(uri, 'library', undefined, assetId)} />
       <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
-      {landscapePhoto && photoCaptureActions}
+      {landscapePhoto && photoCaptureActions(remoteAction)}
       {!landscapePhoto && renderCaptureHeader(remoteAction)}
       {portraitAdjustingOutline &&
         <OutlineRail left={insets.left + 10} top={headerBottom} bottom={photoDockHeight + 8}>
@@ -2383,7 +2400,7 @@ export function CameraScreen() {
         landscapePhoto={landscapePhoto}
         landscapeShutterEdge={landscapeShutterEdge}
         landscapeToolsVisible={landscapeToolsVisible && !showRecommendationPanel}
-        landscapeHeader={renderCaptureHeader(remoteAction)}
+        landscapeHeader={renderCaptureHeader(null)}
         landscapeFlashControl={flashControl}
         landscapePanelFrame={landscapePanelFrame}
         onDismissLandscapeTools={() => setLandscapeToolsVisible(false)}
@@ -2456,22 +2473,8 @@ export function CameraScreen() {
         filterStrength={
           filterStrength
         }
-        onSelectFilter={index => {
-          hideFilms();
-          rememberFilter(filters[index].name);
-          const current = shutterFilter.current;
-          const strength = current.index === index ? current.strength : filterStrengthFor(index, current.strength);
-          shutterFilter.current = {index, strength};
-          setFilterIndex(index);
-          setFilterStrength(strength);
-          setActiveScenarioId(null);
-        }}
-        onFilterStrength={value => {
-          hideFilms();
-          shutterFilter.current = {...shutterFilter.current, strength: value};
-          setFilterStrength(value);
-          setActiveScenarioId(null);
-        }}
+        onSelectFilter={applyCameraFilter}
+        onFilterStrength={applyCameraStrength}
         canUseFlash={position === 'front' || zoomCapabilities.hasFlash}
         flashEnabled={flashEnabled}
         guideVisible={guideVisible}
@@ -2648,16 +2651,13 @@ export function CameraScreen() {
         } else if (action.startsWith('filter/')) {
           const index = Number(action.slice(7));
           if (Number.isInteger(index) && index >= 0 && index < filters.length) {
-            shutterFilter.current = {...shutterFilter.current, index};
-            setFilterIndex(index);
-            setActiveScenarioId(null);
+            applyCameraFilter(index);
           }
         } else if (action.startsWith('strength/')) {
           const strength = Number(action.slice(9)) / 100;
           if (Number.isFinite(strength) && strength >= 0 && strength <= 1) {
-            shutterFilter.current = {...shutterFilter.current, strength};
-            setFilterStrength(strength);
-            setActiveScenarioId(null);
+            rememberStrength(shutterFilter.current.index, strength);
+            applyCameraStrength(strength);
           }
         } else if (action === 'mirror-guide') {
           setCompositionMirrored(value => !value);

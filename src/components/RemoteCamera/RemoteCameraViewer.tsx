@@ -196,9 +196,19 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     if (!visible) return;
     let stopped = false;
     let next: ReturnType<typeof setTimeout>;
+    // A paused camera still answers 204. Only a lost transport should expire.
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const renew = () => {
+      clearTimeout(deadline);
+      deadline = setTimeout(() => {
+        if (!stopped) close();
+      }, 8000);
+    };
+    if (pairing) renew();
     const stop = () => {
       stopped = true;
       clearTimeout(next);
+      clearTimeout(deadline);
     };
     stopUpdates.current = stop;
     const queueFrame = (frame: Frame) => {
@@ -232,17 +242,13 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
             setCamera(state);
           }
           if (response.status === 200 && response.jpeg) {
+            renew();
             queueFrame(readFrame(response.jpeg, response.guides, response.outline));
             setStatus('已連線');
           } else if (response.status === 403) {
-            invalidateCommands();
-            setPreview({});
-            setCamera(undefined);
-            currentEdge.current = undefined;
-            cameraStateRaw.current = undefined;
-            setStatus('配對已失效，請關閉後重新掃碼');
-            stopped = true;
+            close();
           } else if (response.status === 204) {
+            renew();
             setStatus('等候拍攝端取景');
           } else {
             setStatus('拍攝端暫時無法提供取景');
@@ -261,7 +267,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
       stop();
       if (stopUpdates.current === stop) stopUpdates.current = undefined;
     };
-  }, [visible, pairing, transport, invalidateCommands]);
+  }, [visible, pairing, transport, close]);
 
   const previewReady = !!preview.visible && status === '已連線';
   const canSend = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording' && (previewReady || (status === '等候拍攝端取景' && !!camera?.recommendation));

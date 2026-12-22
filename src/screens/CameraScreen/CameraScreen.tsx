@@ -1,4 +1,4 @@
-import {filterStrengthFor, rememberFilter} from '../../store/filterLibrary';
+import {loadFilterLibrary, rememberFilter, rememberStrength, selectCameraFilter} from '../../store/filterLibrary';
 import {FilmRecommendation, filmRowSpace} from '../../components/RecommendationPanel/FilmRecommendation';
 import {useFilmRecommendation} from '../../hooks/useFilmRecommendation';
 import {createTrackingDisplay, waitingForPerson} from '../../utils/trackingDisplay';
@@ -261,6 +261,8 @@ export function CameraScreen() {
   const [filmPreview, setFilmPreview] = useState<{index: number; strength: number} | null>(null);
   const previewIndex = filmPreview?.index ?? filterIndex;
   const previewStrength = filmPreview?.strength ?? filterStrength;
+  // A paired controller can select a filter before this phone opens its filter panel.
+  useEffect(() => { void loadFilterLibrary(); }, []);
   const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
   const [capturedFilter, setCapturedFilter] = useState<typeof shutterFilter.current>();
   useEffect(() => {
@@ -757,6 +759,20 @@ export function CameraScreen() {
   const {films, showFilms: filmsAvailable, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
     smartCompositionActive && localCamera && !videoMode, position === 'front', flashEnabled,
   );
+  const applyCameraFilter = (index: number) => {
+    hideFilms();
+    const next = selectCameraFilter(index, shutterFilter.current);
+    shutterFilter.current = next;
+    setFilterIndex(index);
+    setFilterStrength(next.strength);
+    setActiveScenarioId(null);
+  };
+  const applyCameraStrength = (strength: number) => {
+    hideFilms();
+    shutterFilter.current = {...shutterFilter.current, strength};
+    setFilterStrength(strength);
+    setActiveScenarioId(null);
+  };
   const [heldScore, setHeldScore] = useState<CompositionScore | null>(null);
   const scoreDisplay = useMemo(() => createTrackingDisplay(setHeldScore), []);
   useLayoutEffect(() => {
@@ -2254,22 +2270,8 @@ export function CameraScreen() {
         filterStrength={
           filterStrength
         }
-        onSelectFilter={index => {
-          hideFilms();
-          rememberFilter(filters[index].name);
-          const current = shutterFilter.current;
-          const strength = current.index === index ? current.strength : filterStrengthFor(index, current.strength);
-          shutterFilter.current = {index, strength};
-          setFilterIndex(index);
-          setFilterStrength(strength);
-          setActiveScenarioId(null);
-        }}
-        onFilterStrength={value => {
-          hideFilms();
-          shutterFilter.current = {...shutterFilter.current, strength: value};
-          setFilterStrength(value);
-          setActiveScenarioId(null);
-        }}
+        onSelectFilter={applyCameraFilter}
+        onFilterStrength={applyCameraStrength}
         canUseFlash={
           device.hasFlash ||
           device.hasTorch
@@ -2499,16 +2501,13 @@ export function CameraScreen() {
         } else if (action.startsWith('filter/')) {
           const index = Number(action.slice(7));
           if (Number.isInteger(index) && index >= 0 && index < filters.length) {
-            shutterFilter.current = {...shutterFilter.current, index};
-            setFilterIndex(index);
-            setActiveScenarioId(null);
+            applyCameraFilter(index);
           }
         } else if (action.startsWith('strength/')) {
           const strength = Number(action.slice(9)) / 100;
           if (Number.isFinite(strength) && strength >= 0 && strength <= 1) {
-            shutterFilter.current = {...shutterFilter.current, strength};
-            setFilterStrength(strength);
-            setActiveScenarioId(null);
+            rememberStrength(shutterFilter.current.index, strength);
+            applyCameraStrength(strength);
           }
         } else if (action === 'mirror-guide') {
           setCompositionMirrored(value => !value);

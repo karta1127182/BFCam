@@ -1,5 +1,9 @@
 # iOS 功能同步與驗收
 
+## 2026-12-21 iOS 1.0.6（71）
+
+REL-002、REL-003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。封存檔包含 68 張配件圖，簽章核對通過，部分框架缺少 dSYM 未阻擋上傳。確認 71 可提交後撤回 1.0.5（70），改送 [1.0.6（71）](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight)，狀態「正在等待審查」。通過後自動向所有使用者發佈。未實機驗收。
+
 ## 2026-12-21 iOS 1.0.5（70）
 
 REL-002、REL-003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。以本次工作區封存，兩版 TypeScript、436 項 Jest 及 61 項 Expo 檢查通過。iPhone 17 安裝並核對 com.bfcam.expo 1.0.5（70），解鎖後啟動成功，實拍待驗。Xcode 已將正式封存版上傳 App Store Connect，部分框架缺少 dSYM，未阻擋上傳。[App Store 1.0.5（70）](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight) 正式送審成功，狀態「正在等待審查」，核准後自動向所有使用者發佈。

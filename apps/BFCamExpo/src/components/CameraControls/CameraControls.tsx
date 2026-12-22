@@ -268,7 +268,7 @@ export function CameraControls(
   const groups = hasPoseGroups(silhouetteCategory)
     ? silhouettePoseGroups[silhouetteCategory] : [];
   const poseCategories = ['全部', '收藏', '最近',
-    ...silhouetteCategories.filter(category => category !== '全部' && category !== '通用人物')] as const;
+    ...silhouetteCategories.filter(category => category !== '全部')] as const;
   const scenesFor = (category: typeof silhouetteCategory, group: typeof poseGroup) =>
     category === '收藏' || category === '最近' ? [] : poseScenes.filter(scene =>
       selectablePoseCatalog.some(item => matchesSilhouetteCategory(item, category) &&
@@ -328,6 +328,12 @@ export function CameraControls(
 
   const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
   useEffect(() => () => {filterPreview?.dispose();}, [filterPreview]);
+  // Drag locally so a pending preview command cannot block the final remote value.
+  const [remoteDraft, setRemoteDraft] = useState<number | null>(null);
+  const displayStrength = props.remoteControl ? remoteDraft ?? props.filterStrength : props.filterStrength;
+  useEffect(() => {
+    setRemoteDraft(null);
+  }, [panel, props.remoteControl, props.filterIndex, props.isCapturing]);
   const {filterPreviewCameraKey, sampleFilterPreview} = props;
 
   useEffect(() => {
@@ -548,21 +554,22 @@ export function CameraControls(
                 image={filterPreview}
                 disabled={props.isCapturing}
                 selectedIndex={props.filterIndex}
-                strength={props.filterStrength}
+                strength={displayStrength}
                 onSelect={props.onSelectFilter}
               />
             </CameraPanelTransition>
 
             {props.filterIndex !== 0 && (
               <View style={styles.filterStrengthRow}>
-                <Text style={styles.label}>{filters[props.filterIndex].name} · {Math.round(props.filterStrength * 100)}%</Text>
+                <Text style={styles.label}>{filters[props.filterIndex].name} · {Math.round(displayStrength * 100)}%</Text>
                 <ColorSlider
                   label="濾鏡強度"
                   previewPerFrame
-                  value={props.filterStrength}
+                  value={displayStrength}
                   disabled={props.isCapturing}
                   onPreview={value => {
-                    if (value !== null && !props.isCapturing) props.onFilterStrength(value);
+                    if (props.remoteControl) setRemoteDraft(value);
+                    else if (value !== null && !props.isCapturing) props.onFilterStrength(value);
                   }}
                   onCommit={value => {
                     if (props.isCapturing) return;

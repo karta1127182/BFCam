@@ -226,6 +226,12 @@ export function CameraControls(
   }, [landscapePhoto, landscapeToolsVisible]);
   const [filterPreview, setFilterPreview] = useState<SkImage | null>(null);
   useEffect(() => () => {filterPreview?.dispose();}, [filterPreview]);
+  // Drag locally so a pending preview command cannot block the final remote value.
+  const [remoteDraft, setRemoteDraft] = useState<number | null>(null);
+  const displayStrength = props.remoteControl ? remoteDraft ?? props.filterStrength : props.filterStrength;
+  useEffect(() => {
+    setRemoteDraft(null);
+  }, [panel, props.remoteControl, props.filterIndex, props.isCapturing]);
   const {filterPreviewCameraKey, sampleFilterPreview} = props;
   const filterPanelOpen = panel === 'filters' && (!landscapePhoto || landscapeToolsVisible);
   useEffect(() => {
@@ -432,15 +438,16 @@ export function CameraControls(
   const filterStrengthControl = panel === 'filters' && props.filterIndex !== 0 && (
     <View style={styles.filterStrengthControls}>
       <Text style={styles.label}>
-        {filters[props.filterIndex].name} · 強度 {Math.round(props.filterStrength * 100)}%
+        {filters[props.filterIndex].name} · 強度 {Math.round(displayStrength * 100)}%
       </Text>
       <ColorSlider
         label="濾鏡強度"
         previewPerFrame
-        value={props.filterStrength}
+        value={displayStrength}
         disabled={props.isCapturing}
         onPreview={value => {
-          if (value !== null && !props.isCapturing) props.onFilterStrength(value);
+          if (props.remoteControl) setRemoteDraft(value);
+          else if (value !== null && !props.isCapturing) props.onFilterStrength(value);
         }}
         onCommit={value => {
           if (props.isCapturing) return;
@@ -527,7 +534,7 @@ export function CameraControls(
 
             <CameraPanelTransition key={filterCategory}>
               <FilterStrip cameraCarousel category={filterCategory} image={filterPreview} selectedIndex={props.filterIndex}
-                strength={props.filterStrength} disabled={props.isCapturing} onSelect={props.onSelectFilter} />
+                strength={displayStrength} disabled={props.isCapturing} onSelect={props.onSelectFilter} />
             </CameraPanelTransition>
 
             {!landscapePhoto && filterStrengthControl}

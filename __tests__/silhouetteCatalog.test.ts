@@ -2,12 +2,12 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {selectablePoseCatalog as iosSelectablePoseCatalog} from '../apps/BFCamExpo/src/silhouettes/catalog';
-import {filterPoseCatalog as iosFilterPoseCatalog} from '../apps/BFCamExpo/src/silhouettes/poseScenes';
+import {poseSceneIds as iosSceneIds, filterPoseCatalog as iosFilterPoseCatalog} from '../apps/BFCamExpo/src/silhouettes/poseScenes';
 import {isManualCaptureReference as iosIsManualCaptureReference, referencePoses as iosReferencePoses} from '../apps/BFCamExpo/src/silhouettes/referencePoses';
 import {compositionPlacementForPose as iosCompositionPlacementForPose} from '../apps/BFCamExpo/src/utils/posePlacement';
 import {matchesSilhouetteCategory, matchesSilhouettePoseGroup, poseCatalog, selectablePoseCatalog, silhouetteCategories, silhouettePoseGroups} from '../src/silhouettes/catalog';
 import {extraPosePaths, extraPoses} from '../src/silhouettes/extraPoses';
-import {filterPoseCatalog} from '../src/silhouettes/poseScenes';
+import {poseSceneIds, filterPoseCatalog} from '../src/silhouettes/poseScenes';
 import {isManualCaptureReference, referencePoses} from '../src/silhouettes/referencePoses';
 import {translate} from '../src/i18n';
 import {translate as iosTranslate} from '../apps/BFCamExpo/src/i18n';
@@ -18,6 +18,11 @@ import {assessPoseReadiness} from '../src/utils/poseReadiness';
 const referenceCollection = /^(?:ref-mirror-|ref-couple-kiss-)/;
 
 describe('silhouette browsing', () => {
+  it('keeps the same ordered picker entries and scenes on both ends of a remote session', () => {
+    expect(selectablePoseCatalog).toHaveLength(491);
+    expect(iosSelectablePoseCatalog).toEqual(selectablePoseCatalog);
+    expect(iosSelectablePoseCatalog.map(iosSceneIds)).toEqual(selectablePoseCatalog.map(poseSceneIds));
+  });
   it('keeps every category populated and every variant unique', () => {
     expect(new Set(poseCatalog.map(item => item.id)).size).toBe(poseCatalog.length);
     silhouetteCategories.forEach(category => expect(selectablePoseCatalog.filter(item => matchesSilhouetteCategory(item, category)).length).toBeGreaterThan(0));
@@ -31,7 +36,7 @@ describe('silhouette browsing', () => {
     expect(selectablePoseCatalog).not.toContain(family);
   });
   it('removes legacy human silhouettes from the picker and preserves reference poses', () => {
-    expect(extraPoses).toHaveLength(9);
+    expect(extraPoses).toHaveLength(12);
     expect(new Set(Object.values(extraPosePaths)).size).toBe(extraPoses.length);
     extraPoses.forEach(item => {
       expect(extraPosePaths[item.id as keyof typeof extraPosePaths]).toMatch(/^M/);
@@ -65,7 +70,11 @@ describe('silhouette browsing', () => {
     const pets = referencePoses.filter(item => item.subject === 'pet');
     expect(pets).toHaveLength(6);
     const choices = selectablePoseCatalog.filter(item => matchesSilhouetteCategory(item, '寵物'));
-    expect(choices.map(item => item.id)).toEqual(pets.map(item => item.id));
+    expect(choices).toHaveLength(11);
+    expect(choices.map(item => item.id)).toEqual(expect.arrayContaining(pets.map(item => item.id)));
+    expect(choices.map(item => item.name)).toEqual(expect.arrayContaining([
+      '狗狗側身', '貓咪坐姿', '狗狗正面', '狗狗坐姿', '貓咪趴姿',
+    ]));
     expect(pets.every(item => item.redOnly)).toBe(true);
   });
   it('supports gender and couple pose subcategories', () => {
@@ -233,7 +242,14 @@ describe('silhouette browsing', () => {
   });
 
   it('offers distinct illustrated, coached poses in each shooting collection on both platforms', () => {
+    const alphaLevels = Buffer.from(Array.from({length: 256}, (_, i) => i));
     const collections = [
+      ['配件', '耳環', 'acc', 12],
+      ['配件', '帽子', 'acc', 10],
+      ['配件', '包包', 'acc', 12],
+      ['配件', '眼鏡', 'acc', 12],
+      ['配件', '項鍊', 'acc', 10],
+      ['配件', '手錶', 'acc', 12],
       ['餐桌吃飯', null, 'dining', 20],
       ['背影', null, 'back', 20],
       ['多人', '三人', 'trio', 28],
@@ -272,11 +288,19 @@ describe('silhouette browsing', () => {
         const file = 'src/assets/poses/shooting/' + pose.id.slice(4) + '.png';
         const png = readFileSync(join(__dirname, '..', file));
         expect(png.equals(readFileSync(join(__dirname, '../apps/BFCamExpo', file)))).toBe(true);
-        expect(png[25]).toBe(6); // PNG truecolor with alpha.
+        // The camera tints these masks. Each palette index retains one full 8-bit alpha value.
+        expect(referencePoses.find(item => item.id === pose.id)!.redOnly).toBe(true);
+        expect(iosReferencePoses.find(item => item.id === pose.id)!.redOnly).toBe(true);
+        expect(png[24]).toBe(8);
+        expect(png[25]).toBe(3);
+        const transparency = png.indexOf('tRNS');
+        expect(transparency).toBeGreaterThan(0);
+        expect(png.readUInt32BE(transparency - 4)).toBe(256);
+        expect(png.subarray(transparency + 4, transparency + 260)).toEqual(alphaLevels);
         artworks.add(createHash('sha256').update(png).digest('hex'));
       }
     }
-    expect(artworks.size).toBe(142);
+    expect(artworks.size).toBe(210);
   });
 });
 

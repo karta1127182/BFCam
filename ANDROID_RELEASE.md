@@ -3,6 +3,10 @@
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.7`，versionCode `36`（Release 與 ClosedTesting 共用）。
 
 
+## 2026-12-21 Android 2.0.9（45）
+
+REL-002、REL-003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。[正式 AAB](artifacts/BFCam-2.0.9-45-upload.aab) 包含 68 張配件圖，通過 bundletool 1.18.3、四種 ABI 及全部 1168 項簽章檢查，憑證與 44 一致。SHA-256 `76e04aa7d28e5d4b81dea88e03b69259ba53fea3dea2f1a7cec40c08beea07da`。[Google Play](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 已列入審查中的變更，沿用原指定地區 100% 推出，繁中與美式英文更新說明。未建置測試 APK，未實機驗收。
+
 ## 2026-12-21 Android 2.0.8（44）
 
 - REL-001～003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。以本次工作區覆寫建置版號，兩版 TypeScript、436 項 Jest、61 項 Expo 檢查通過。

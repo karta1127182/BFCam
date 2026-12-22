@@ -2,12 +2,13 @@ import type {SilhouetteDefinition} from '../types/composition';
 import {extraPoses} from './extraPoses';
 import {getReferencePose, referencePoses, type ReferencePoseGroup} from './referencePoses';
 
-export const silhouetteCategories = ['全部', '男', '女', '多人', '餐桌吃飯', '背影', '寵物', '美食', '風景', '建築', '商品'] as const;
+export const silhouetteCategories = ['全部', '男', '女', '多人', '餐桌吃飯', '背影', '配件', '寵物', '美食', '風景', '建築', '商品'] as const;
 export type SilhouetteCategory = typeof silhouetteCategories[number];
 export const silhouettePoseGroups = {
   男: ['坐姿', '站姿', '對鏡拍'],
   女: ['坐姿', '站姿', '趴姿', '對鏡拍'],
   餐桌吃飯: ['男生用餐', '女生用餐'],
+  配件: ['耳環', '帽子', '包包', '眼鏡', '項鍊', '手錶'],
   背影: ['男生背影', '女生背影'],
   多人: ['情侶', '情侶坐姿', '情侶站姿', '女女合照', '女女坐姿', '女女站姿', '男男合照', '男男坐姿', '男男站姿', '三人', '三人坐姿', '三人站姿', '四人', '四人坐姿', '四人站姿'],
 } as const;
@@ -45,6 +46,7 @@ export function matchesSilhouetteCategory(item: SilhouetteCatalogItem, category:
   if (category === '男') return reference?.subject === 'male' || item.id.startsWith('male-');
   if (category === '女') return reference?.subject === 'female' || item.id.startsWith('female-');
   if (category === '多人') return reference?.subject === 'couple' || reference?.subject === 'group' || item.id.startsWith('couple-') || item.id.startsWith('group-') || item.id.startsWith('family-');
+  if (category === '配件') return silhouettePoseGroups.配件.some(group => group === reference?.group);
   if (category === '餐桌吃飯' || category === '背影') return reference?.group === category;
   return item.category === category;
 }
@@ -151,11 +153,11 @@ export const poseCatalog: SilhouetteCatalogItem[] = [
             : '依照紅色外輪廓站立，讓身體曲線貼近綠色虛線。',
     };
   }),
-  ...extraPoses,
+  ...extraPoses.filter(item => !getReferencePose(item.id)),
 ];
 
-// Keep reference poses and non-animal subject guides in the picker. Legacy definitions
+// Keep reference poses and non-human guides in the picker. Legacy definitions
 // remain available to composition presets and saved camera preferences.
 export const selectablePoseCatalog = poseCatalog.filter(
-  item => (item.category !== '人物' && item.category !== '寵物') || getReferencePose(item.id) !== undefined,
+  item => item.category !== '人物' || getReferencePose(item.id) !== undefined,
 );

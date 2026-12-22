@@ -178,6 +178,7 @@ const silhouettePaths: Record<Exclude<SilhouetteDefinition['variant'], Reference
 };
 
 const silhouetteViewBoxes: Partial<Record<Exclude<SilhouetteDefinition['variant'], ReferencePoseId | 'person-with-dog' | 'person-with-cat'>, string>> = {
+  'dog-front': '0 0 100 100', 'dog-sitting': '0 0 100 100', 'cat-resting': '0 0 100 100',
   'street-coat': '0 0 100 248',
   'half-body': '0 0 100 175',
   bust: '0 0 100 125',

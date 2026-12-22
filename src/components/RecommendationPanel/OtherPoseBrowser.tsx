@@ -6,7 +6,7 @@ import {colors, radii} from '../../theme';
 import type {SilhouetteDefinition} from '../../types/composition';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 
-const groups: readonly SilhouettePoseGroup[] = ['站姿', '坐姿', '趴姿', ...silhouettePoseGroups.多人, '餐桌吃飯', ...silhouettePoseGroups.餐桌吃飯, '背影', ...silhouettePoseGroups.背影, '對鏡拍'];
+const groups: readonly SilhouettePoseGroup[] = ['站姿', '坐姿', '趴姿', ...silhouettePoseGroups.多人, '餐桌吃飯', ...silhouettePoseGroups.餐桌吃飯, '背影', ...silhouettePoseGroups.背影, ...silhouettePoseGroups.配件, '對鏡拍'];
 const people = selectablePoseCatalog.filter(item => item.category === '人物');
 
 export function OtherPoseBrowser({onSelect}: {

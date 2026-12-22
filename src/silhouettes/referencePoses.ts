@@ -2,7 +2,8 @@ import type {ImageSourcePropType} from 'react-native';
 import type {PoseSceneId} from './poseScenes';
 import {shootingReferencePoses} from './shootingReferencePoses';
 
-export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影';
+export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影'
+  | '耳環' | '帽子' | '包包' | '眼鏡' | '項鍊' | '手錶';
 export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'group' | 'pet' | 'person';
 
 export type ReferencePoseGuide = {

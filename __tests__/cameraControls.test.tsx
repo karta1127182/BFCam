@@ -153,6 +153,22 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
       });
       expect(props.onFilterStrength).toHaveBeenCalledTimes(2);
       expect(props.onFilterStrength).toHaveBeenLastCalledWith(.9);
+
+      await act(async () => {renderer!.update(<CameraControls {...props} remoteControl filterIndex={2} />);});
+      await act(async () => {
+        slider()!.props.onLayout({nativeEvent: {layout: {width: 100}}});
+        slider()!.props.onResponderGrant({nativeEvent: {locationX: 0, pageX: 10}});
+        slider()!.props.onResponderMove({nativeEvent: {pageX: 40}});
+        await jest.advanceTimersByTimeAsync(32);
+      });
+      expect(slider()!.props.accessibilityValue.now).toBe(30);
+      expect(props.onFilterStrength).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        slider()!.props.onResponderMove({nativeEvent: {pageX: 75}});
+        slider()!.props.onResponderRelease();
+      });
+      expect(props.onFilterStrength).toHaveBeenCalledTimes(3);
+      expect(props.onFilterStrength).toHaveBeenLastCalledWith(.65);
     } finally {
       jest.useRealTimers();
     }
@@ -248,6 +264,16 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     jest.mocked(AsyncStorage.setItem).mockClear();
     await act(async () => {button('返回上一層').props.onPress();});
     await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('返回上一層').props.onPress();});
+    await act(async () => {button('配件輪廓').props.onPress();});
+    expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(68);
+    for (const group of ['耳環', '帽子', '包包', '眼鏡', '項鍊', '手錶']) {
+      await act(async () => {button(`配件 · ${group}輪廓`).props.onPress();});
+      expect(button('全部場景')).toBeDefined();
+      const count = group === '帽子' || group === '項鍊' ? 10 : 12;
+      expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(count);
+      await act(async () => {button('返回上一層').props.onPress();});
+    }
     await act(async () => {button('返回上一層').props.onPress();});
     for (const category of ['餐桌吃飯', '背影']) {
       await act(async () => {button(`${category}輪廓`).props.onPress();});

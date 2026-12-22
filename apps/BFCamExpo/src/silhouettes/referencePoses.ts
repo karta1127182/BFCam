@@ -2,7 +2,8 @@ import type {ImageSourcePropType} from 'react-native';
 import type {PoseSceneId} from './poseScenes';
 import {shootingReferencePoses} from './shootingReferencePoses';
 
-export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影';
+export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影'
+  | '耳環' | '帽子' | '包包' | '眼鏡' | '項鍊' | '手錶';
 export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'group' | 'pet' | 'person';
 
 export type ReferencePoseGuide = {
@@ -212,6 +213,12 @@ export const referencePoses = [
   pose('ref-couple-kiss-seated-embrace', '情侶環抱盤腿親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-seated-embrace.png'), false, true),
   pose('ref-couple-kiss-standing-embrace', '情侶站姿環抱親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-standing-embrace.png'), false, true),
   pose('ref-couple-kiss-floor-side', '情侶地面並坐親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-floor-side.png'), false, true),
+  pose('ref-guide-male-jacket-side', '男生夾克側身站姿', 'male', '站姿', require('../assets/poses/guide-male-jacket-side.png')),
+  pose('ref-guide-male-bench-seated', '男生長椅前傾坐姿', 'male', '坐姿', require('../assets/poses/guide-male-bench-seated.png')),
+  pose('ref-guide-male-collar-standing', '男生拉衣領站姿', 'male', '站姿', require('../assets/poses/guide-male-collar-standing.png')),
+  pose('ref-guide-male-arms-crossed', '男生抱臂交叉腿站姿', 'male', '站姿', require('../assets/poses/guide-male-arms-crossed.png')),
+  pose('ref-guide-male-stool-lean', '男生方凳托臉坐姿', 'male', '坐姿', require('../assets/poses/guide-male-stool-lean.png')),
+  pose('ref-guide-male-athletic-stance', '男生連帽衫開腿站姿', 'male', '站姿', require('../assets/poses/guide-male-athletic-stance.png')),
   pose('ref-pet-dog-sit-together', '跪坐摸狗狗背', 'pet', '坐姿', require('../assets/poses/photo-pet-dog-sit-together.png'), false, true),
   pose('ref-pet-dog-treat', '單膝跪姿餵狗', 'pet', '坐姿', require('../assets/poses/photo-pet-dog-treat.png'), false, true),
   pose('ref-pet-dog-pet-hands', '摸摸狗狗特寫', 'pet', '站姿', require('../assets/poses/photo-pet-dog-pet-hands.png'), false, true),

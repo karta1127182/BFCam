@@ -213,14 +213,16 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   const availableHeight = height - insets.top - insets.bottom;
   // Reserve room for the first brush slider above the fixed tabs on shorter screens.
   const previewRatio = retouchActive && availableHeight >= 740 ? .43 : .32;
-  const previewMinimum = Math.max(72, Math.min(360, availableHeight * previewRatio));
+  const usableWidth = width - insets.left - insets.right;
+  const splitLayout = usableWidth >= 600 && usableWidth > availableHeight;
+  const previewMinimum = splitLayout ? 0 : Math.max(72, Math.min(360, availableHeight * previewRatio));
   const [previewHeight, setPreviewHeight] = useState(0);
   const sourceCropRect = useMemo(() => image && sourceImageWidth > 0 && sourceImageHeight > 0 ? positionedCropRect(sourceImageWidth, sourceImageHeight, geometry.cropAspect, geometry.rotation, geometry.cropZoom, geometry.cropOffsetX, geometry.cropOffsetY) : null, [geometry.cropAspect, geometry.cropOffsetX, geometry.cropOffsetY, geometry.cropZoom, geometry.rotation, image, sourceImageHeight, sourceImageWidth]);
   const sourceCropWidth = sourceCropRect ? sourceCropRect.endX - sourceCropRect.startX : Math.max(1, width);
   const sourceCropHeight = sourceCropRect ? sourceCropRect.endY - sourceCropRect.startY : Math.max(1, previewHeight);
   const outputHeight = sourceCropRect ? Math.round(geometry.rotation % 180 === 0 ? sourceCropHeight : sourceCropWidth) : undefined;
   const displayedCropAspect = geometry.rotation % 180 === 0 ? sourceCropWidth / sourceCropHeight : sourceCropHeight / sourceCropWidth;
-  const viewportWidth = Math.max(1, width - insets.left - insets.right);
+  const viewportWidth = Math.max(1, splitLayout ? Math.ceil(usableWidth / 2) : usableWidth);
   const cropPreview = fitAspectWithin(Math.max(0, viewportWidth - 8), Math.max(0, previewHeight - 4), displayedCropAspect);
   const previewCanvasWidth = geometry.rotation % 180 === 0 ? cropPreview.width : cropPreview.height;
   const previewCanvasHeight = geometry.rotation % 180 === 0 ? cropPreview.height : cropPreview.width;
@@ -786,56 +788,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     return () => {active = false;};
   }, [canAnalyzeFaces, path, sourceImageWidth, sourceImageHeight]);
 
-  return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
-    <Modal visible={saving || sharing} transparent animationType="fade" onRequestClose={onCancelExport}><View style={styles.exportBackdrop}><View accessibilityViewIsModal accessibilityLiveRegion="polite" style={styles.exportCard}><ActivityIndicator size="large" color={colors.primary} /><Text accessibilityRole="header" style={styles.exportTitle}>{sharing ? '正在準備分享' : '正在輸出照片'}</Text><Text accessibilityLabel={`輸出進度 ${Math.round(exportProgress * 100)}%`} style={styles.exportProgress}>{Math.round(exportProgress * 100)}%</Text><View accessibilityRole="progressbar" accessibilityValue={{min: 0, max: 100, now: Math.round(exportProgress * 100)}} style={styles.exportTrack}><View style={[styles.exportFill, {width: `${exportProgress * 100}%`}]} /></View><Pressable accessibilityRole="button" accessibilityLabel="取消輸出" onPress={onCancelExport} style={styles.exportCancel}><Text style={styles.buttonText}>取消輸出</Text></Pressable></View></View></Modal>
-    <EditorHeader trialPanel={trialPanel} backLabel="返回相機" saveLabel={saveLabel} saving={saving} sharing={sharing}
-      disabled={!image || !!colorDraft || !!stretchDraft} onBack={requestCancel}
-      onShare={() => {void submitExport('share');}} onSave={() => {void submitExport('save');}} />
-    <Modal visible={showMore || showExportSettings} transparent animationType="fade" onRequestClose={showExportSettings ? () => setShowExportSettings(false) : closeMore}>
-      <View style={[styles.modalBackdrop, {paddingBottom: insets.bottom + 16}]}>
-        <Pressable accessible={false} onPress={showExportSettings ? () => setShowExportSettings(false) : closeMore} style={StyleSheet.absoluteFill} />
-        {showExportSettings ? (
-        <View accessibilityViewIsModal style={[styles.moreMenu, {maxHeight: '85%'}]}>
-          <Text accessibilityRole="header" style={styles.moreMenuTitle}>輸出設定</Text>
-          <ScrollView contentContainerStyle={{gap: 8}} keyboardShouldPersistTaps="handled">
-      <Text style={styles.cropGroupLabel}>輸出品質</Text>
-      {([85, 95, 100] as ExportOptions['quality'][]).map(quality => <View key={quality}>{button(quality === 85 ? '省空間' : quality === 95 ? '高品質' : '最高品質', () => setExportQuality(quality), exportQuality === quality)}</View>)}
-      <Text style={styles.cropGroupLabel}>輸出尺寸</Text>
-      {([2048, 4096, null] as ExportOptions['maxDimension'][]).map(dimension => <View key={dimension ?? 'original'}>{button(dimension ? `長邊 ${dimension}px` : '原始尺寸', () => setExportMaxDimension(dimension), exportMaxDimension === dimension)}</View>)}
-      <Text style={styles.cropGroupLabel}>儲存位置</Text>
-      <View accessibilityRole="text" accessibilityLabel={saveLabel === '另存副本' ? '另存副本，保留原始照片' : '儲存到 BFCam 相簿'} style={[styles.metadataToggle, styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>{saveLabel === '另存副本' ? '另存副本' : 'BFCam 相簿'}</Text><Text style={styles.metadataDescription}>{saveLabel === '另存副本' ? '保留相簿中的原始照片，不會覆蓋' : '建立一張新的完成照片'}</Text></View><Text style={styles.metadataState}>安全儲存</Text></View>
-      <Text style={styles.cropGroupLabel}>照片資訊</Text>
-      <Pressable accessibilityRole="switch" accessibilityLabel="保留拍攝資訊" accessibilityHint="保留相機型號、拍攝時間與曝光參數" accessibilityState={{checked: preserveMetadata}} onPress={() => {setPreserveMetadata(value => !value); if (preserveMetadata) setIncludeLocation(false);}} style={[styles.metadataToggle, preserveMetadata && styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>保留拍攝資訊</Text><Text style={styles.metadataDescription}>相機型號、拍攝時間與曝光參數</Text></View><Text style={styles.metadataState}>{preserveMetadata ? '保留' : '移除'}</Text></Pressable>{preserveMetadata ? <Pressable accessibilityRole="switch" accessibilityLabel="包含拍攝位置" accessibilityHint="開啟後分享照片可能暴露 GPS 位置" accessibilityState={{checked: includeLocation}} onPress={() => setIncludeLocation(value => !value)} style={[styles.metadataToggle, includeLocation && styles.metadataToggleWarning]}><View><Text style={styles.metadataTitle}>包含拍攝位置</Text><Text style={styles.metadataDescription}>分享照片時可能暴露 GPS 位置</Text></View><Text style={styles.metadataState}>{includeLocation ? '包含' : '移除'}</Text></Pressable> : null}
-          </ScrollView>
-          <Pressable accessibilityRole="button" onPress={() => setShowExportSettings(false)} style={styles.moreMenuCancel}>
-            <Text style={styles.buttonText}>完成</Text>
-          </Pressable>
-        </View>
-        ) : (
-        <View accessibilityViewIsModal style={styles.moreMenu}>
-          <Text accessibilityRole="header" style={styles.moreMenuTitle}>{confirmingReset ? '重設所有編輯？' : '更多操作'}</Text>
-          {!confirmingReset && <Pressable accessibilityRole="button" style={styles.moreMenuCancel} onPress={() => {
-            closeMore();
-            setShowExportSettings(true);
-          }}><Text style={styles.buttonText}>輸出設定</Text></Pressable>}
-          {confirmingReset && <Text style={styles.buttonText}>濾鏡、修容、調整與裁切都會回到初始狀態。</Text>}
-          <Pressable accessibilityRole="button" style={styles.moreMenuDanger} onPress={() => {
-            if (!confirmingReset) {
-              setConfirmingReset(true);
-              return;
-            }
-            commit(initialState);
-            closeMore();
-          }}>
-            <Text style={styles.moreMenuDangerText}>{confirmingReset ? '重設' : '重設所有編輯'}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={closeMore} style={styles.moreMenuCancel}>
-            <Text style={styles.buttonText}>取消</Text>
-          </Pressable>
-        </View>
-        )}
-      </View>
-    </Modal>
+  const previewPane = <>
     <View style={[styles.preview, {minHeight: previewMinimum}]} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
     <View style={[styles.cropPreview, {width: cropPreview.width, height: cropPreview.height}]}>
     <Canvas ref={photoCanvas} style={StyleSheet.absoluteFill}>
@@ -944,7 +897,9 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
         {toolsExpanded ? <ChevronDown size={20} color={colors.text} /> : <ChevronUp size={20} color={colors.text} />}
       </Pressable>
     </View>
-    {toolsExpanded && <ScrollView key={section} style={styles.toolPanel}
+  </>;
+  const toolPane = <>
+    {toolsExpanded && <ScrollView key={section} style={splitLayout ? styles.sidePanel : styles.toolPanel}
       keyboardShouldPersistTaps="handled" nestedScrollEnabled>
     {section === 'filters' ? <View>
       <View style={styles.filterHeader}>
@@ -1162,6 +1117,62 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       {editorTab('裁切', Crop, () => {setSection('crop'); setToolsExpanded(true);}, section === 'crop', true)}
       {editorTab('拉長', ArrowUpDown, openStretch, section === 'stretch', true)}
     </View>
+  </>;
+
+  return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
+    <Modal visible={saving || sharing} transparent animationType="fade" onRequestClose={onCancelExport}><View style={styles.exportBackdrop}><View accessibilityViewIsModal accessibilityLiveRegion="polite" style={styles.exportCard}><ActivityIndicator size="large" color={colors.primary} /><Text accessibilityRole="header" style={styles.exportTitle}>{sharing ? '正在準備分享' : '正在輸出照片'}</Text><Text accessibilityLabel={`輸出進度 ${Math.round(exportProgress * 100)}%`} style={styles.exportProgress}>{Math.round(exportProgress * 100)}%</Text><View accessibilityRole="progressbar" accessibilityValue={{min: 0, max: 100, now: Math.round(exportProgress * 100)}} style={styles.exportTrack}><View style={[styles.exportFill, {width: `${exportProgress * 100}%`}]} /></View><Pressable accessibilityRole="button" accessibilityLabel="取消輸出" onPress={onCancelExport} style={styles.exportCancel}><Text style={styles.buttonText}>取消輸出</Text></Pressable></View></View></Modal>
+    <EditorHeader trialPanel={trialPanel} backLabel="返回相機" saveLabel={saveLabel} saving={saving} sharing={sharing}
+      disabled={!image || !!colorDraft || !!stretchDraft} onBack={requestCancel}
+      onShare={() => {void submitExport('share');}} onSave={() => {void submitExport('save');}} />
+    <Modal visible={showMore || showExportSettings} transparent animationType="fade" onRequestClose={showExportSettings ? () => setShowExportSettings(false) : closeMore}>
+      <View style={[styles.modalBackdrop, {paddingBottom: insets.bottom + 16}]}>
+        <Pressable accessible={false} onPress={showExportSettings ? () => setShowExportSettings(false) : closeMore} style={StyleSheet.absoluteFill} />
+        {showExportSettings ? (
+        <View accessibilityViewIsModal style={[styles.moreMenu, {maxHeight: '85%'}]}>
+          <Text accessibilityRole="header" style={styles.moreMenuTitle}>輸出設定</Text>
+          <ScrollView contentContainerStyle={{gap: 8}} keyboardShouldPersistTaps="handled">
+      <Text style={styles.cropGroupLabel}>輸出品質</Text>
+      {([85, 95, 100] as ExportOptions['quality'][]).map(quality => <View key={quality}>{button(quality === 85 ? '省空間' : quality === 95 ? '高品質' : '最高品質', () => setExportQuality(quality), exportQuality === quality)}</View>)}
+      <Text style={styles.cropGroupLabel}>輸出尺寸</Text>
+      {([2048, 4096, null] as ExportOptions['maxDimension'][]).map(dimension => <View key={dimension ?? 'original'}>{button(dimension ? `長邊 ${dimension}px` : '原始尺寸', () => setExportMaxDimension(dimension), exportMaxDimension === dimension)}</View>)}
+      <Text style={styles.cropGroupLabel}>儲存位置</Text>
+      <View accessibilityRole="text" accessibilityLabel={saveLabel === '另存副本' ? '另存副本，保留原始照片' : '儲存到 BFCam 相簿'} style={[styles.metadataToggle, styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>{saveLabel === '另存副本' ? '另存副本' : 'BFCam 相簿'}</Text><Text style={styles.metadataDescription}>{saveLabel === '另存副本' ? '保留相簿中的原始照片，不會覆蓋' : '建立一張新的完成照片'}</Text></View><Text style={styles.metadataState}>安全儲存</Text></View>
+      <Text style={styles.cropGroupLabel}>照片資訊</Text>
+      <Pressable accessibilityRole="switch" accessibilityLabel="保留拍攝資訊" accessibilityHint="保留相機型號、拍攝時間與曝光參數" accessibilityState={{checked: preserveMetadata}} onPress={() => {setPreserveMetadata(value => !value); if (preserveMetadata) setIncludeLocation(false);}} style={[styles.metadataToggle, preserveMetadata && styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>保留拍攝資訊</Text><Text style={styles.metadataDescription}>相機型號、拍攝時間與曝光參數</Text></View><Text style={styles.metadataState}>{preserveMetadata ? '保留' : '移除'}</Text></Pressable>{preserveMetadata ? <Pressable accessibilityRole="switch" accessibilityLabel="包含拍攝位置" accessibilityHint="開啟後分享照片可能暴露 GPS 位置" accessibilityState={{checked: includeLocation}} onPress={() => setIncludeLocation(value => !value)} style={[styles.metadataToggle, includeLocation && styles.metadataToggleWarning]}><View><Text style={styles.metadataTitle}>包含拍攝位置</Text><Text style={styles.metadataDescription}>分享照片時可能暴露 GPS 位置</Text></View><Text style={styles.metadataState}>{includeLocation ? '包含' : '移除'}</Text></Pressable> : null}
+          </ScrollView>
+          <Pressable accessibilityRole="button" onPress={() => setShowExportSettings(false)} style={styles.moreMenuCancel}>
+            <Text style={styles.buttonText}>完成</Text>
+          </Pressable>
+        </View>
+        ) : (
+        <View accessibilityViewIsModal style={styles.moreMenu}>
+          <Text accessibilityRole="header" style={styles.moreMenuTitle}>{confirmingReset ? '重設所有編輯？' : '更多操作'}</Text>
+          {!confirmingReset && <Pressable accessibilityRole="button" style={styles.moreMenuCancel} onPress={() => {
+            closeMore();
+            setShowExportSettings(true);
+          }}><Text style={styles.buttonText}>輸出設定</Text></Pressable>}
+          {confirmingReset && <Text style={styles.buttonText}>濾鏡、修容、調整與裁切都會回到初始狀態。</Text>}
+          <Pressable accessibilityRole="button" style={styles.moreMenuDanger} onPress={() => {
+            if (!confirmingReset) {
+              setConfirmingReset(true);
+              return;
+            }
+            commit(initialState);
+            closeMore();
+          }}>
+            <Text style={styles.moreMenuDangerText}>{confirmingReset ? '重設' : '重設所有編輯'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={closeMore} style={styles.moreMenuCancel}>
+            <Text style={styles.buttonText}>取消</Text>
+          </Pressable>
+        </View>
+        )}
+      </View>
+    </Modal>
+    {splitLayout ? <View style={styles.columns}>
+      <View style={{width: viewportWidth, paddingBottom: insets.bottom}}>{previewPane}</View>
+      <View style={styles.sidePanel}>{toolPane}</View>
+    </View> : <>{previewPane}{toolPane}</>}
   </View>;
 }
 
@@ -1251,6 +1262,8 @@ const styles = StyleSheet.create({
   editorToolCaption: {color: colors.primarySoft, textAlign: 'center', fontSize: 12, paddingVertical: 3},
   bottomTabs: {gap: 4, flexShrink: 0, paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 16, elevation: 18},
   toolsToggle: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
+  columns: {flex: 1, flexDirection: 'row'},
+  sidePanel: {flex: 1, minHeight: 0, backgroundColor: colors.surface},
   toolPanel: {flexGrow: 0, flexShrink: 1, backgroundColor: colors.surface},
   adjustedValue: {fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.primarySoft, lineHeight: 21},
   adjustedDot: {position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary},

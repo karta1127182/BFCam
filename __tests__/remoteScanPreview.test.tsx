@@ -561,3 +561,40 @@ test('remote edge guidance follows decoded frames, clears stale cues and gives o
     jest.useRealTimers();
   }
 });
+
+test('keeps a paused host, recovers from a brief outage and exits a stalled remote session', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const session = createRemoteCameraSession();
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue('bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32)),
+    requestRemote: jest.fn().mockResolvedValue({status: 204}),
+  };
+  let tree: ReactTestRenderer | undefined;
+  const advance = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+  try {
+    await act(async () => {
+      tree = create(<OriginalCameraHarness session={session} transport={transport} sample={async () => 'scan'} />);
+    });
+    await act(async () => session.toggleScanner());
+    await advance(9000);
+    expect(session.getControls()).not.toBeNull();
+    transport.requestRemote.mockRejectedValue(new Error('offline'));
+    await advance(5000);
+    expect(session.getControls()).not.toBeNull();
+    transport.requestRemote.mockResolvedValue({status: 200, jpeg: 'recovered'});
+    await advance(200);
+    let finish!: (response: {status: number; jpeg: string}) => void;
+    transport.requestRemote.mockReturnValue(new Promise(resolve => {finish = resolve;}));
+    await advance(4000);
+    expect(session.getControls()).not.toBeNull();
+    await advance(4100);
+    expect(session.getControls()).toBeNull();
+    expect(session.getPreview()).toBeNull();
+    await act(async () => finish({status: 200, jpeg: 'stale'}));
+    expect(session.getPreview()).toBeNull();
+  } finally {
+    await act(async () => tree?.unmount());
+    jest.useRealTimers();
+  }
+});

@@ -32,7 +32,7 @@ async function read(key: string): Promise<unknown> {
 }
 
 let loading: Promise<void> | undefined;
-function load() {
+export function loadFilterLibrary() {
   loading ??= Promise.all([read(keys.favorites), read(keys.recent), read(keys.strengths)])
     .then(([favorites, recent, stored]) => {
       const strengths: Record<string, number> = {};
@@ -48,14 +48,14 @@ function load() {
 }
 
 export function useFilterLibrary() {
-  useEffect(() => {void load();}, []);
+  useEffect(() => {void loadFilterLibrary();}, []);
   return useSyncExternalStore(subscribe, snapshot);
 }
 
 // Serialize changes behind the initial read so fast taps preserve existing favorites.
 let pending = Promise.resolve();
 function update<K extends keyof Library>(field: K, change: (previous: Library[K]) => Library[K]) {
-  return load().then(() => {
+  return loadFilterLibrary().then(() => {
     const value = change(library[field]);
     library = {...library, [field]: value};
     listeners.forEach(listener => listener());
@@ -81,4 +81,10 @@ export function rememberStrength(index: number, value: number) {
 export function filterStrengthFor(index: number, current: number) {
   if (index === 0) return current;
   return library.strengths[filters[index].name] ?? (current || 1);
+}
+
+export function selectCameraFilter(index: number, current: {index: number; strength: number}) {
+  rememberFilter(filters[index].name);
+  const strength = current.index === index ? current.strength : filterStrengthFor(index, current.strength);
+  return {index, strength};
 }

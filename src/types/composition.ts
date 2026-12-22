@@ -46,7 +46,7 @@ export type SilhouetteDefinition = {
     | 'male-seated' | 'male-backpack' | 'male-long-coat'
     | 'female-seated' | 'female-handbag' | 'female-umbrella' | 'female-prone'
     | 'group-three' | 'family-three'
-    | 'person-with-dog' | 'person-with-cat';
+    | 'dog-front' | 'dog-sitting' | 'cat-resting' | 'person-with-dog' | 'person-with-cat';
   x: number;
   y: number;
   width: number;
