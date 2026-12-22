@@ -24,12 +24,21 @@ type Props = {
 
 export function ZoomStrip({remoteControl, zoomLevel, zoomOptions: available, zoomDisplayFactor, cameraReady, isCapturing,
   ultraWideActive, telephotoActive, onToggleUltraWide, onToggleTelephoto, onZoom}: Props) {
-  // A separate ultra-wide button already represents the low end of a virtual camera.
+  const displayZoom = (value: number) => Number((value * zoomDisplayFactor).toFixed(1));
   const presets = available.filter((value, index) => value * zoomDisplayFactor >= .99 ||
     (index === 0 && !onToggleUltraWide));
-  const zoomOptions = remoteControl || !presets.length ? available : presets;
+  // The host can advertise both a lens action and numeric 0.5×. Keep the lens action.
+  const zoomOptions = remoteControl
+    ? available.filter((value, index) => {
+        const label = displayZoom(value);
+        return !(onToggleUltraWide && label === .5) &&
+          available.findIndex(option => displayZoom(option) === label) === index;
+      })
+    : presets.length ? presets : available;
   const disabled = !cameraReady || isCapturing;
-  const current = Number((zoomLevel * zoomDisplayFactor).toFixed(1));
+  const current = displayZoom(zoomLevel);
+  const ultraWideSelected = !!ultraWideActive ||
+    (!!remoteControl && !!onToggleUltraWide && !telephotoActive && current === .5);
   const closest = zoomOptions.reduce<number | undefined>((best, value) =>
     best === undefined || Math.abs(value - zoomLevel) < Math.abs(best - zoomLevel) ? value : best, undefined);
   const button = (label: string, short: string, selected: boolean, onPress: () => void) => (
@@ -44,10 +53,10 @@ export function ZoomStrip({remoteControl, zoomLevel, zoomOptions: available, zoo
   );
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.strip} contentContainerStyle={styles.row}>
-      {onToggleUltraWide && button('超廣角', '.5', !!ultraWideActive, onToggleUltraWide)}
+      {onToggleUltraWide && button('超廣角', '.5', ultraWideSelected, onToggleUltraWide)}
       {zoomOptions.map(value => {
-        const display = Number((value * zoomDisplayFactor).toFixed(1));
-        return button(`${display} 倍`, String(display).replace(/^0\./, '.'), !ultraWideActive && !telephotoActive && closest === value, () => onZoom(value));
+        const display = displayZoom(value);
+        return button(`${display} 倍`, String(display).replace(/^0\./, '.'), !ultraWideSelected && !telephotoActive && closest === value, () => onZoom(value));
       })}
       {onToggleTelephoto && button('長焦', '長焦', !!telephotoActive, onToggleTelephoto)}
     </ScrollView>

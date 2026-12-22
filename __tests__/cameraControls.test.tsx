@@ -5,6 +5,7 @@ import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {AccessibilityInfo, Animated, BackHandler, FlatList, Platform, StyleSheet} from 'react-native';
 import {ChevronDown, ChevronUp} from 'lucide-react-native';
 import {Pressable, Text, View} from '../src/i18n/components';
+import {ZoomStrip} from '../src/components/CameraControls/ZoomStrip';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
 import {CameraControlLabel} from '../src/components/CameraControls/CameraControlLabel';
 import {FilterStrip} from '../src/components/Filters/FilterStrip';
@@ -411,5 +412,35 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();
     platform.restore();
+  }
+});
+
+test('remote zoom keeps one half-scale action, preferring the dedicated lens when available', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  const onZoom = jest.fn();
+  const onToggleUltraWide = jest.fn();
+  const props = {
+    remoteControl: true, zoomLevel: 1, zoomOptions: [.5, .51, .6, 1, 2],
+    zoomDisplayFactor: 1, cameraReady: true, isCapturing: false, onZoom,
+  };
+  let tree: ReactTestRenderer | undefined;
+  const buttons = () => tree!.root.findAllByType(Pressable);
+  const labels = () => buttons().map(button => button.props.accessibilityLabel);
+  try {
+    await act(async () => {tree = create(<ZoomStrip {...props} onToggleUltraWide={onToggleUltraWide} />);});
+    expect(labels()).toEqual(['超廣角', '0.6 倍', '1 倍', '2 倍']);
+    buttons()[0].props.onPress();
+    expect(onToggleUltraWide).toHaveBeenCalledTimes(1);
+    expect(onZoom).not.toHaveBeenCalled();
+    await act(async () => tree!.update(<ZoomStrip {...props} zoomLevel={.5} onToggleUltraWide={onToggleUltraWide} />));
+    expect(buttons().filter(b => b.props.accessibilityState.selected)).toEqual([buttons()[0]]);
+    buttons()[2].props.onPress();
+    expect(onZoom).toHaveBeenCalledWith(1);
+    await act(async () => tree!.update(<ZoomStrip {...props} />));
+    expect(labels()).toEqual(['0.5 倍', '0.6 倍', '1 倍', '2 倍']);
+    buttons()[0].props.onPress();
+    expect(onZoom).toHaveBeenCalledWith(.5);
+  } finally {
+    await act(async () => tree?.unmount());
   }
 });

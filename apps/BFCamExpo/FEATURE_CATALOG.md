@@ -9,7 +9,7 @@
 | CAM-001 | 相機預覽與權限 | [CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-002 | 相機錯誤恢復 | [src/utils/cameraErrors.ts](src/utils/cameraErrors.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-003 | 快門與照片取得 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 啟動預設 1×，虛擬鏡頭依主鏡頭切換點換算。拍照倍率依裝置支援範圍顯示廣角端及 1、2、3、5、10×。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 |
+| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 啟動預設 1×，虛擬鏡頭依主鏡頭切換點換算。拍照倍率依裝置支援範圍顯示廣角端及 1、2、3、5、10×。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 遠端取景（CAM-011）按顯示倍率去重。若拍攝端提供獨立超廣角，0.5× 優先切換鏡頭，否則保留拍攝端支援的數值倍率。 |
 | CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 相機主畫面的「濾鏡」捷徑可直接開關濾鏡，工具列收合時也能使用（EDT-002、CAM-008）。輪廓可從相機主畫面進入調整、旋轉與重設，選單可垂直捲動。 |
 | CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
@@ -620,3 +620,8 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 
 - CMP-007、EDT-001、CAM-011，相關 CAM-001、CMP-014、OVL-004、EDT-003、EDT-011。兩端改用 CPU 取樣、橫向編輯分欄、持續失聯 8 秒退出，iPhone 橫向常駐遠端按鈕。
 - 雙平台 TypeScript、442 項 Jest 及 61 項 Expo 檢查通過。iPhone 17 封存版 73 與 I2501 APK 48 已實測曝光直橫切換保留 31%、遠端雙向停止後自動恢復本機。智慧構圖與姿勢庫共開逾 40 秒後拍照，iOS 舊閃退本輪未重現。未建置 AAB、未上傳。
+
+## 2026-12-22 遠端倍率去重
+
+- CAM-004，相關 CAM-011。雙平台 ZoomStrip 按顯示值去重，0.5× 優先使用獨立超廣角，保留純數值倍率。
+- 雙平台 TypeScript、443 項 Jest、61 項 Expo 檢查通過。I2501 APK 49 遙控 iPhone 17 封存版 74，兩輪 0.5× 切回 1× 通過。反向實測 1×、2×，I2501 未提供 0.5×，iPhone 遙控端 0.5× 僅程式驗證。未產 AAB 或上傳。
