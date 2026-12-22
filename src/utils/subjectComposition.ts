@@ -48,10 +48,10 @@ export function findPet(objects: SceneObject[], faces: Box[]) {
 /** Geometry owns the target; labels provide only a fallback when geometry is unavailable. */
 export function buildCompositionTarget(labels: ImageLabel[], geometry?: GeometryDecision | null): CompositionTarget {
   const scene = chooseSceneComposition(labels, 0);
-  const decision = geometry ?? scene;
+  const selected = geometry ?? scene;
   const templateIndex = geometry ? geometry.templateIndex : scene.scene === 'unknown' ? 1 : scene.templateIndex;
   const anchor = orientComposition(compositionTemplates[templateIndex], geometry?.mirrorComposition).silhouette;
-  return {scene: scene.scene, templateIndex, x: anchor.x, y: anchor.y, title: decision.title, reason: decision.reason};
+  return {scene: scene.scene, templateIndex, x: anchor.x, y: anchor.y, title: selected.title, reason: selected.reason};
 }
 
 /** Faces and pose choose only the person outline and its measured size. */
@@ -305,7 +305,7 @@ export function buildSubjectRecommendations(input: {
   const subjectRegions: Box[] = [...(personBounds ? [asRect(personBounds)] : []), ...(pet ? [pet.object] : [])];
   const obstacles = objects.filter(object => object.width * object.height < .75
     && !subjectRegions.some(region => overlapArea(object, region) / Math.max(.001, Math.min(object.width * object.height, region.width * region.height)) > .45)
-    && !normalizedFaces.some(face => overlapArea(object, face) / Math.max(.001, face.width * face.height) > .5));
+    && !normalizedFaces.some(bounds => overlapArea(object, bounds) / Math.max(.001, bounds.width * bounds.height) > .5));
   return recommendations.map(item => {
     const templateX = compositionTemplates[item.templateIndex].silhouette.x;
     if (item.mirrorComposition === undefined && subjectSide && templateX !== .5 && !item.pose.startsWith('person-with-')) {

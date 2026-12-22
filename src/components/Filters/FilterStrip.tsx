@@ -26,7 +26,7 @@ type Props = {
 
 type SwatchProps = {image?: SkImage | null; index: number; strength: number; width: number; height: number; adjustments?: PhotoAdjustments};
 
-const FilterSwatch = memo(function FilterSwatch({image, index, strength, width, height, adjustments}: SwatchProps) {
+const FilterSwatch = memo(function FilterSwatchView({image, index, strength, width, height, adjustments}: SwatchProps) {
   const film = !image ? undefined : selectPhotoFilter(index, strength);
   const baseIndex = film ? 0 : index;
   const matrix = adjustments ? editMatrix(baseIndex, strength, adjustments) : filterMatrix(baseIndex, strength);

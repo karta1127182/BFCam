@@ -14,7 +14,7 @@ type Props = {
 export function CameraPermission({canRequest, busy, onRequest, onImport}: Props) {
   function continueToCamera() {
     if (canRequest) return onRequest();
-    void Linking.openSettings().catch(() =>
+    Linking.openSettings().catch(() =>
       Alert.alert('無法開啟設定', '請在系統設定中允許 BFCam 使用相機，再回到這裡拍照。'),
     );
   }

@@ -52,7 +52,7 @@ export function RecommendationPanel({filmInset = 0, recommendations, onApply, on
           }} />}
         {!allPoses && !smartPoseGuide?.expanded && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
         {(!smartPoseGuide?.expanded || allPoses) && <Pressable accessibilityRole="button" accessibilityState={{expanded: allPoses}}
-          onPress={() => setAllPoses(value => !value)} style={{minHeight: 44, justifyContent: 'center'}}>
+          onPress={() => setAllPoses(value => !value)} style={styles.poseToggle}>
           <Text style={styles.apply}>{allPoses ? '只看推薦姿勢' : '查看其他姿勢'}</Text>
         </Pressable>}
         {allPoses && <OtherPoseBrowser onSelect={onSelectPose} />}
@@ -68,6 +68,7 @@ export function RecommendationPanel({filmInset = 0, recommendations, onApply, on
 }
 
 const styles = StyleSheet.create({
+  poseToggle: {minHeight: 44, justifyContent: 'center'},
   overlay: {position: 'absolute', zIndex: 30, left: 14, right: 14, top: '22%', bottom: 68},
   landscapePanel: {flexGrow: 1, flexShrink: 1},
   panel: {flexGrow: 0, borderRadius: radii.large, borderWidth: 1, borderColor: 'rgba(215,185,120,.28)', backgroundColor: 'rgba(18,23,28,.98)'},

@@ -469,9 +469,9 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
       source={{uri: 'data:image/jpeg;base64,' + candidate.jpeg}}
       resizeMode="contain" fadeDuration={0}
       onLoad={({nativeEvent}) => {
-        const {width, height} = nativeEvent.source;
+        const {width: sourceWidth, height: sourceHeight} = nativeEvent.source;
         setPreview(currentPreview => currentPreview.pending?.id === candidate.id
-          ? {visible: {...candidate, source: {width, height}}} : currentPreview);
+          ? {visible: {...candidate, source: {width: sourceWidth, height: sourceHeight}}} : currentPreview);
       }}
       onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
         ? {visible: currentPreview.visible} : currentPreview)} />)}

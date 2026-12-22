@@ -283,7 +283,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     };
   }, [previewMapping, retouchFaces]);
   useEffect(() => () => {
-    [...brushProtection.skin, ...brushProtection.eyes].forEach(path => path.dispose());
+    [...brushProtection.skin, ...brushProtection.eyes].forEach(maskPath => maskPath.dispose());
     brushProtection.brightEyes?.dispose();
     brushProtection.teeth?.dispose();
   }, [brushProtection]);
@@ -324,7 +324,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
         clip: protectedRoundedPath(regionClip(region), protectedEyes),
         opacity,
       }))) : [];
-      protectedEyes.forEach(path => path.dispose());
+      protectedEyes.forEach(maskPath => maskPath.dispose());
       const eyeHighlight = mask && values.brightEyes > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'eyes', mapPoints) : null;
       const toothHighlight = mask && values.teethWhitening > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'teeth', mapPoints) : null;
       return {values: {...values, smoothing: mask?.exclusions.length === 6 ? values.smoothing : 0}, clip, ownedPath, feather, mappedBounds, underEyes, eyeHighlight, toothHighlight, whiteningMatrix: localizedBrightnessMatrix(matrix, values.whitening * .72), rosyMatrix: localizedRosyMatrix(matrix, values.rosy), darkCircleMatrix: darkCircleMatrix(matrix, values.darkCircle), brightEyesMatrix: localizedBrightnessMatrix(matrix, values.brightEyes * .7), teethMatrix: localizedBrightnessMatrix(matrix, values.teethWhitening * .85)};
@@ -418,19 +418,19 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       start.pinching = true;
     };
 
-    const applyGeometry = (geometry: PhotoGeometry) => {
+    const applyGeometry = (nextGeometry: PhotoGeometry) => {
       const start = cropGestureStart.current;
-      if (start.latest.cropZoom === geometry.cropZoom &&
-          start.latest.cropOffsetX === geometry.cropOffsetX &&
-          start.latest.cropOffsetY === geometry.cropOffsetY) return;
+      if (start.latest.cropZoom === nextGeometry.cropZoom &&
+          start.latest.cropOffsetX === nextGeometry.cropOffsetX &&
+          start.latest.cropOffsetY === nextGeometry.cropOffsetY) return;
       const original = start.original;
       if (original) {
         start.original = null;
         setUndoStack(stack => appendEditorHistory(stack, original));
         setRedoStack([]);
       }
-      start.latest = geometry;
-      setEdit(current => ({...current, geometry}));
+      start.latest = nextGeometry;
+      setEdit(current => ({...current, geometry: nextGeometry}));
     };
 
     return PanResponder.create({

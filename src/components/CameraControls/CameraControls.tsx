@@ -243,9 +243,9 @@ export function CameraControls(
       const image = await sampleFilterPreview().catch(() => null);
       if (!active) image?.dispose();
       else if (image) setFilterPreview(image);
-      else if (retryOnFailure) retry = setTimeout(() => void sample(false), 250);
+      else if (retryOnFailure) retry = setTimeout(() => { sample(false); }, 250);
     };
-    void sample(true);
+    sample(true);
     return () => {
       active = false;
       if (retry !== undefined) clearTimeout(retry);
@@ -1104,7 +1104,7 @@ function useStoredPoseIds(key: string) {
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let active = true;
-    void AsyncStorage.getItem(key).then(value => {
+    AsyncStorage.getItem(key).then(value => {
       const stored: unknown = value ? JSON.parse(value) : [];
       if (active && Array.isArray(stored)) {
         setIds(current => Array.from(new Set([...current, ...stored.filter(id => typeof id === 'string')])));
@@ -1115,7 +1115,7 @@ function useStoredPoseIds(key: string) {
     return () => {active = false;};
   }, [key]);
   useEffect(() => {
-    if (loaded) void AsyncStorage.setItem(key, JSON.stringify(ids)).catch(() => undefined);
+    if (loaded) AsyncStorage.setItem(key, JSON.stringify(ids)).catch(() => undefined);
   }, [ids, key, loaded]);
   return [ids, setIds] as const;
 }

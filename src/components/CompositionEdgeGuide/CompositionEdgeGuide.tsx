@@ -56,7 +56,7 @@ function useReducedMotion() {
   const [reduced, setReduced] = useState(true);
   useEffect(() => {
     let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
       if (mounted) setReduced(value);
     });
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
@@ -97,8 +97,8 @@ function AlignedFrame() {
       <Rect y="93%" width="100%" height="7%" fill="url(#bottom)" />
     </Svg>
     </Animated.View>
-    <Animated.View style={[styles.confirmation, {
-      opacity: reduced ? .8 : progress.interpolate({inputRange: [0, .18, 1], outputRange: [.85, 1, .72]}),
+    <Animated.View style={[styles.confirmation, reduced ? styles.reducedConfirmation : {
+      opacity: progress.interpolate({inputRange: [0, .18, 1], outputRange: [.85, 1, .72]}),
     }]} />
   </View>;
 }
@@ -161,9 +161,10 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
     pulse.interpolate({inputRange: [0, 1], outputRange: flow.arrow}),
     level.interpolate({inputRange: [0, 1], outputRange: side === 'left' ? [5, 27] : [-5, -27]}),
   );
+  const arrowOpacity = moving ? pulse.interpolate({inputRange: [0, .14, .76, 1], outputRange: [.18, 1, 1, .18]}) : 1;
   return <View accessible={!distance} accessibilityLabel={distance ? undefined : labels[direction]} style={StyleSheet.absoluteFill}>
-    <View style={{position: 'absolute', left: centerX - span / 2, top: centerY - depth / 2,
-      width: span, height: depth, transform: [{rotate: edgeRotation[side]}]}}>
+    <View style={[styles.absolute, {left: centerX - span / 2, top: centerY - depth / 2,
+      width: span, height: depth, transform: [{rotate: edgeRotation[side]}]}]}>
       {/* Only the highlight contracts. The rim and its soft falloff always span the entire edge. */}
       <View style={StyleSheet.absoluteFill}>
         <Svg width={span} height={depth}>
@@ -178,7 +179,7 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
 
         </Svg>
       </View>
-      <Animated.View style={{opacity, transformOrigin: 'center top', transform: [{scaleX: spread}, {scaleY: reach}]}}>
+      <Animated.View style={[styles.highlight, {opacity, transform: [{scaleX: spread}, {scaleY: reach}]}]}>
         <Svg width={span} height={depth}>
           <Defs>
             {colors.map((color, i) => <RadialGradient key={i} id={'bloom' + i}
@@ -210,14 +211,13 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
         <View style={styles.core} />
       </View>
     </View>
-    {(horizontal ? positions : [.5]).map(position => <Animated.View key={position} style={{
-      position: 'absolute',
+    {(horizontal ? positions : [.5]).map(position => <Animated.View key={position} style={[styles.absolute, {
       left: horizontal ? position * width - 17 : side === 'left' ? 3 : width - 37,
       top: horizontal ? side === 'up' ? inset : height - 28 : height / 2 - 13,
-      opacity: moving ? pulse.interpolate({inputRange: [0, .14, .76, 1], outputRange: [.18, 1, 1, .18]}) : 1,
+      opacity: arrowOpacity,
       transform: [{translateX: moving ? slide : 0},
         {rotate: inward ? edgeRotation[side === 'left' ? 'right' : 'left'] : edgeRotation[side]}],
-    }}>
+    }]}>
       <Svg width={34} height={26}>
         <Path d={arrow} fill="none" stroke={outline} strokeOpacity={.94} strokeWidth={6}
           strokeLinecap="round" strokeLinejoin="round" />
@@ -320,6 +320,9 @@ const corners = [
   {right: 12, bottom: 72, borderRightWidth: 2, borderBottomWidth: 2},
 ];
 const styles = StyleSheet.create({
+  absolute: {position: 'absolute'},
+  highlight: {transformOrigin: 'center top'},
+  reducedConfirmation: {opacity: .8},
   layer: {...StyleSheet.absoluteFill, zIndex: 8},
   keyline: {position: 'absolute', top: 0, left: 0, right: 0, height: 4},
   core: {height: 2, backgroundColor: '#FFF1C6'},

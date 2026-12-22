@@ -11,7 +11,7 @@ export function BrushRing({point, radius, color}: Brush) {
     left: point.x - radius, top: point.y - radius,
     width: radius * 2, height: radius * 2, borderRadius: radius,
   }]}>
-    <View style={[StyleSheet.absoluteFill, {borderWidth: 1.5, borderRadius: radius, borderColor: color}]} />
+    <View style={[StyleSheet.absoluteFill, styles.brushBorder, {borderRadius: radius, borderColor: color}]} />
     <View style={[styles.dot, {backgroundColor: color}]} />
   </View>;
 }
@@ -26,7 +26,7 @@ export function RetouchLoupe({canvas, point, radius, color, viewport, photo}: Br
     let captured: SkImage | null = null;
     const surface = canvas.current;
     if (surface) {
-      void surface.makeImageSnapshotAsync().then(image => {
+      surface.makeImageSnapshotAsync().then(image => {
         if (!active) {
           image?.dispose();
           return;
@@ -59,6 +59,7 @@ export function RetouchLoupe({canvas, point, radius, color, viewport, photo}: Br
 }
 
 const styles = StyleSheet.create({
+  brushBorder: {borderWidth: 1.5},
   lens: {position: 'absolute', overflow: 'hidden', backgroundColor: '#14191E'},
   rim: {borderWidth: 2, borderColor: '#FFE6AC'},
   ring: {position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#19140E'},

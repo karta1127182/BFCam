@@ -103,8 +103,8 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
     }
     // Keep pixels outside the final crop available to heal, smoothing and reshape.
     const crop = orientedCropRect(source.width, source.height, geometry);
-    const encoded = await transformed.toEncodedImageDataAsync('png');
-    const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
+    const inputPng = await transformed.toEncodedImageDataAsync('png');
+    const data = Skia.Data.fromBytes(new Uint8Array(inputPng.buffer));
     const image = Skia.Image.MakeImageFromEncoded(data);
     try {
       if (!image) throw new Error('無法解碼照片');

@@ -203,7 +203,7 @@ export function CameraScreen() {
       if (edge) setLandscapeShutterEdge(edge);
       timer = setTimeout(readShutterEdge, 250);
     }
-    void readShutterEdge();
+    readShutterEdge();
     return () => {active = false; clearTimeout(timer);};
   }, [landscapePhoto, appActive]);
   const [videoGuides, setVideoGuides] = useState(true);
@@ -263,7 +263,7 @@ export function CameraScreen() {
   const previewIndex = filmPreview?.index ?? filterIndex;
   const previewStrength = filmPreview?.strength ?? filterStrength;
   // A paired controller can select a filter before this phone opens its filter panel.
-  useEffect(() => { void loadFilterLibrary(); }, []);
+  useEffect(() => { loadFilterLibrary(); }, []);
   const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
   const [capturedFilter, setCapturedFilter] = useState<typeof shutterFilter.current>();
   useEffect(() => {
@@ -513,7 +513,7 @@ export function CameraScreen() {
     if (!appActive) recordFromShutter.current = false;
     if (!recordFromShutter.current || !videoMode || !cameraReady || videoState !== 'idle') return;
     recordFromShutter.current = false;
-    void startVideo();
+    startVideo();
   }, [appActive, cameraReady, videoMode, videoState, startVideo]);
   const videoBusy = video.state !== 'idle' && video.state !== 'saveFailed';
   useEffect(() => {
@@ -678,7 +678,7 @@ export function CameraScreen() {
       followZoom,
       activeScenarioId,
     });
-    if (AppState.currentState !== 'active') void flushCameraPreferencesSave();
+    if (AppState.currentState !== 'active') flushCameraPreferencesSave();
   }, [
     activeScenarioId,
     filterIndex,
@@ -700,16 +700,16 @@ export function CameraScreen() {
    * 相機權限
    */
   useEffect(() => {
-    if (canRequestPermission && !permissionRequestedRef.current) void askCameraPermission();
+    if (canRequestPermission && !permissionRequestedRef.current) askCameraPermission();
   }, [askCameraPermission, canRequestPermission]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') void flushCameraPreferencesSave();
+      if (state !== 'active') flushCameraPreferencesSave();
     });
     return () => {
       subscription.remove();
-      void flushCameraPreferencesSave();
+      flushCameraPreferencesSave();
     };
   }, []);
 
@@ -886,8 +886,8 @@ export function CameraScreen() {
         if (current === job) current = undefined;
       }
     };
-    void sample();
-    const timer = setInterval(() => {void sample();}, 400);
+    sample();
+    const timer = setInterval(() => { sample(); }, 400);
     return () => {
       stopped = true;
       clearInterval(timer);
@@ -981,8 +981,8 @@ export function CameraScreen() {
         if (!cancelled) updateLineGuide(null);
       } finally {sampling = false;}
     };
-    void sample();
-    const timer = setInterval(() => {void sample();}, 650);
+    sample();
+    const timer = setInterval(() => { sample(); }, 650);
     return () => {
       cancelled = true;
       clearInterval(timer);
@@ -1145,9 +1145,9 @@ export function CameraScreen() {
 
   const sampleRemoteHostPreview = useCallback(async () => {
     const nativeZoom = cameraPreviewRef.current?.controller?.zoom;
-    const zoom = typeof nativeZoom === 'number' ? nativeZoom * zoomDisplayFactor : null;
+    const previewZoom = typeof nativeZoom === 'number' ? nativeZoom * zoomDisplayFactor : null;
     const jpeg = await sampleRemotePreview();
-    return jpeg ? {jpeg, zoom} : null;
+    return jpeg ? {jpeg, zoom: previewZoom} : null;
   }, [sampleRemotePreview, zoomDisplayFactor]);
 
   const handleLiveFacesDetected = useCallback((faces: TrackedFace[]) => {
@@ -1212,7 +1212,7 @@ export function CameraScreen() {
     lastAutoCaptureAt.current = now;
     autoCaptureArmedAt.current = Infinity;
     setAutoCaptureEnabled(false);
-    void capture();
+    capture();
   }, [manualTimer, filmScene, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
     isCapturing, isDetecting, liveGuidance, manualCapturePose, scoreDisplay, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
     smartCompositionActive, trial.plansVisible, videoGuides, videoMode, videoTrackingAvailable]);
@@ -1289,7 +1289,7 @@ export function CameraScreen() {
         Alert.alert(
           '無法儲存',
           friendlyCameraError(error, '請稍後再試。'),
-          [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => {void saveEdit(edit, geometry, retouch, options);}}],
+          [{text: '繼續編輯', style: 'cancel'}, {text: '立即重試', onPress: () => { saveEdit(edit, geometry, retouch, options); }}],
         );
       } finally {
         if (outputPath) removeTemporaryJpeg(outputPath);
@@ -2192,9 +2192,9 @@ export function CameraScreen() {
       {!!saveNotice && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}>
         <Check size={18} color={colors.success} /><Text style={styles.saveNoticeText}>已儲存至 BFCam 相簿</Text>
       </View>}
-      {video.state === 'saveFailed' && <View style={[styles.saveNotice, {top: bannerHeight + 24, flexWrap: 'wrap', maxWidth: '94%'}]}>
+      {video.state === 'saveFailed' && <View style={[styles.saveNotice, styles.saveFailure, {top: bannerHeight + 24}]}>
         <Text style={styles.saveNoticeText} accessibilityLiveRegion="polite">影片尚未儲存</Text>
-        <Pressable accessibilityRole="button" onPress={() => {if (!captureLock.current) void video.save();}}><Text style={styles.saveNoticeText}>重新儲存</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => { if (!captureLock.current) video.save(); }}><Text style={styles.saveNoticeText}>重新儲存</Text></Pressable>
         <Pressable accessibilityRole="button" onPress={() => Alert.alert('捨棄未儲存的影片？', undefined, [
           {text: '取消', style: 'cancel'}, {text: '捨棄', style: 'destructive', onPress: video.discard},
         ])}><Text style={styles.saveNoticeText}>捨棄</Text></Pressable>
@@ -2345,9 +2345,9 @@ export function CameraScreen() {
         onCapture={() => requestPhoto()}
         captureDelaySeconds={shutterDelay.seconds}
         onCycleCaptureDelay={shutterDelay.cycle}
-        onVideoMode={() => void openVideoMode()}
+        onVideoMode={() => { openVideoMode(); }}
         onLongPressShutter={() => {
-          if (autoCountdown === 0) void openVideoMode(true);
+          if (autoCountdown === 0) openVideoMode(true);
         }}
         outlineMenuBlocked={isDetecting || recommendations.length > 0 || recommendedPosePersonCount !== null}
         onSelectTemplate={
@@ -2475,7 +2475,7 @@ export function CameraScreen() {
       }}
       onAdjustment={action => {
         if (action === 'video-stop') {
-          if (video.state === 'recording') void video.stop();
+          if (video.state === 'recording') video.stop();
           return;
         }
         if (action === 'auto-shutter-off' || action.startsWith('auto-shutter-off/')) {
@@ -2487,8 +2487,8 @@ export function CameraScreen() {
         if (remoteCapturePaused) return;
         if (action === 'video-start') {
           if (videoMode) {
-            if (video.state === 'idle') void video.start();
-          } else if (autoCountdown === 0) void openVideoMode(true);
+            if (video.state === 'idle') video.start();
+          } else if (autoCountdown === 0) openVideoMode(true);
           return;
         }
         if (videoMode) return;
@@ -2588,6 +2588,7 @@ const styles = StyleSheet.create({
   autoCountdownOverlay: {alignItems: 'center', justifyContent: 'center'},
   autoCountdownText: {color: colors.text, fontSize: 72, fontWeight: '800', textShadowColor: colors.background,
     textShadowOffset: {width: 0, height: 2}, textShadowRadius: 10},
+  saveFailure: {flexWrap: 'wrap', maxWidth: '94%'},
   saveNotice: {position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 18, paddingVertical: 13, borderRadius: 24, backgroundColor: colors.overlay, zIndex: 50},
   saveNoticeText: {color: colors.text, fontSize: 14, fontWeight: '600'},
   container: {

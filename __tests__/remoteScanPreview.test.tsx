@@ -1,4 +1,5 @@
 import {CompositionEdgeGuide} from "../src/components/CompositionEdgeGuide/CompositionEdgeGuide";
+import {recommendationRevision} from '../src/components/RemoteCamera/remoteRecommendations';
 import {bytesToBase64} from '../src/utils/base64';
 import React, {useSyncExternalStore} from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
@@ -300,7 +301,7 @@ test('syncs recommendations and auto shutter without a preview frame', async () 
     expect(showsCountdown(3)).toBe(true);
     let finishOrdinaryCommand!: (value: {status: number}) => void;
     transport.requestRemote.mockImplementationOnce(() => new Promise(resolve => {finishOrdinaryCommand = resolve;}));
-    await act(async () => {void session.getControls()!.send('recommend/abcd/0');});
+    await act(async () => { session.getControls()!.send('recommend/abcd/0'); });
     expect(controls().isCapturing).toBe(true);
     expect(controls().autoCaptureDisabled).toBe(false);
     expect(controls().remoteCancelsCountdown).toBe(true);
@@ -429,6 +430,13 @@ test('ignores an earlier command response after reconnecting with the same code'
     if (renderer) await act(async () => renderer!.unmount());
     jest.useRealTimers();
   }
+});
+
+test('keeps remote recommendation revisions compatible with iOS', () => {
+  expect(recommendationRevision([])).toBe('741638a5');
+  expect(recommendationRevision([
+    {templateIndex: 2, pose: 'full-body', title: '人物靠左', reason: '保留右側空間'},
+  ])).toBe('68837d8b');
 });
 
 test('encodes camera JPEG bytes with standard base64 padding', () => {
