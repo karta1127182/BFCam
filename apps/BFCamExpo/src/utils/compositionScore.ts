@@ -1,3 +1,4 @@
+import {iPhoneAutoCaptureCompositionMinimum as autoCaptureCompositionMinimum} from './smartCaptureTiming';
 import type {CompositionTemplate} from '../types/composition';
 import type {NormalizedFaceBounds} from './compositionRecommender';
 
@@ -18,6 +19,8 @@ export function scoreFaceComposition(
   previousHint = '',
 ): CompositionScore | null {
   if (!faces.length) return null;
+  if (faces.some(face => !Number.isFinite(face.x) || !Number.isFinite(face.y) ||
+    !Number.isFinite(face.width) || !Number.isFinite(face.height) || face.width <= 0 || face.height <= 0)) return null;
   const left = Math.min(...faces.map(face => face.x));
   const top = Math.min(...faces.map(face => face.y));
   const right = Math.max(...faces.map(face => face.x + face.width));
@@ -29,11 +32,14 @@ export function scoreFaceComposition(
   const offsetX = centerX - targetX;
   const offsetY = centerY - targetY;
   const distance = Math.hypot(offsetX, offsetY);
-  const position = Math.round(clamp(50 - distance * 90, 0, 50));
+  // A 10% offset costs 22 points, even with perfect size and margins.
+  const position = Math.round(clamp(50 - distance * 220, 0, 50));
 
   const area = (right - left) * (bottom - top);
   const expectedArea = target?.expectedArea ?? (template.silhouette.variant === 'half-body' ? .12 : .07);
-  const sizeDifference = Math.max(0, Math.abs(Math.log(area / expectedArea)) - Math.log(1.8));
+  // Penalize small faces proportionally and keep a linear penalty for oversizing.
+  const ratio = area / expectedArea;
+  const sizeDifference = ratio < 1 ? -Math.log(ratio) : ratio - 1;
   const size = Math.round(clamp(25 - sizeDifference * 18, 0, 25));
 
   const minimumMargin = Math.min(left, top, 1 - right, 1 - bottom);
@@ -60,12 +66,12 @@ export function scoreFaceComposition(
       const keepEdge = crowded[last] && margins[last] <= minimumMargin + .01;
       hint = directions[keepEdge ? last : margins.indexOf(minimumMargin)];
     }
-  } else if (position < 32) {
+  } else if (total < autoCaptureCompositionMinimum && 50 - position >= 25 - size) {
     // Keep the previous axis within 2% of the frame, but never keep a reversed direction.
     const difference = Math.abs(offsetY) - Math.abs(offsetX);
     const keepAxis = Math.abs(difference) <= .02 && (previousHint === horizontal || previousHint === vertical);
     hint = keepAxis ? previousHint : difference > 1e-6 ? vertical : horizontal;
-  } else if (size < 15) {
+  } else if (total < autoCaptureCompositionMinimum) {
     hint = area < expectedArea ? '再靠近人物一點。' : '稍微拉遠一點。';
   }
 
