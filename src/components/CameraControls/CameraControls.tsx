@@ -13,14 +13,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, SlidersHorizontal, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, Sun, SwitchCamera, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, SlidersHorizontal, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, Sun, SwitchCamera, Timer, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import type {GuidedScene} from '../../scenarios/guidedCapture';
-import {compositionTemplates} from '../../templates';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 import {
-  poseCatalog,
   selectablePoseCatalog,
   silhouetteCategories,
   hasPoseGroups,
@@ -116,6 +114,8 @@ type Props = {
   remoteCameraAction?: React.ReactNode;
 
   onCapture: () => void;
+  captureDelaySeconds?: 0 | 3 | 10;
+  onCycleCaptureDelay?: () => void;
   onVideoMode?: () => void;
   onLongPressShutter?: () => void;
   remoteRecording?: boolean;
@@ -713,6 +713,8 @@ export function CameraControls(
               [styles.settings, landscapePhoto && styles.landscapeSettings]
             }>
             {landscapePhoto && props.onOpenLibrary && <CameraFormOption compact={landscapePhoto} label="相簿" icon={Images} onPress={props.onOpenLibrary} />}
+            {props.onCycleCaptureDelay && <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
+              value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />}
             {landscapePhoto && !props.remoteControl && props.onVideoMode && <CameraFormOption compact={landscapePhoto} label="錄影" icon={Video} onPress={props.onVideoMode} disabled={smartDisabled} />}
             <CameraFormOption compact={landscapePhoto} label="構圖線" icon={Grid3X3} onPress={props.onToggleGuide}
               checked={props.guideVisible} value={props.guideVisible ? '開' : '關'} />
@@ -732,9 +734,10 @@ export function CameraControls(
   const [dockHeight, setDockHeight] = useState(212);
   const compactHeader = useAndroidCameraLayout && !landscapePhoto && windowWidth - insets.left - insets.right < 390;
   const headerTop = insets.top + 6 + (props.noticeOffset ?? 0);
+  const {onCaptureHeaderBottom} = props;
   useEffect(() => {
-    props.onCaptureHeaderBottom?.(!landscapePhoto && useAndroidCameraLayout ? headerTop + headerHeight : 0);
-  }, [headerTop, headerHeight, landscapePhoto, useAndroidCameraLayout, props.onCaptureHeaderBottom]);
+    onCaptureHeaderBottom?.(!landscapePhoto && useAndroidCameraLayout ? headerTop + headerHeight : 0);
+  }, [headerTop, headerHeight, landscapePhoto, useAndroidCameraLayout, onCaptureHeaderBottom]);
   const adjustingOutline = props.silhouetteVisible && !props.silhouetteLocked;
   const landscapeAdjustingOutline = landscapePhoto && adjustingOutline;
   const outlineDisabled = props.isCapturing || props.isDetecting || Boolean(props.outlineMenuBlocked);

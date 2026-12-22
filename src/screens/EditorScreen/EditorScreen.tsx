@@ -16,7 +16,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {AccessibilityInfo, BackHandler, LayoutAnimation, Modal, PanResponder, PixelRatio, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useCanvasRef, BlurMask, Canvas, Circle, ColorMatrix, Group, FilterMode, Image as SkiaImage, ImageShader, Line, Mask, MipmapMode, Paint, Path, Rect, RoundedRect, RuntimeShader, Shader, Skia, useImage} from '@shopify/react-native-skia';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCcw, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
+import {ArrowUpDown, Bandage, Minimize2, Eraser, Eye, Focus, Heart, MoveDown, ScanFace, ScanLine, Smile, SunMoon, Blend, ChevronDown, ChevronUp, Contrast, Crop, Droplets, Ellipsis, FlipHorizontal2, Moon, Proportions, Redo2, RotateCw, SlidersHorizontal, Sparkles, Sun, SunDim, Thermometer, Undo2, WandSparkles, type LucideIcon} from 'lucide-react-native';
 import {useImageFaceDetector} from 'react-native-vision-camera-face-detector';
 import {selectPhotoFilter, darkCircleMatrix, orientedCropRect, positionedCropRect, repositionCropFromDisplayDrag, straightenCoverScale, cropAspectRatio, editMatrix, filterCategories, filters, fitAspectWithin, identity, initialAdjustments, initialGeometry, initialRetouch, localizedBrightnessMatrix, localizedRosyMatrix, type CropAspect, type FaceRegion, type HealSpot, type ManualBrushStroke, type ManualBrushTool, type ManualWarpStroke, type ManualWarpTool, type PhotoAdjustments, type PhotoGeometry, type RetouchPoint, type RetouchSettings, type SkinMask} from '../../filters';
 import {FilterStrip} from '../../components/Filters/FilterStrip';
@@ -820,7 +820,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       photo={cropPreview} viewport={{width: viewportWidth, height: previewHeight}}
       radius={cursorRadius} color={cursorColor} />}
     </View>
-    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={previewStrength}
+    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={filterIndex === 0 ? 1 : previewStrength}
       enabled={splitCompare} position={splitPosition} onToggle={() => setSplitCompare(value => !value)}
       onPosition={setSplitPosition} />}
     <View style={styles.historyRow}>

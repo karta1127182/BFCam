@@ -98,7 +98,7 @@ type Props = {
 
   isCapturing: boolean;
   isDetecting: boolean;
-  captureDelaySeconds: 0 | 3 | 10;
+  captureDelaySeconds?: 0 | 3 | 10;
 
   overlayOpacity: number;
 
@@ -131,7 +131,7 @@ type Props = {
   remoteRecording?: boolean;
   remoteCancelsCountdown?: boolean;
   remoteCancelDisabled?: boolean;
-  onCycleCaptureDelay: () => void;
+  onCycleCaptureDelay?: () => void;
 
   /**
    * 開始智慧構圖
@@ -744,8 +744,8 @@ export function CameraControls(
           <View style={[styles.settings, landscapePhoto && styles.landscapeSettings]}>
             {landscapePhoto && <CameraFormOption compact={landscapePhoto} label="相簿" icon={Images} onPress={props.onOpenLibrary}
               disabled={props.isCapturing || props.isDetecting} />}
-            <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
-              value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />
+            {props.onCycleCaptureDelay && <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
+              value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />}
             <CameraFormOption compact={landscapePhoto} label="構圖線" icon={Grid3X3} onPress={props.onToggleGuide}
               checked={props.guideVisible} value={props.guideVisible ? '開' : '關'} />
             <CameraFormOption compact={landscapePhoto} label="姿勢輪廓" icon={PersonStanding} onPress={props.onToggleSilhouette}

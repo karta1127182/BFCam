@@ -1,3 +1,4 @@
+import {useShutterDelay} from '../../hooks/useShutterDelay';
 import {loadFilterLibrary, rememberFilter, rememberStrength, selectCameraFilter} from '../../store/filterLibrary';
 import {FilmRecommendation, filmRowSpace} from '../../components/RecommendationPanel/FilmRecommendation';
 import {useFilmRecommendation} from '../../hooks/useFilmRecommendation';
@@ -507,12 +508,13 @@ export function CameraScreen() {
   }, [returnToPhotoMode, videoMode]);
   const video = useVideoRecording(videoOutput, captureLock, appActive && videoMode !== null && cameraReady,
     readyRef, finishVideoSave, finishVideoSaveFailure);
+  const {state: videoState, start: startVideo} = video;
   useEffect(() => {
     if (!appActive) recordFromShutter.current = false;
-    if (!recordFromShutter.current || !videoMode || !cameraReady || video.state !== 'idle') return;
+    if (!recordFromShutter.current || !videoMode || !cameraReady || videoState !== 'idle') return;
     recordFromShutter.current = false;
-    void video.start();
-  }, [appActive, cameraReady, videoMode, video.state, video.start]);
+    void startVideo();
+  }, [appActive, cameraReady, videoMode, videoState, startVideo]);
   const videoBusy = video.state !== 'idle' && video.state !== 'saveFailed';
   useEffect(() => {
     if (!videoTrackingAvailable && !videoBusy) setVideoTrackingAttached(false);
@@ -1118,6 +1120,12 @@ export function CameraScreen() {
     recoverCaptureError,
   ]);
 
+  const shutterDelay = useShutterDelay(
+    appActive && cameraReady && !remote && !videoMode && !pendingPhotoPath && !trial.plansVisible,
+    capture,
+  );
+  const {timer: manualTimer} = shutterDelay;
+
   const outlinePlacementReader = useRef<SilhouettePlacementReader | null>(null);
   const remoteOutlineWriter = useRef<SilhouettePlacementWriter | null>(null);
   const registerRemoteOutlineWriter = useCallback((writer: SilhouettePlacementWriter | null) => {
@@ -1177,7 +1185,7 @@ export function CameraScreen() {
           : score?.hint ?? '請依構圖參考線調整取景'
       : hint === '保持不動' ? (trackedFace && tracked.candidate === hint ? '構圖穩定，可以拍攝。' : '') : hint);
 
-    if (trackingFaces.length !== 1 || !androidSmartComposition || !autoCaptureEnabled || manualCapturePose ||
+    if (manualTimer.current !== null || trackingFaces.length !== 1 || !androidSmartComposition || !autoCaptureEnabled || manualCapturePose ||
       !silhouetteLocked || !appActive || !cameraReady || pendingPhotoPath || isCapturing ||
       isDetecting || recommendations.length || trial.plansVisible || !readyRef.current || captureLock.current ||
       !isAutoCaptureFrameReady(tracked, now, autoCaptureArmedAt.current, lastAutoCaptureAt.current)) {
@@ -1205,7 +1213,7 @@ export function CameraScreen() {
     autoCaptureArmedAt.current = Infinity;
     setAutoCaptureEnabled(false);
     void capture();
-  }, [filmScene, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
+  }, [manualTimer, filmScene, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
     isCapturing, isDetecting, liveGuidance, manualCapturePose, scoreDisplay, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
     smartCompositionActive, trial.plansVisible, videoGuides, videoMode, videoTrackingAvailable]);
 
@@ -1289,7 +1297,7 @@ export function CameraScreen() {
         setIsSavingEdit(false);
       }
     },
-    [closePhotoEditor, isSavingEdit, pendingPhotoPath, removeTemporaryJpeg, requireAccess, recordExport],
+    [closePhotoEditor, isSavingEdit, pendingPhotoPath, photoPicker, removeTemporaryJpeg, requireAccess, recordExport],
   );
 
   /**
@@ -1315,9 +1323,10 @@ export function CameraScreen() {
       if (!requireAccess(photoId)) return;
       editExportLock.current = true;
       setIsSharingEdit(true);
-
+      let outputPath: string | undefined;
+      let shared = false;
       try {
-        const outputPath =
+        outputPath =
           await saveEditedPhoto(
             pendingPhotoPath,
             edit,
@@ -1332,7 +1341,8 @@ export function CameraScreen() {
           type: 'image/jpeg',
           failOnCancel: false,
         });
-        if (result.success && !result.dismissedAction) {
+        shared = result.success && !result.dismissedAction;
+        if (shared) {
           try { await recordExport(photoId); }
           catch { Alert.alert('分享已完成', '體驗紀錄未能保存，請重新讀取紀錄後再輸出照片。'); }
         }
@@ -1342,11 +1352,17 @@ export function CameraScreen() {
           friendlyCameraError(error, '請稍後再試。'),
         );
       } finally {
+        if (outputPath && outputPath !== pendingPhotoPath) {
+          // A receiving app may open the URI after the chooser returns.
+          const temporary = outputPath;
+          if (shared) setTimeout(() => removeTemporaryJpeg(temporary), 10 * 60 * 1000);
+          else removeTemporaryJpeg(temporary);
+        }
         editExportLock.current = false;
         setIsSharingEdit(false);
       }
     },
-    [isSharingEdit, pendingPhotoPath, requireAccess, recordExport],
+    [isSharingEdit, pendingPhotoPath, requireAccess, recordExport, removeTemporaryJpeg],
   );
 
   /**
@@ -1788,12 +1804,12 @@ export function CameraScreen() {
     setAutoCaptureEnabled(enabled);
   };
 
-  const requestPhoto = async () => {
+  const requestPhoto = async (fromRemote = false) => {
     if (autoCaptureDeadline.current > 0) {
       changeAutoCapture(false);
       return;
     }
-    await capture();
+    if (readyRef.current && !captureLock.current) await shutterDelay.request(fromRemote);
   };
 
   const applyGuidedScene = (scene: GuidedScene, value: typeof pose) => {
@@ -2106,8 +2122,8 @@ export function CameraScreen() {
           followZoom={followZoom}
         />
 
-        {autoCountdown > 0 && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoCountdownOverlay]}>
-          <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{autoCountdown}</Text>
+        {(autoCountdown > 0 || shutterDelay.remaining > 0) && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoCountdownOverlay]}>
+          <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{shutterDelay.remaining || autoCountdown}</Text>
         </View>}
 
         {showFilms && <FilmRecommendation films={films} bottom={filmBottom} onPreview={setFilmPreview}
@@ -2326,7 +2342,9 @@ export function CameraScreen() {
           clearSmartComposition
         }
 
-        onCapture={requestPhoto}
+        onCapture={() => requestPhoto()}
+        captureDelaySeconds={shutterDelay.seconds}
+        onCycleCaptureDelay={shutterDelay.cycle}
         onVideoMode={() => void openVideoMode()}
         onLongPressShutter={() => {
           if (autoCountdown === 0) void openVideoMode(true);
@@ -2431,7 +2449,9 @@ export function CameraScreen() {
       active={Platform.OS === 'android'}
       guides={guideVisible && !foodComposition ? (smartCompositionActive ? baseTemplate : template).guides : []}
       readOutline={readRemoteOutline}
+      onViewerLost={shutterDelay.cancelRemote}
       cameraState={{
+        delay: shutterDelay.seconds,
         edge: showEdgeGuide && !remoteCapturePaused ? {alignment: edgeAlignment ?? null, brightness: lineGuide.brightness} : undefined,
         autoShutter: !videoMode && !remoteCapturePaused && !manualCapturePose ? autoCaptureEnabled : undefined,
         autoShutterPriority: true,
@@ -2473,6 +2493,7 @@ export function CameraScreen() {
         }
         if (videoMode) return;
         if (action === 'auto-shutter-on') changeAutoCapture(true);
+        else if (action === 'delay') shutterDelay.cycle();
         else if (action === 'guides') setGuideVisible(value => !value);
         else if (action === 'outline') setSilhouetteVisible(value => !value);
         else if (action === 'next-guide') selectTemplate((templateIndex + 1) % compositionTemplates.length);
@@ -2551,7 +2572,7 @@ export function CameraScreen() {
       }}
       sample={remoteCapturePaused ? samplePausedPreview : sampleRemoteHostPreview}
       capture={async () => {
-        if (!remoteCapturePaused && !videoMode) await requestPhoto();
+        if (!remoteCapturePaused && !videoMode) await requestPhoto(true);
       }}
     >
       {remoteAction => <>

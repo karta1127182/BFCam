@@ -18,7 +18,7 @@ type RemoteCameraModule = RemoteViewerTransport & {
 
 export const remoteCamera = NativeModules.BFCamRemoteCamera as RemoteCameraModule | undefined;
 
-export function RemoteCamera({active: enabled, children, scannerAction, viewing, sample, capture, guides, readOutline, cameraState, onAdjustment}: {
+export function RemoteCamera({active: enabled, children, scannerAction, viewing, sample, capture, onViewerLost, guides, readOutline, cameraState, onAdjustment}: {
   active: boolean;
   children: (action: React.ReactNode) => React.ReactNode;
   scannerAction: React.ReactNode;
@@ -29,6 +29,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
   onAdjustment: (action: Exclude<RemoteAction, 'shutter'>) => void;
   sample: () => Promise<{jpeg: string; zoom: number | null} | null>;
   capture: () => Promise<void>;
+  onViewerLost?: () => void;
 }) {
   const [inBackground, setInBackground] = useState(AppState.currentState === 'background');
   const active = enabled && !inBackground;
@@ -45,8 +46,8 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
   const generation = useRef(0);
   const guideData = useRef('[]');
   useEffect(() => {guideData.current = JSON.stringify(guides);}, [guides]);
-  const callbacks = useRef({sample, capture, readOutline, cameraState, onAdjustment});
-  callbacks.current = {sample, capture, readOutline, cameraState, onAdjustment};
+  const callbacks = useRef({sample, capture, onViewerLost, readOutline, cameraState, onAdjustment});
+  callbacks.current = {sample, capture, onViewerLost, readOutline, cameraState, onAdjustment};
 
   useEffect(() => {
     if (!active) {
@@ -79,6 +80,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
       try {
         const requested = await camera.hasRecentFrameRequest?.() ?? true;
         if (stopped || current !== generation.current) return;
+        if (!requested) callbacks.current.onViewerLost?.();
         const frame = requested ? await callbacks.current.sample().catch(() => null) : null;
         if (stopped || current !== generation.current) return;
         const state = callbacks.current.cameraState;
@@ -103,6 +105,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
       stopped = true;
       clearTimeout(next);
       immediateEvents.remove();
+      callbacks.current.onViewerLost?.();
     };
   }, [active, pairing]);
 

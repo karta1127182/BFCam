@@ -18,6 +18,8 @@ export function remoteCameraControlProps(
     remoteCancelsCountdown: cancellingCountdown,
     remoteCancelDisabled: !autoShutterReady,
     remoteControl: true,
+    captureDelaySeconds: camera?.delay,
+    onCycleCaptureDelay: camera?.delay == null ? undefined : () => send('delay'),
     cameraReady: ready,
     cameraError: '',
     onRetryCamera: undefined,

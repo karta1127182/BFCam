@@ -875,7 +875,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       photo={cropPreview} viewport={{width: viewportWidth, height: previewHeight}}
       radius={cursorRadius} color={cursorColor} />}
     </View>
-    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={previewStrength}
+    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={filterIndex === 0 ? 1 : previewStrength}
       enabled={splitCompare} position={splitPosition} onToggle={() => setSplitCompare(value => !value)}
       onPosition={setSplitPosition} />}
     <View style={styles.compareRow}>

@@ -3,7 +3,6 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import {
   NativeModules,
   Text as NativeText,
-  TextInput as NativeTextInput,
 } from 'react-native';
 import { Text, Pressable, TextInput, Alert } from '../src/i18n/components';
 import { Alert as NativeAlert } from 'react-native';
