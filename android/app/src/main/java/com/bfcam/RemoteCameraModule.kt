@@ -363,7 +363,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
 
   private companion object {
     val ACTIONS = setOf("shutter", "auto-shutter-on", "auto-shutter-off", "video-start", "video-stop", "guides", "outline", "next-guide", "mirror-outline", "flip", "ultrawide", "telephoto", "flash", "smart", "opacity", "follow", "mirror-guide", "reset-outline", "rotate-left", "rotate-right", "delay", "smart-dismiss", "smart-back", "smart-retry")
-    val PARAMETERIZED_ACTION = Regex("(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|zoom/[0-9]{1,3}(?:\\.[0-9]{1,4})?|focus/[01](?:\\.[0-9]{1,4})?/[01](?:\\.[0-9]{1,4})?|placement/(?:[01](?:\\.[0-9]{1,4})?/){2}[0-2](?:\\.[0-9]{1,4})?)")
+    val PARAMETERIZED_ACTION = Regex("(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|fill/[0-3]|lamp/[0-3]|zoom/[0-9]{1,3}(?:\\.[0-9]{1,4})?|focus/[01](?:\\.[0-9]{1,4})?/[01](?:\\.[0-9]{1,4})?|placement/(?:[01](?:\\.[0-9]{1,4})?/){2}[0-2](?:\\.[0-9]{1,4})?)")
     val CANCEL_ACTION = Regex("auto-shutter-off(?:/[a-z0-9]{8,40})?")
     fun isCancelAction(action: String) = CANCEL_ACTION.matches(action)
     fun isAction(action: String) = action in ACTIONS || isCancelAction(action) || PARAMETERIZED_ACTION.matches(action)

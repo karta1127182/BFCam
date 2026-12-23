@@ -6,7 +6,7 @@ import {colors, radii} from '../../theme';
 
 type Props = {
   onHeightChange?: (height: number) => void;
-  score: CompositionScore | null; showPending?: boolean; top?: number};
+  score: Pick<CompositionScore, 'total'> | null; showPending?: boolean; top?: number};
 
 export function CompositionScoreBadge({onHeightChange, score, showPending, top}: Props) {
   const value = score?.total;

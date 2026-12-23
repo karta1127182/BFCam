@@ -1,3 +1,6 @@
+import {CompositionScoreBadge} from '../src/components/CompositionScoreBadge/CompositionScoreBadge';
+import {createRemoteGuidance} from '../src/components/RemoteCamera/remoteGuidance';
+import {createRemoteGuidance as iosGuidance} from '../apps/BFCamExpo/src/components/RemoteCamera/remoteGuidance';
 import {CompositionEdgeGuide} from "../src/components/CompositionEdgeGuide/CompositionEdgeGuide";
 import {recommendationRevision} from '../src/components/RemoteCamera/remoteRecommendations';
 import {bytesToBase64} from '../src/utils/base64';
@@ -44,18 +47,24 @@ test('keeps the last decoded scan image visible until its replacement loads', as
   const transport = {scanFrame: jest.fn().mockResolvedValue(null), requestRemote: jest.fn()};
   let renderer: ReactTestRenderer | undefined;
   const session = createRemoteCameraSession();
+  const onScanningChange = jest.fn();
+  const onScanFocus = jest.fn();
   const images = () => renderer!.root.findAllByType(Image);
   const visibleFrames = () => images().filter(image => StyleSheet.flatten(image.props.style).opacity !== 0)
     .map(image => image.props.source.uri.split(',')[1]);
 
   try {
-    await act(async () => {renderer = create(<OriginalCameraHarness session={session} transport={transport} sample={sample} />);});
+    await act(async () => {renderer = create(<OriginalCameraHarness onScanFocus={onScanFocus} onScanningChange={onScanningChange} session={session} transport={transport} sample={sample} />);});
     await act(async () => {
       renderer!.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === '連接拍攝手機')!.props.onPress();
     });
+    expect(onScanningChange).toHaveBeenLastCalledWith(true);
     const scannerProvider = renderer!.root.findByType(Modal).findByType(SafeAreaProvider);
     const screen = scannerProvider.findAll(node => node.props.edges?.includes('bottom'))[0];
     expect(screen.props.edges).toEqual(['top', 'bottom', 'left', 'right']);
+    const focus = screen.findAllByType(Pressable).find(node => node.props.accessibilityLabel === '重新對焦');
+    await act(async () => focus!.props.onPress());
+    expect(onScanFocus).toHaveBeenCalledTimes(1);
     const monitor = screen.findAll(node => typeof node.props.onLayout === 'function')[0];
     await act(async () => monitor.props.onLayout({nativeEvent: {layout: {width: 600, height: 124}}}));
     const target = screen.findAll(node => StyleSheet.flatten(node.props.style)?.borderColor === '#ffce70')[0];
@@ -79,6 +88,7 @@ test('keeps the last decoded scan image visible until its replacement loads', as
     const closeButton = screen.findAllByType(Pressable)
       .find(button => button.findAllByType(Text).some(label => label.props.children === '關閉'));
     await act(async () => {closeButton!.props.onPress();});
+    expect(onScanningChange.mock.calls).toEqual([[true], [false]]);
     expect(renderer!.root.findByType(Modal).props.visible).toBe(false);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
@@ -139,6 +149,7 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
   jest.useFakeTimers();
   const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
   const cameraState = {
+    faceFill: {enabled: true, level: 2}, lamp: {enabled: false, level: 1}, lampAdjustable: true,
     remoteVideo: 'available',
     template: 'centered', templateIds: ['centered', 'diagonal'], facing: 'back',
     zoom: 1, minZoom: 1, maxZoom: 6, zoomOptions: [1, 2, 3], ultraWide: true, telephoto: true, focusSupported: true,
@@ -171,6 +182,12 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
     expect(renderer!.root.findAllByType(Pressable).some(node => node.props.accessibilityLabel === '中斷遠端拍攝')).toBe(true);
     const controls = () => renderer!.root.findByType(CameraControls).props;
     expect(controls().remoteControl).toBe(true);
+    expect(controls().faceFill).toEqual(cameraState.faceFill);
+    await act(async () => controls().onFaceFill(3));
+    await act(async () => controls().onFaceFill(0));
+    expect(controls().lampAdjustable).toBe(true);
+    await act(async () => controls().onLamp(2));
+    await act(async () => controls().onLamp(0));
     await act(async () => {
       const monitor = renderer!.root.findAllByType(View).find(node => node.props.onMoveShouldSetResponder)!;
       monitor.props.onLayout({nativeEvent: {layout: {width: 320, height: 600}}});
@@ -203,6 +220,7 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
     expect(controls().remoteRecording).toBe(true);
     await act(async () => controls().onCapture());
     expect(transport.requestRemote.mock.calls.filter(([, action]) => action !== 'frame')).toEqual([
+      [pairing, 'fill/3'], [pairing, 'fill/0'], [pairing, 'lamp/2'], [pairing, 'lamp/0'],
       [pairing, 'focus/0.25/0.75'], [pairing, 'flip'], [pairing, 'ultrawide'], [pairing, 'telephoto'], [pairing, 'zoom/5'], [pairing, 'zoom/2'],
       [pairing, 'template/diagonal'], [pairing, 'rotate-left'], [pairing, 'shutter'],
       [pairing, 'video-start'], [pairing, 'video-stop'],
@@ -508,7 +526,7 @@ test('remote edge guidance follows decoded frames, clears stale cues and gives o
   const onAligned = jest.fn();
   const brightness = {left: 'warm', right: 'bright', up: 'dark', down: 'dark'};
   const state = {template: 'centered', templateIds: ['centered'], zoom: 1, zoomOptions: [1],
-    facing: 'back', smart: true, edge: {brightness, alignment: {direction: 'farther', strength: .8}} as unknown};
+    facing: 'back', smart: true, edge: {brightness, score: 67, alignment: {direction: 'farther', strength: .8}} as unknown};
   let status = 200;
   const transport = {
     scanFrame: jest.fn().mockResolvedValue('bfcam-remote://192.168.1.10:30000/#' + 'b'.repeat(32)),
@@ -533,13 +551,28 @@ test('remote edge guidance follows decoded frames, clears stale cues and gives o
     await act(async () => tree.root.findAllByType(View).find(n => n.props.onMoveShouldSetResponder)!.props.onLayout(layout));
     await act(async () => guide().find(n => n.props.pointerEvents === 'none' && !!n.props.onLayout).props.onLayout(layout));
     expect(guide().props).toMatchObject({visible: true, brightness, alignment: {direction: 'farther'}});
-    state.edge = {brightness, alignment: {direction: 'aligned', strength: 0}};
+    const badge = () => tree.root.findByType(CompositionScoreBadge).props;
+    expect(badge().score.total).toBe(67);
+    state.edge = {brightness, score: 96, alignment: {direction: 'aligned', strength: 0}};
     await tick();
-    expect(guide().props.visible).toBe(false);
+    expect(guide().props.visible).toBe(true);
+    expect(guide().props.alignment.direction).toBe('farther');
+    expect(badge().score.total).toBe(67);
     expect(onAligned).not.toHaveBeenCalled();
     await decode();
     await tick();
     await decode();
+    expect(onAligned).toHaveBeenCalledTimes(1);
+    expect(badge().score.total).toBe(96);
+    for (const score of [0, null, 101, -1, '82', undefined]) {
+      state.edge = {brightness, score, alignment: {direction: 'aligned', strength: 0}};
+      await tick();
+      await decode();
+      if (score === 0) expect(badge().score.total).toBe(0);
+      else if (score === null) expect(badge().score).toBeNull();
+      else expect(tree.root.findAllByType(CompositionScoreBadge)).toHaveLength(0);
+      expect(guide().props.visible).toBe(true);
+    }
     expect(onAligned).toHaveBeenCalledTimes(1);
     status = 204;
     await tick();
@@ -605,4 +638,26 @@ test('keeps a paused host, recovers from a brief outage and exits a stalled remo
     await act(async () => tree?.unmount());
     jest.useRealTimers();
   }
+});
+
+
+describe.each([createRemoteGuidance, iosGuidance])('remote composition stability', createGuide => {
+  it('holds a single direction glitch and short misses, then switches or clears', () => {
+    const stabilize = createGuide();
+    const brightness = {left: 'warm', right: 'bright', up: 'dark', down: 'dark'} as const;
+    const aligned = {brightness, alignment: {direction: 'aligned', strength: 0}, score: 92} as const;
+    const left = {brightness, alignment: {direction: 'left', strength: .5}, score: 64} as const;
+    const lost = {brightness, alignment: null, score: null};
+    expect(stabilize(aligned, 'a', 0)).toBe(aligned);
+    expect(stabilize(left, 'a', 85)).toBe(aligned);
+    expect(stabilize(aligned, 'a', 170)).toBe(aligned);
+    expect(stabilize(lost, 'a', 255)).toBe(aligned);
+    expect(stabilize(lost, 'a', 340)).toBe(aligned);
+    expect(stabilize(lost, 'a', 480)).toBe(lost);
+    expect(stabilize(left, 'b', 490)).toBe(left);
+    expect(stabilize(aligned, 'b', 575)).toBe(left);
+    expect(stabilize(aligned, 'b', 660)).toBe(aligned);
+    expect(stabilize(undefined, 'b', 700)).toBeUndefined();
+    expect(stabilize(left, 'b', 710)).toBe(left);
+  });
 });

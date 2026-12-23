@@ -187,7 +187,85 @@ export function decodeLighting(packet: number[], mirror: boolean) {
 const distance = (a: MeterPoint, b: MeterPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 const center = {x: .5, y: .5};
 
-export function createLightingTracker(tap?: MeterPoint) {
+// Native metering already handles ordinary lighting. Correct only persistent
+// extremes on the tracked face, one bounded step at a time.
+export function createFaceExposure(publish: (steps: number) => void, limit = 3, lamp?: (level: 0 | 1 | 2 | 3) => void, lampLimit = 1) {
+  let lit: 0 | 1 | 2 | 3 = 0;
+  let blocked = false;
+  let darkSince = Infinity;
+  let settleUntil = -Infinity;
+  let brightFrames = 0;
+  function switchLamp(on: 0 | 1 | 2 | 3, time: number) {
+    lit = on;
+    lamp?.(on);
+    if (steps) publish(0);
+    steps = previous = brightFrames = 0;
+    darkSince = Infinity;
+    settleUntil = time + 800;
+  }
+  let steps = 0;
+  let previous = 0;
+  let lastChange = -Infinity;
+  let lastFace = -Infinity;
+  const reset = () => {
+    if (steps) publish(0);
+    blocked = false;
+    if (lit) lamp?.(0);
+    lit = 0;
+    brightFrames = 0;
+    darkSince = Infinity;
+    settleUntil = -Infinity;
+    steps = previous = 0;
+    lastChange = lastFace = -Infinity;
+  };
+  function observe(cheeks: number[] | undefined, time: number, quality: number) {
+    if (!cheeks || quality < .65) {
+      previous = 0;
+      darkSince = Infinity;
+      brightFrames = 0;
+      if (time - lastFace >= 700) reset();
+      return;
+    }
+    if (time <= lastFace) return;
+    if (time - lastFace > 700) reset();
+    lastFace = time;
+    const left = histogram(cheeks);
+    const right = histogram(cheeks, size);
+    const mid = (left.p50 + right.p50) / 2;
+    const dark = mid < .33 && Math.max(left.p50, right.p50) < .46;
+    const bright = mid > .72 || (mid > .62 && Math.max(left.bright, right.bright) > .15);
+    if (time < settleUntil) return;
+    // After clipping, suppress upward lamp changes for the rest of this face track.
+    if (lamp) {
+      if (!blocked && lit < lampLimit && dark) {
+        darkSince = Math.min(darkSince, time);
+        if (time - darkSince >= 400) switchLamp(lit === 0 ? 1 : lit === 1 ? 2 : 3, time);
+        previous = 0;
+        return;
+      }
+      darkSince = Infinity;
+      brightFrames = lit && bright ? brightFrames + 1 : 0;
+      if (brightFrames >= 2) {
+        blocked = true;
+        switchLamp(lit === 3 ? 2 : lit === 2 ? 1 : 0, time);
+        return;
+      }
+      if (brightFrames) return;
+    }
+    const direction = bright ? -1 : dark ? 1 :
+      steps > 0 && mid > .55 ? -1 : steps < 0 && mid < .46 ? 1 : 0;
+    if (direction && previous === direction && time - lastChange >= 600) {
+      const next = Math.max(-limit, Math.min(limit, steps + direction));
+      if (next !== steps) publish(next);
+      steps = next;
+      lastChange = time;
+      previous = 0;
+    } else previous = direction;
+  }
+  return {observe, reset};
+}
+
+export function createLightingTracker(tap?: MeterPoint, exposure?: ReturnType<typeof createFaceExposure>) {
   let guide = createGuide();
   let previous: Candidate | undefined;
   let pending: Candidate | undefined;
@@ -217,14 +295,19 @@ export function createLightingTracker(tap?: MeterPoint) {
       if (timestamp - since < 500) {
         const current = previous;
         best = faces.find(face => distance(current, face) < .12);
-        if (!best) return 'unknown';
+        if (!best) {
+          exposure?.observe(undefined, timestamp, quality);
+          return 'unknown';
+        }
       } else {
+        exposure?.reset();
         guide = createGuide();
         pending = undefined;
       }
     } else {
       pending = undefined;
     }
+    exposure?.observe(best?.cheeks, timestamp, quality);
     previous = best;
     if (hits.length && best) pinned = best;
     if (!best) return guide([...scene, ...Array(134).fill(0)], timestamp, quality);

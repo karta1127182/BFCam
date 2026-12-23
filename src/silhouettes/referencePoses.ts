@@ -1,9 +1,12 @@
+import {studioPeople} from './studioPoses';
+import {coupleHalves} from './coupleHalf';
+import {squatOutlines} from './squatOutlines';
 import type {ImageSourcePropType} from 'react-native';
 import type {PoseSceneId} from './poseScenes';
 import {shootingReferencePoses} from './shootingReferencePoses';
 
-export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影'
-  | '耳環' | '帽子' | '包包' | '眼鏡' | '項鍊' | '手錶';
+export type ReferencePoseGroup = '對鏡拍' | '蹲姿' | '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影'
+  | '耳環' | '帽子' | '包包' | '眼鏡' | '項鍊' | '手錶' | '圍巾';
 export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'group' | 'pet' | 'person';
 
 export type ReferencePoseGuide = {
@@ -19,6 +22,15 @@ export type ReferencePoseGuide = {
 const pose = (id: string, name: string, subject: ReferencePoseSubject, group: ReferencePoseGroup, source: ImageSourcePropType, mirrorSelfie = false, redOnly = false, guide?: ReferencePoseGuide) => ({id, name, subject, group, source, mirrorSelfie, redOnly, guide});
 
 export const referencePoses = [
+  pose('ref-squat-relaxed', '男生自然蹲姿', 'male', '蹲姿', require('../assets/poses/redrawn/squat-relaxed.png'), false, true, {
+    width: .93, height: .79, centerInFrame: true,
+    scenes: ['street', 'home'],
+    steps: [
+      '雙腳分開踩穩，側身蹲下。',
+      '前臂自然靠在膝蓋上，手掌放鬆。',
+      '臉轉向鏡頭，取景時保留頭頂和鞋底。',
+    ],
+  }),
   pose('ref-male-selfie-collar', '男生整理衣領自拍', 'male', '站姿', require('../assets/poses/redrawn/male-selfie-collar.png'), false, true, {
     width: .72, height: .59,
     centerInFrame: true,
@@ -455,7 +467,16 @@ export const referencePoses = [
   pose('ref-male-b-16', '男生方台側坐姿', 'male', '坐姿', require('../assets/poses/male-guide-b-16.png')),
   pose('ref-male-b-17', '男生回身插袋站姿', 'male', '站姿', require('../assets/poses/male-guide-b-17.png')),
   pose('ref-male-b-18', '男生方台抬膝側坐姿', 'male', '坐姿', require('../assets/poses/male-guide-b-18.png')),
+  ...coupleHalves.map(item => pose(item.id, item.name, 'couple', '情侶', item.source, false, true, {
+    width: .91, height: .86, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['date', 'home', 'street'], steps: item.steps,
+  })),
   ...shootingReferencePoses,
+  ...studioPeople,
+  ...squatOutlines.map(item => pose(item.id, item.name, item.subject, '蹲姿', item.source, false, true, {
+    width: .86, height: .82, centerInFrame: true, scenes: ['street', 'home'],
+    steps: ['雙腳分開踩穩，慢慢蹲下。', item.hint, '讓頭頂和鞋底都留在畫面內。'],
+  })),
 ] as const;
 
 export type ReferencePoseId = typeof referencePoses[number]['id'];
@@ -472,3 +493,25 @@ export function isReferencePose(id: string): id is ReferencePoseId {
 export function isManualCaptureReference(id: string) {
   return getReferencePose(id)?.guide?.manualCaptureOnly === true;
 }
+
+// Keep saved choices readable, but retire redundant artwork from browsing and suggestions.
+export const retiredPoseIds = new Set([
+  'ref-final-36', // 情侶床邊靠肩
+  'ref-final-37', // 情侶站立抱起
+  'ref-couple-guide-16', // 情侶側靠肩胸前手勢
+  'ref-mixed-13', // 情侶側身抬腿相擁
+  'ref-single-guide-07', // 女生地面屈膝後撐
+  'ref-female-b-05', // 女生跪坐側身姿勢
+  'ref-final-27', // 女生正面交疊手勢
+  'ref-mixed-04', // 女生側背自拍站姿
+  'ref-six-02', // 女生雙手框身站姿
+  'ref-female-a-07', // 女生側躺托臉趴姿
+  'ref-female-b-08', // 女生地面側躺姿勢
+  'ref-four-03', // 男生方椅前傾坐姿
+  'ref-male-b-05', // 男生方台前傾坐姿
+  'ref-male-b-06', // 男生方台抬膝坐姿
+  'ref-mixed-06', // 男生抱胸站姿
+  'ref-male-a-09', // 男生肩背包仰身站姿
+  'ref-male-b-02', // 男生仰頭插袋站姿
+  'ref-male-b-04', // 男生抱臂交叉腿站姿
+]);

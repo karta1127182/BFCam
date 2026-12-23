@@ -8,12 +8,17 @@ import {fallbackCameraCapabilities, parseCameraCapabilities, type BFCamCamera, t
 
 export type ZoomCapabilities = CameraCapabilities;
 type Props = {
+  lampLevel?: 0 | 1 | 2 | 3;
+  onLampError?: () => void;
+  scanning?: boolean;
+  scanFocus?: number;
+
   mode?: 'picture' | 'video';
   mute?: boolean;
   videoQuality?: VideoQuality;
   remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>;
   cameraRef: React.RefObject<CameraView | null>;
-  onMetering?: (x?: number, y?: number) => void;
+  faceExposureSteps?: number; onManualExposure?: () => void; onMetering?: (x?: number, y?: number) => void;
   onConfigured: () => void;
   onStopped: () => void;
   onError: (error: Error) => void;
@@ -27,7 +32,7 @@ type Props = {
   previewFilterMatrix: number[];
 };
 
-export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
+export function CameraPreview({lampLevel = 0, onLampError, scanning = false, scanFocus = 0, faceExposureSteps = 0, onManualExposure, onMetering, cameraRef, remoteFocusRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
   const [cameraStarted, setCameraStarted] = useState(false);
   const [capabilities, setCapabilities] = useState(fallbackCameraCapabilities);
   const [expoZoom, setExpoZoom] = useState(0);
@@ -50,6 +55,15 @@ export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigur
       finally {exposureBusy.current=false;}
     })();
   }, [cameraRef]);
+  const appliedSteps = useRef(0);
+  useEffect(() => {
+    if (!cameraStarted || !isActive || meteringLocked || faceExposureSteps === appliedSteps.current) return;
+    const low = capabilities.minimumExposure ?? 0;
+    const high = capabilities.maximumExposure ?? 0;
+    if (high <= low) return;
+    appliedSteps.current = faceExposureSteps;
+    applyExposure(Math.max(low, Math.min(high, exposure + faceExposureSteps / 3)));
+  }, [cameraStarted, isActive, meteringLocked, capabilities, applyExposure, exposure, faceExposureSteps]);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusRequest = useRef(0);
   const layout = useRef({width: 0, height: 0});
@@ -71,7 +85,7 @@ export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigur
     if (Platform.OS !== 'ios' || !cameraStarted || !isActive) return;
     let current = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const filtered = previewFilterMatrix.length > 0;
+    const filtered = !scanning && previewFilterMatrix.length > 0;
     const camera = cameraRef.current;
     if (!camera) return;
 
@@ -79,7 +93,7 @@ export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigur
     const apply = async (attempt: number) => {
       let applied = false;
       try {
-        applied = await camera.setBFCamPreviewFilterAsync(previewFilterMatrix);
+        applied = await camera.setBFCamPreviewFilterAsync(scanning ? [] : previewFilterMatrix);
       } catch {
         // The native session can temporarily reject updates while starting.
       }
@@ -95,7 +109,7 @@ export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigur
       current = false;
       if (retry !== undefined) clearTimeout(retry);
     };
-  }, [cameraRef, cameraStarted, isActive, position, previewFilterMatrix, selectedLens]);
+  }, [cameraRef, cameraStarted, isActive, position, previewFilterMatrix, scanning, selectedLens]);
 
   const syncZoom = useCallback((value: number) => {
     if (!cameraStarted) return;
@@ -134,18 +148,18 @@ export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigur
       }
       if (__DEV__) console.info('[BFCam camera capabilities]', next);
       setCapabilities(next);
-      onZoomCapabilities(next);
+      if (!scanning) onZoomCapabilities(next);
       setCameraStarted(true);
       onConfigured();
     } catch {
       if (!mounted.current) return;
       if (selectedLens) {onError(new Error('無法讀取所選鏡頭的能力。')); return;}
       setCapabilities(fallbackCameraCapabilities);
-      onZoomCapabilities(fallbackCameraCapabilities);
+      if (!scanning) onZoomCapabilities(fallbackCameraCapabilities);
       setCameraStarted(true);
       onConfigured();
     }
-  }, [cameraRef, onConfigured, onZoomCapabilities, onError, selectedLens]);
+  }, [cameraRef, onConfigured, onZoomCapabilities, onError, scanning, selectedLens]);
 
   useEffect(() => {
     if (!isActive) {
@@ -158,6 +172,38 @@ export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigur
     }
   }, [isActive, onStopped]);
 
+  const usingAutoLamp = cameraStarted && isActive && !torchEnabled && !!lampLevel && !scanning;
+  useEffect(() => {
+    const camera = cameraRef.current;
+    if (!camera || !usingAutoLamp) return;
+    return () => { camera.torchBFCamAsync(0).catch(() => undefined); };
+  }, [cameraRef, usingAutoLamp]);
+  useEffect(() => {
+    const camera = cameraRef.current;
+    if (!camera || !cameraStarted || !isActive || torchEnabled || !lampLevel || scanning) return;
+    let current = true;
+    const failed = () => {if (current) onLampError?.();};
+    camera.torchBFCamAsync([0, .15, .35, .65][lampLevel]).then(ok => {
+      if (!ok) failed();
+    }).catch(failed);
+    return () => {
+      current = false;
+    };
+  }, [cameraRef, cameraStarted, isActive, lampLevel, onLampError, scanning, torchEnabled]);
+  // Run a single focus sweep on entry or tap, then track continuously.
+  // Dispose both timers before the regular camera can receive a scan request.
+  useEffect(() => {
+    if (!scanning || !cameraStarted || !isActive || !capabilities.focusSupported) return;
+    const focus = (continuous: boolean) => {
+      const camera = cameraRef.current;
+      if (!camera) return;
+      const request = continuous ? camera.focusBFCamAsync?.(.5, .5) : camera.lockBFCamAsync(.5, .5, true);
+      request?.catch(() => undefined);
+    };
+    const first = setTimeout(() => focus(false), 150);
+    const retry = setTimeout(() => focus(true), 1050);
+    return () => {clearTimeout(first); clearTimeout(retry);};
+  }, [scanFocus, scanning, cameraStarted, isActive, cameraRef, capabilities.focusSupported]);
   const focusAt = useCallback((x: number, y: number) => {
     if (!cameraStarted) return;
     if (focusTimer.current) clearTimeout(focusTimer.current);
@@ -203,14 +249,19 @@ export function CameraPreview({onMetering, cameraRef, remoteFocusRef, onConfigur
     }).catch(() => {if(mounted.current)setFocusMessage('無法鎖定對焦與曝光。');});
   }), [cameraRef,cameraStarted,capabilities.focusSupported,onMetering]);
   const exposureGesture = useMemo(() => Gesture.Pan().minPointers(1).maxPointers(1).minDistance(12).runOnJS(true)
-    .onStart(() => {exposureStart.current=exposure; onMetering?.();})
+    .onStart(() => {
+      exposureStart.current = exposure + appliedSteps.current / 3;
+      appliedSteps.current = 0;
+      onManualExposure?.();
+      onMetering?.();
+    })
     .onUpdate(event => {
       if(!cameraStarted || !isActive) return;
       const low=capabilities.minimumExposure??0, high=capabilities.maximumExposure??0;
       if(high<=low)return;
       const next=Math.max(low,Math.min(high,exposureStart.current-event.translationY/120));
       setExposure(next); applyExposure(next);
-    }), [applyExposure,cameraStarted,isActive,capabilities,exposure,onMetering]);
+    }), [applyExposure,cameraStarted,isActive,capabilities,exposure,onMetering,onManualExposure]);
   const focusGesture=useMemo(()=>Gesture.Exclusive(lockGesture,tapGesture),[lockGesture,tapGesture]);
   const cameraGesture=useMemo(()=>Gesture.Simultaneous(pinchGesture,focusGesture,exposureGesture),[pinchGesture,focusGesture,exposureGesture]);
 

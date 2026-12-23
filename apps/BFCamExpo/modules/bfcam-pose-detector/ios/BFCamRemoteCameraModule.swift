@@ -142,7 +142,7 @@ private func isCancelAction(_ action: String) -> Bool {
 
 private func isRemoteAction(_ action: String) -> Bool {
   remoteActions.contains(action) || isCancelAction(action) || action.range(
-    of: #"^(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|zoom/[0-9]{1,3}(?:\.[0-9]{1,4})?|focus/[01](?:\.[0-9]{1,4})?/[01](?:\.[0-9]{1,4})?|placement/(?:[01](?:\.[0-9]{1,4})?/){2}[0-2](?:\.[0-9]{1,4})?)$"#,
+    of: #"^(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|fill/[0-3]|lamp/[0-3]|zoom/[0-9]{1,3}(?:\.[0-9]{1,4})?|focus/[01](?:\.[0-9]{1,4})?/[01](?:\.[0-9]{1,4})?|placement/(?:[01](?:\.[0-9]{1,4})?/){2}[0-2](?:\.[0-9]{1,4})?)$"#,
     options: .regularExpression
   ) != nil
 }

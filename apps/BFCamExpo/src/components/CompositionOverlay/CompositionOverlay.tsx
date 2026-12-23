@@ -41,7 +41,7 @@ export function CompositionOverlay(props: Props) {
   const score = scoreFaceComposition(props.detectedFaces, props.template);
 
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={onLayout}>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.preview]} onLayout={onLayout}>
       {props.guidesVisible && <GuideRenderer guides={props.template.guides} />}
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
       <CompositionScoreBadge score={props.showScore === false ? null : score} />
@@ -64,3 +64,5 @@ export function CompositionOverlay(props: Props) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({preview: {overflow: 'hidden'}});

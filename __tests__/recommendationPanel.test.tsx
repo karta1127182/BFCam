@@ -1,7 +1,8 @@
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
-import {Pressable} from '../src/i18n/components';
-import {ScrollView, StyleSheet} from 'react-native';
+import {Pressable, Text} from '../src/i18n/components';
+import {FlatList, ScrollView, StyleSheet} from 'react-native';
+import {OtherPoseBrowser} from '../src/components/RecommendationPanel/OtherPoseBrowser';
 import {RecommendationPanel} from '../src/components/RecommendationPanel/RecommendationPanel';
 import {suggestedCompositionPoses} from '../src/templates/poseSuggestions';
 
@@ -58,6 +59,39 @@ test('landscape asks for a composition before offering a pose, including an empt
     await act(async () => {button(pose.name)!.props.onPress();});
     expect(props.onSelectPose).toHaveBeenCalledWith(pose.id);
     expect(button('只用構圖線')).toBeUndefined();
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+  }
+});
+
+test('other poses resets accessory and dining filters when switching categories', async () => {
+  let renderer: ReactTestRenderer | undefined;
+  const tab = (label: string) => renderer!.root.findAllByType(Pressable).find(node =>
+    node.findAllByType(Text).some(t => t.props.children === label));
+  const press = async (label: string) => {
+    await act(async () => {tab(label)!.props.onPress();});
+  };
+  const data = () => renderer!.root.findByType(FlatList).props.data;
+  try {
+    await act(async () => {renderer = create(<OtherPoseBrowser onSelect={jest.fn()} />);});
+    expect(tab('配件')).toBeUndefined();
+    await press('男');
+    await press('配件');
+    expect(data()).toHaveLength(52);
+    await press('耳環');
+    expect(data()).toHaveLength(2);
+    await press('女');
+    expect(tab('耳環')).toBeUndefined();
+    await press('配件');
+    expect(data()).toHaveLength(96);
+    await press('耳環');
+    expect(data()).toHaveLength(20);
+    await press('餐桌吃飯');
+    expect(tab('耳環')).toBeUndefined();
+    expect(data()).toHaveLength(20);
+    await press('多人');
+    expect(tab('餐桌吃飯')).toBeUndefined();
+    expect(tab('配件')).toBeUndefined();
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
   }

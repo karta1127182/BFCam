@@ -111,7 +111,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
 
   const {width, height} = useWindowDimensions();
   const compactLandscape = width > height && height < 480;
-  const qrSize = Math.floor(Math.max(0, Math.min(200, width - 64, height * .55)));
+  const qrSize = Math.floor(Math.max(0, Math.min(288, width - 64, height * .55)));
   if (!active || !remoteCamera) return <>{children(null)}{null}</>;
   const open = () => {
     if (openAttempt.current) return;

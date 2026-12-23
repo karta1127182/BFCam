@@ -27,9 +27,13 @@ export function updateLiveComposition(
   time: number,
   target?: NormalizedFaceBounds,
   mirrored = false,
+  distantFaceArea?: number,
 ) {
+  // A distant face can occupy less than 3.5% of the tall side of a portrait frame.
+  const minimum = distantFaceArea && distantFaceArea > 0
+    ? Math.min(.012, Math.sqrt(distantFaceArea) * .45) : .035;
   const usable = faces.filter(face => [face.x, face.y, face.width, face.height].every(Number.isFinite)
-    && face.width >= .035 && face.height >= .035);
+    && face.width >= minimum && face.height >= minimum);
   const previous = state.subject;
   const distance = (face: TrackedFace) => previous
     ? Math.hypot(face.x + face.width / 2 - previous.x - previous.width / 2,

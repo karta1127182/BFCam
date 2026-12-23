@@ -32,6 +32,10 @@ export type CubicPathGuide = {
 export type Guide = LineGuide | RectGuide | CubicPathGuide;
 
 export type SilhouetteDefinition = {
+  fitGuide?: boolean;
+  wideScene?: boolean;
+  eyeAnchor?: number;
+  reflectionBox?: RectGuide;
   id: string;
   variant: ReferencePoseId
     | 'full-body' | 'half-body' | 'bust' | 'headshot' | 'side' | 'hand-on-hip' | 'looking-back' | 'sitting'

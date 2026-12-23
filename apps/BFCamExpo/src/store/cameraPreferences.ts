@@ -1,3 +1,4 @@
+import {defaultFill, validFill, type FaceFill} from '../utils/faceFill';
 import type {PoseStyle} from '../utils/smartPoseRecommendation';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {filters} from '../filters';
@@ -15,6 +16,7 @@ export type RecordingResolution = '720p' | '1080p';
 export type CameraPreferences = {
   poseRecommendationStyle: PoseStyle;
   exposureWarningsOnly: boolean;
+  faceFill: FaceFill;
   lightingEnabled: boolean;
   lightingIntroduced: boolean;
   recordingResolution: RecordingResolution;
@@ -35,6 +37,7 @@ export const defaultCameraPreferences: CameraPreferences = {
   version: 1,
   poseRecommendationStyle: 'any',
   exposureWarningsOnly: false,
+  faceFill: defaultFill,
   lightingEnabled: false,
   lightingIntroduced: false,
   recordingResolution: '1080p',
@@ -61,7 +64,7 @@ const retiredPoseReplacements = new Map<string, CameraPreferences['pose']>([
 
 export function parseCameraPreferences(value: unknown): CameraPreferences {
   if (!value || typeof value !== 'object') return defaultCameraPreferences;
-  const input = value as Partial<CameraPreferences>;
+  const input = value as Partial<CameraPreferences> & {autoFaceExposure?: boolean};
   const template = compositionTemplates.find(item => item.id === input.templateId);
   const poseId = typeof input.pose === 'string' ? retiredPoseReplacements.get(input.pose) ?? input.pose : undefined;
   const selectedPose = poseCatalog.find(item => item.id === poseId);
@@ -73,6 +76,8 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
     poseRecommendationStyle: input.poseRecommendationStyle === 'masculine' || input.poseRecommendationStyle === 'feminine'
       ? input.poseRecommendationStyle : defaultCameraPreferences.poseRecommendationStyle,
     exposureWarningsOnly: input.exposureWarningsOnly === true,
+    faceFill: validFill(input.faceFill) ? input.faceFill :
+      input.faceFill === undefined && input.autoFaceExposure === true ? {enabled: true, level: 3} : defaultFill,
     lightingEnabled: input.lightingEnabled === true,
     lightingIntroduced: input.lightingIntroduced === true,
     recordingResolution: input.recordingResolution === '720p' ? '720p' : defaultCameraPreferences.recordingResolution,

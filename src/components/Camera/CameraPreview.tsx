@@ -1,3 +1,4 @@
+import {torchStrength} from '../../utils/faceFill';
 import {Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Platform, StyleSheet, type LayoutChangeEvent} from 'react-native';
@@ -16,9 +17,14 @@ import {isCameraAccessError} from '../../utils/cameraErrors';
 import {colors} from '../../theme';
 
 export type ZoomCapabilities = {minimum: number; maximum: number; displayFactor: number};
-type Props = {onMetering?: (x?: number, y?: number) => void; onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>; previewRef?: React.RefObject<CameraRef | null>};
+type Props = {
+  lampLevel?: 0 | 1 | 2 | 3;
+  onLampError?: () => void;
+  scanning?: boolean;
+  scanFocus?: number;
+ faceExposureSteps?: number; onMetering?: (x?: number, y?: number) => void; onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>; previewRef?: React.RefObject<CameraRef | null>};
 
-export function CameraPreview({onMetering, onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, remoteFocusRef, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
+export function CameraPreview({lampLevel = 0, onLampError, scanning = false, scanFocus = 0, faceExposureSteps = 0, onMetering, onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, remoteFocusRef, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
   const localCameraRef = useRef<CameraRef>(null);
   const cameraRef = previewRef ?? localCameraRef;
   const filteredCameraRef = useRef<FilteredCameraRef>(null);
@@ -105,11 +111,11 @@ export function CameraPreview({onMetering, onConfigured, onStopped, onError, onZ
   const getInitialZoom = useCallback(() => zoom.get(), [zoom]);
   const reportStarted = useCallback(() => {
     const controller = activeCameraRef.current?.controller;
-    if (controller) {
+    if (controller && !scanning) {
       onZoomCapabilities({minimum: controller.minZoom, maximum: controller.maxZoom, displayFactor: cameraZoomDisplayMultiplier(controller.displayableZoomFactor, controller.zoom)});
     }
     onConfigured();
-  }, [activeCameraRef, onConfigured, onZoomCapabilities]);
+  }, [activeCameraRef, onConfigured, onZoomCapabilities, scanning]);
   const configuration = useMemo(() => ({outputs, useIOSFilter}), [outputs, useIOSFilter]);
   const reportError = useCallback((error: Error) => {
     if (useIOSFilter && !isCameraAccessError(error)) {
@@ -123,6 +129,47 @@ export function CameraPreview({onMetering, onConfigured, onStopped, onError, onZ
     onStarted: reportStarted, onStopped, onError: reportError,
   });
   useEffect(() => () => {if (focusTimer.current) clearTimeout(focusTimer.current);}, []);
+  // Serialize torch writes. CameraX may still be setting the strength when
+  // the user turns the lamp off or changes lenses.
+  const lampQueue = useRef(Promise.resolve());
+  // Keep the LED on between adjacent strength changes.
+  useEffect(() => {
+    const controller = cameraRef.current?.controller;
+    if (!controller || !cameraStarted || !isActive || scanning || !device.hasTorch) return;
+    return () => {
+      lampQueue.current = lampQueue.current.then(() => controller.setTorchMode('off')).catch(() => undefined);
+    };
+  }, [cameraRef, cameraStarted, device, isActive, scanning]);
+  useEffect(() => {
+    const controller = cameraRef.current?.controller;
+    if (!controller || !cameraStarted || !isActive || scanning || !device.hasTorch) return;
+    let current = true;
+    lampQueue.current = lampQueue.current.then(async () => {
+      if (!current) return;
+      if (lampLevel && !torchEnabled && device.supportsTorchStrength) {
+        await controller.enableTorchWithStrength(torchStrength(lampLevel, device.maxTorchStrength));
+      } else {
+        await controller.setTorchMode(torchEnabled || lampLevel ? 'on' : 'off');
+      }
+    }).catch(() => {if (current && lampLevel) onLampError?.();});
+    return () => {
+      current = false;
+    };
+  }, [cameraRef, cameraStarted, device, isActive, lampLevel, onLampError, scanning, torchEnabled]);
+  // Run a single focus sweep on entry or tap, then track continuously.
+  // Dispose both timers before the regular camera can receive a scan request.
+  useEffect(() => {
+    if (!scanning || !cameraStarted || !isActive || !device.supportsFocusMetering ||
+        !previewSize.width || !previewSize.height) return;
+    const focus = (continuous: boolean) => {
+      const center = {x: previewSize.width / 2, y: previewSize.height / 2};
+      activeCameraRef.current?.focusTo(center, {responsiveness: 'snappy', adaptiveness: continuous ? 'continuous' : 'locked', autoResetAfter: 1})
+        .catch(() => undefined);
+    };
+    const first = setTimeout(() => focus(false), 150);
+    const retry = setTimeout(() => focus(true), 1050);
+    return () => {clearTimeout(first); clearTimeout(retry);};
+  }, [scanFocus, scanning, cameraStarted, isActive, activeCameraRef, device.supportsFocusMetering, previewSize]);
   const focusAt = useCallback((x: number, y: number) => {
     if (!cameraStarted || !isActive) return;
     if (!device.supportsFocusMetering || previewSize.width <= 0 || previewSize.height <= 0) return;
@@ -155,7 +202,7 @@ export function CameraPreview({onMetering, onConfigured, onStopped, onError, onZ
     outputs,
     orientationSource: videoOutput ? 'interface' as const : 'device' as const,
     style: styles.fill,
-    torchMode: cameraStarted && device.hasTorch ? (torchEnabled ? 'on' as const : 'off' as const) : undefined,
+    torchMode: Platform.OS !== 'android' && cameraStarted && device.hasTorch ? (torchEnabled ? 'on' as const : 'off' as const) : undefined,
   };
   return (
     <GestureDetector gesture={cameraGesture}>
@@ -166,6 +213,8 @@ export function CameraPreview({onMetering, onConfigured, onStopped, onError, onZ
         ) : (
           <FilterPreviewSurface style={styles.fill} colorMatrix={Platform.OS === 'android' ? colorMatrix : undefined}>
             <Camera {...previewProps} key={sessionKey} ref={cameraRef} implementationMode="compatible"
+              exposure={cameraStarted && device.maxExposureBias > device.minExposureBias
+                ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, faceExposureSteps)) : undefined}
               resizeMode="cover" getInitialZoom={getInitialZoom}
               // Attach the live updater after CameraX has started.
               zoom={cameraStarted ? zoom : undefined} />

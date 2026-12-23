@@ -1,3 +1,6 @@
+import {useSharedValue} from 'react-native-reanimated';
+import {changeFill, type FaceFill} from '../../utils/faceFill';
+import {coupleHalf} from '../../silhouettes/coupleHalf';
 import {useShutterDelay} from '../../hooks/useShutterDelay';
 import {loadFilterLibrary, rememberFilter, rememberStrength, selectCameraFilter} from '../../store/filterLibrary';
 import {FilmRecommendation, filmRowSpace} from '../../components/RecommendationPanel/FilmRecommendation';
@@ -103,12 +106,16 @@ import {PoseCoaching} from '../../components/PoseCoaching/PoseCoaching';
 import {guidedScenes, guidedSceneTemplateIndex, type GuidedScene} from '../../scenarios/guidedCapture';
 import {SmartCompositionHint} from '../../components/SmartCompositionHint/SmartCompositionHint';
 import {createSmartCompositionResetState, createSmartCompositionRuntime, resetSmartCompositionRuntime} from '../../utils/smartCompositionState';
-import {compositionPlacementForPose, smartPosePlacement} from '../../utils/posePlacement';
-import {autoCaptureCompositionMinimum, scoreFaceComposition, type CompositionScore} from '../../utils/compositionScore';
+import {spacePeople, spaceTarget, usesSpaceFraming} from '../../utils/spaceFraming';
+import {compositionForPose, compositionPlacementForPose, coupleFaceTargets, isPortraitCrop, portraitFaceTarget, portraitPlacement, smallPersonFrame, smartPosePlacement} from '../../utils/posePlacement';
+import {autoCaptureCompositionMinimum, scoreCoupleComposition, scoreFaceComposition, type CompositionScore} from '../../utils/compositionScore';
 
 const sceneAnalysisGate = createAnalysisGate(__DEV__);
 
 export function CameraScreen() {
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const scanZoom = useSharedValue(1.5);
+  const [scanFocus, setScanFocus] = useState(0);
   const [remoteSession] = useState(createRemoteCameraSession);
   const remote = useSyncExternalStore(remoteSession.subscribeControls, remoteSession.getControls);
   const hostOnly = () => Alert.alert('請在拍攝端操作', '這個功能需要在拍攝手機上開啟。');
@@ -143,6 +150,16 @@ export function CameraScreen() {
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const recordFromShutter = useRef(false);
   const [exposureWarningsOnly, setExposureWarningsOnly] = useState(false);
+  const [faceFill, setFaceFill] = useState(defaultCameraPreferences.faceFill);
+  // Automatic use of physical light is opt-in for this session.
+  const [lamp, setLamp] = useState<FaceFill>({enabled: false, level: 1});
+  const [lampRequested, setLampRequested] = useState<0 | 1 | 2 | 3>(0);
+  const disableLamp = useCallback(() => {
+    setLampRequested(0);
+    setLamp(previous => previous.enabled ? changeFill(previous, 0) : previous);
+  }, []);
+  const applyFill = (level: number) => setFaceFill(previous => changeFill(previous, level));
+  const [exposureSteps, setExposureSteps] = useState(0);
   const [lightingEnabled, setLightingEnabled] = useState(false);
   const [meteringRevision, setMeteringRevision] = useState(0);
   const [meterPoint, setMeterPoint] = useState<{x: number; y: number}>();
@@ -180,9 +197,11 @@ export function CameraScreen() {
     ]);
   };
   const lightingUnavailable = useCallback(() => {
+    setFaceFill(previous => changeFill(previous, 0));
     setLightingEnabled(false);
+    disableLamp();
     setLightingUnavailableVisible(true);
-  }, []);
+  }, [disableLamp]);
   const [recordingResolution, setRecordingResolution] = useState(defaultCameraPreferences.recordingResolution);
   const [videoMode, setVideoMode] = useState<{audio: boolean} | null>(null);
   const landscapePhoto = Platform.OS === 'android' && window.width > window.height && !videoMode;
@@ -336,7 +355,9 @@ export function CameraScreen() {
   const [recommendedPosePersonCount, setRecommendedPosePersonCount] = useState<number | null>(null);
   const [smartHint, setSmartHint] = useState('');
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(false);
-  const manualCapturePose = isManualCaptureReference(pose);
+  const selectedPose = poseCatalog.find(item => item.id === pose) ?? poseCatalog[0];
+  const manualCapturePose = isManualCaptureReference(pose) || (smartCompositionActive && usesSelectedPose &&
+    usesSpaceFraming(compositionTemplates[templateIndex]) && spacePeople(selectedPose) > 1);
   const [autoShutterAcknowledgement, setAutoShutterAcknowledgement] = useState<{id: string; cancelled: boolean}>();
   const autoCaptureArmedAt = useRef(Infinity);
   const lastAutoCaptureAt = useRef(-Infinity);
@@ -456,6 +477,7 @@ export function CameraScreen() {
   const [useSeparateTelephoto, setUseSeparateTelephoto] = useState(false);
   const requestedMainZoom = useRef<number | null>(null);
   const cameraDevices = useCameraDevices();
+  const scanDevice = useCameraDevice('back', {physicalDevices: ['wide-angle']});
   const separateUltraWide = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'ultra-wide-angle' && !candidate.isVirtualDevice);
   const separateTelephoto = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'telephoto' && !candidate.isVirtualDevice);
   const wideDevice = cameraDevices.find(candidate => candidate.position === 'back' && candidate.type === 'wide-angle' && !candidate.isVirtualDevice);
@@ -608,6 +630,7 @@ export function CameraScreen() {
         setPose(preferences.pose);
         setPoseRecommendationStyle(preferences.poseRecommendationStyle);
         setExposureWarningsOnly(preferences.exposureWarningsOnly);
+        setFaceFill(preferences.faceFill);
         setLightingEnabled(preferences.lightingEnabled);
         setLightingIntroduced(preferences.lightingIntroduced);
         setRecordingResolution(preferences.recordingResolution);
@@ -658,6 +681,7 @@ export function CameraScreen() {
       version: 1,
       poseRecommendationStyle,
       exposureWarningsOnly,
+      faceFill,
       lightingEnabled,
       lightingIntroduced,
       recordingResolution,
@@ -689,6 +713,7 @@ export function CameraScreen() {
     pose, poseRecommendationStyle,
     preferencesHydrated,
     exposureWarningsOnly,
+    faceFill,
     lightingEnabled,
     lightingIntroduced,
     recordingResolution,
@@ -780,7 +805,7 @@ export function CameraScreen() {
   useLayoutEffect(() => {
     scoreDisplay.clear();
     return scoreDisplay.clear;
-  }, [scoreDisplay, androidSmartComposition, templateIndex, compositionMirrored, appActive, cameraReady,
+  }, [scoreDisplay, androidSmartComposition, pose, usesSelectedPose, silhouetteResetKey, templateIndex, compositionMirrored, appActive, cameraReady,
     cameraRestartRequest, device?.id, localCamera, pendingPhotoPath, position, videoMode, zoomLevel,
     viewfinderSize.width, viewfinderSize.height, isDetecting]);
 
@@ -799,8 +824,11 @@ export function CameraScreen() {
 
   const zoomOptions = useMemo(() => cameraZoomOptions(minimumZoom, maximumZoom, zoomDisplayFactor), [maximumZoom, minimumZoom, zoomDisplayFactor]);
 
-  const baseTemplate = useMemo(() => orientComposition(compositionTemplates[templateIndex], compositionMirrored),
-    [templateIndex, compositionMirrored]);
+  const baseTemplate = useMemo(() => {
+    const scene = orientComposition(compositionTemplates[templateIndex], compositionMirrored);
+    if (smartCompositionActive && !usesSelectedPose && usesSpaceFraming(scene)) return scene;
+    return compositionForPose(scene, selectedPose);
+  }, [templateIndex, compositionMirrored, selectedPose, smartCompositionActive, usesSelectedPose]);
 
   const smartPoseGuide = useSmartPoseGuide({
     available: Platform.OS === 'android' && localCamera && cameraReady && appActive && smartCompositionActive &&
@@ -897,13 +925,17 @@ export function CameraScreen() {
     clearSelectedSmartPoseMatch, device?.id, cameraRestartRequest,
     position, zoomLevel, viewfinderSize.width, viewfinderSize.height, imageFaceDetector, removeTemporaryJpeg]);
 
-  const selectedPose =
-    poseCatalog.find(item => item.id === pose) ??
-    poseCatalog[0];
 
+
+  const spacePose = usesSelectedPose && visibleSilhouette && selectedPose.category === '人物' &&
+    usesSpaceFraming(baseTemplate) ? selectedPose : undefined;
+  const spaceGroup = spacePose && spacePeople(spacePose) > 1;
+  const coupleId = usesSelectedPose && visibleSilhouette ? coupleHalf(pose)?.id : undefined;
+  const portraitId = usesSelectedPose && visibleSilhouette && isPortraitCrop(pose) ? pose : null;
+  const guideFrame = smallPersonFrame(baseTemplate);
   const fixedPose = smartCompositionActive && usesSelectedPose
     ? smartPosePlacement(selectedPose, baseTemplate.silhouette, baseTemplate.subjectScale)
-    : null;
+    : portraitPlacement(selectedPose, baseTemplate.silhouette);
   const template = {
     ...baseTemplate,
 
@@ -913,12 +945,13 @@ export function CameraScreen() {
       id: pose,
       variant: pose,
       mirrored: poseMirrored,
-      x: fixedPose?.x ?? silhouetteAnchor.x,
-      y: fixedPose?.y ?? silhouetteAnchor.y,
+      x: fixedPose?.x ?? (selectedPose.category === '人物' ? baseTemplate.silhouette.x : silhouetteAnchor.x),
+      y: fixedPose?.y ?? (selectedPose.category === '人物' ? baseTemplate.silhouette.y : silhouetteAnchor.y),
 
       height: fixedPose?.height ?? selectedPose.height * (baseTemplate.subjectScale ?? 1),
       width: fixedPose?.width ?? selectedPose.width * (baseTemplate.subjectScale ?? 1),
 
+      ...guideFrame,
       rotation: normalizeRotation(
         (baseTemplate.silhouette.rotation ?? 0) +
           silhouetteRotationOffset,
@@ -943,8 +976,9 @@ export function CameraScreen() {
     }
   }, [appActive, cameraReady]);
 
+  const scanning = scannerOpen && video.state === 'idle';
   const edgeGuideVisible = smartCompositionActive && !isDetecting &&
-    !videoMode && !remote && appActive && cameraReady && !pendingPhotoPath && !trial.plansVisible && !autoCountdown;
+    !videoMode && !scanning && !remote && appActive && cameraReady && !pendingPhotoPath && !trial.plansVisible && !autoCountdown;
   const lineGuideActive = edgeGuideVisible && supportsLineAlignment(templateIndex);
   const onLineAligned = useCallback(() => Vibration.vibrate(16), []);
   const lineGuide = useCompositionEdgeGuide(lineGuideActive, templateIndex);
@@ -1121,7 +1155,7 @@ export function CameraScreen() {
   ]);
 
   const shutterDelay = useShutterDelay(
-    appActive && cameraReady && !remote && !videoMode && !pendingPhotoPath && !trial.plansVisible,
+    appActive && cameraReady && !scanning && !remote && !videoMode && !pendingPhotoPath && !trial.plansVisible,
     capture,
   );
   const {timer: manualTimer} = shutterDelay;
@@ -1158,9 +1192,32 @@ export function CameraScreen() {
     runtime.lastLiveFaceUpdate = now;
 
     if (!videoMode) filmScene.current.people = faces.length;
+    if (!videoMode && (spaceGroup || coupleId)) {
+      const visible = position === 'front' ? mirrorFaceBounds(faces) : faces;
+      const outline = outlinePlacementReader.current?.();
+      const groupTarget = spaceGroup ? spaceTarget(baseTemplate, spacePose, outline) : undefined;
+      const score = spaceGroup
+        ? groupTarget ? scoreFaceComposition(visible, baseTemplate, runtime.previousFramingHint, groupTarget) : null
+        : scoreCoupleComposition(visible, baseTemplate, coupleFaceTargets(coupleId!, outline));
+      runtime.previousFramingHint = score?.hint ?? '';
+      if (autoCaptureDeadline.current) clearAutoCountdown();
+      if (score) {
+        liveGuidance.refresh(analysisNow());
+        scoreDisplay.observe(score, analysisNow());
+      } else {
+        liveGuidance.clear();
+        scoreDisplay.clear();
+      }
+      setDetectedFaces(faces);
+      setSmartHint(score?.hint ?? (spaceGroup ? '請讓所有人的臉都清楚入鏡。' : '請讓兩張臉都清楚入鏡。'));
+      return;
+    }
     const trackingFaces = !videoMode && Platform.OS === 'android' && faces.length !== 1 ? [] : faces;
+    const framing = !videoMode && usesSpaceFraming(baseTemplate)
+      ? spaceTarget(baseTemplate, spacePose, spacePose ? outlinePlacementReader.current?.() : undefined) : undefined;
     const tracked = updateLiveComposition(runtime.tracking, trackingFaces, now,
-      videoMode ? compositionTemplates[0].silhouette : runtime.liveSilhouette ?? undefined, position === 'front');
+      videoMode ? compositionTemplates[0].silhouette : runtime.liveSilhouette ?? undefined, position === 'front',
+      framing?.boxWidth !== undefined ? framing.expectedArea : undefined);
     const hint = now - tracked.hintTime <= 450 ? tracked.hint : '';
     if (videoMode) {
       setVideoHint(hint);
@@ -1171,7 +1228,11 @@ export function CameraScreen() {
     if (trackingFaces.length > 0) liveGuidance.refresh(analysisNow());
     else liveGuidance.clear();
     const facesForScore = trackedFace ? [trackedFace] : [];
-    const score = scoreFaceComposition(position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore, baseTemplate, runtime.previousFramingHint);
+    const target = framing ?? (portraitId ? portraitFaceTarget(portraitId, outlinePlacementReader.current?.()) : undefined);
+    const score = (spacePose && !framing) || (portraitId && !target) ? null : scoreFaceComposition(
+      position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore,
+      baseTemplate, runtime.previousFramingHint, target,
+    );
     if (androidSmartComposition) {
       if (faces.length > 1) scoreDisplay.clear();
       else scoreDisplay.observe(score, analysisNow());
@@ -1185,7 +1246,7 @@ export function CameraScreen() {
           : score?.hint ?? '請依構圖參考線調整取景'
       : hint === '保持不動' ? (trackedFace && tracked.candidate === hint ? '構圖穩定，可以拍攝。' : '') : hint);
 
-    if (manualTimer.current !== null || trackingFaces.length !== 1 || !androidSmartComposition || !autoCaptureEnabled || manualCapturePose ||
+    if (scanning || remote || manualTimer.current !== null || trackingFaces.length !== 1 || !androidSmartComposition || !autoCaptureEnabled || manualCapturePose ||
       !silhouetteLocked || !appActive || !cameraReady || pendingPhotoPath || isCapturing ||
       isDetecting || recommendations.length || trial.plansVisible || !readyRef.current || captureLock.current ||
       !isAutoCaptureFrameReady(tracked, now, autoCaptureArmedAt.current, lastAutoCaptureAt.current)) {
@@ -1213,13 +1274,13 @@ export function CameraScreen() {
     autoCaptureArmedAt.current = Infinity;
     setAutoCaptureEnabled(false);
     capture();
-  }, [manualTimer, filmScene, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
-    isCapturing, isDetecting, liveGuidance, manualCapturePose, scoreDisplay, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
+  }, [scanning, remote, manualTimer, filmScene, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
+    isCapturing, isDetecting, liveGuidance, manualCapturePose, scoreDisplay, pendingPhotoPath, portraitId, coupleId, spacePose, spaceGroup, position, recommendations.length, silhouetteLocked,
     smartCompositionActive, trial.plansVisible, videoGuides, videoMode, videoTrackingAvailable]);
 
   useEffect(() => {
     if (!autoCountdown) return;
-    if (!androidSmartComposition || !autoCaptureEnabled || manualCapturePose || !silhouetteLocked || !appActive ||
+    if (scanning || remote || !androidSmartComposition || !autoCaptureEnabled || manualCapturePose || !silhouetteLocked || !appActive ||
       !cameraReady || videoMode || pendingPhotoPath || trial.plansVisible) {
       clearAutoCountdown();
       return;
@@ -1228,7 +1289,7 @@ export function CameraScreen() {
       if (Date.now() - lastEligibleAutoFrame.current > 450) clearAutoCountdown();
     }, 100);
     return () => clearInterval(watchdog);
-  }, [androidSmartComposition, appActive, autoCaptureEnabled, autoCountdown, cameraReady, clearAutoCountdown,
+  }, [scanning, remote, androidSmartComposition, appActive, autoCaptureEnabled, autoCountdown, cameraReady, clearAutoCountdown,
     manualCapturePose, pendingPhotoPath, silhouetteLocked, trial.plansVisible, videoMode]);
 
   /**
@@ -1634,7 +1695,7 @@ export function CameraScreen() {
     }, [resetSmartComposition]);
 
   const lightingAttached = Platform.OS === 'android' && !!NativeModules.BFCamLighting &&
-    lightingEnabled && !videoMode && !remote && !pendingPhotoPath && appActive && !trial.plansVisible;
+    (lightingEnabled || lamp.enabled || faceFill.enabled) && !videoMode && !scanning && !remote && !pendingPhotoPath && appActive && !trial.plansVisible;
   const handleLiveFaceDetectionError = useCallback((error: Error) => {
     if (lightingAttached && !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)) {
       lightingUnavailable();
@@ -1761,6 +1822,9 @@ export function CameraScreen() {
     setSilhouetteLocked(true);
     if ((androidSmartComposition || (iosSelectedPose && smartCompositionActive)) && !targetTemplate) {
       setSmartReferencePose(true);
+      if (coupleHalf(value) || (usesSpaceFraming(baseTemplate) && nextPose.category === '人物')) {
+        smartCompositionRuntimeRef.current.faceTracking = true;
+      }
       setRecommendations([]);
       setRecommendedPosePersonCount(null);
       clearAutoCountdown();
@@ -1993,7 +2057,22 @@ export function CameraScreen() {
     >= scoreHeight + 64 + filmRowSpace;
   const showFilms = filmsAvailable && roomForFilms && cameraReady && !isCapturing && !isDetecting &&
     !(landscapePhoto && landscapeToolsVisible) && !autoCountdown && (silhouetteLocked || !visibleSilhouette);
-  const lightingBlocked = !cameraReady || cameraError || isCapturing || isDetecting || videoMode || remote ||
+  const canMeter = !videoMode && !scanning && !remote && appActive && cameraReady && !cameraError && !pendingPhotoPath;
+  const meterFace = faceFill.enabled && canMeter;
+  const lampSupported = position === 'back' && !!NativeModules.BFCamLighting && device.hasTorch;
+  const meterLamp = lampSupported && lamp.enabled && canMeter && !flashEnabled;
+  const lampActive = meterLamp && lampRequested > 0;
+  const applyLamp = (level: number) => {
+    if (!level) {disableLamp(); return;}
+    if (!lampSupported) return;
+    setFlashEnabled(false);
+    setLamp(previous => changeFill(previous, level));
+  };
+  const toggleFlash = () => {
+    disableLamp();
+    setFlashEnabled(!flashEnabled && !lampActive);
+  };
+  const lightingBlocked = scanning || !cameraReady || cameraError || isCapturing || isDetecting || videoMode || remote ||
     !appActive || pendingPhotoPath || video.state === 'saveFailed' || (landscapePhoto && landscapeToolsVisible) ||
     recommendations.length || recommendedPosePersonCount !== null || autoCountdown || saveNotice ||
     (!silhouetteLocked && visibleSilhouette);
@@ -2044,8 +2123,11 @@ export function CameraScreen() {
               : 'auto'
           }>
           <CameraPreview
-            onMetering={lightingEnabled ? resetMetering : undefined}
-            key={videoMode ? `${device.id}-video-${recordingResolution}` : device.id}
+            lampLevel={lampActive ? lampRequested : 0} onLampError={disableLamp}
+            scanning={scanning} scanFocus={scanFocus}
+            faceExposureSteps={meterFace ? exposureSteps : 0}
+            onMetering={lightingEnabled || meterFace || meterLamp ? resetMetering : undefined}
+            key={scanning ? "qr-scan" : videoMode ? `${device.id}-video-${recordingResolution}` : device.id}
             previewRef={cameraPreviewRef}
             remoteFocusRef={remoteFocusRef}
             restartRequest={cameraRestartRequest}
@@ -2055,25 +2137,28 @@ export function CameraScreen() {
             onZoomCapabilities={setZoomCapabilities}
             onLiveFacesDetected={handleLiveFacesDetected}
             onLiveFaceDetectionError={handleLiveFaceDetectionError}
-            liveFaceDetectionEnabled={videoMode ? videoTrackingAttached : lightingAttached || (smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)}
-            device={device}
+            liveFaceDetectionEnabled={scanning ? false : videoMode ? videoTrackingAttached : lightingAttached || (smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)}
+            device={scanning ? wideDevice ?? scanDevice ?? device : device}
             photoOutput={photoOutput}
-            filterIndex={previewIndex}
+            filterIndex={scanning ? 0 : previewIndex}
             filterStrength={previewStrength}
             videoOutput={videoMode ? videoOutput : undefined}
             lockConfiguration={videoBusy}
             pinchGesture={pinchGesture}
-            torchEnabled={flashEnabled && device.hasTorch}
-            zoom={zoom}
+            torchEnabled={!scanning && flashEnabled && device.hasTorch}
+            zoom={scanning ? scanZoom : zoom}
             isActive={appActive}
           />
         </View>
 
         {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" {...lightSlot} />}
-        {lightSlot && lightingAttached &&
+        {(lightSlot || meterFace || meterLamp) && lightingAttached &&
           <LightingGuide
             key={`${device.id}-${landscapePhoto}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
-            {...lightSlot}
+            {...(lightSlot || {top: 0})}
+            showHints={!!lightSlot && lightingEnabled}
+            lampLimit={device.supportsTorchStrength ? lamp.level : 1} onLamp={meterLamp ? setLampRequested : undefined} exposureLimit={meterFace ? faceFill.level : 0}
+            onExposure={meterFace ? setExposureSteps : undefined}
             exposureWarningsOnly={exposureWarningsOnly}
             tap={meterPoint}
             mirror={position === 'front'}
@@ -2081,7 +2166,7 @@ export function CameraScreen() {
             sample={async (active, delay) => NativeModules.BFCamLighting.poll(
               active ? viewfinderSize.width / viewfinderSize.height : 0,
               !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking),
-              delay, exposureWarningsOnly,
+              delay, exposureWarningsOnly && !meterFace && !meterLamp,
             )}
           />}
         {!videoMode && <CompositionEdgeGuide
@@ -2103,6 +2188,7 @@ export function CameraScreen() {
           detectedFoodAngle={detectedFoodAngle}
           template={smartCompositionActive ? baseTemplate : template}
           referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
+          useTrackedScore={androidSmartComposition && !!(portraitId || coupleId || spacePose)}
           heldScore={androidSmartComposition ? heldScore : null}
           showPendingScore={androidSmartComposition}
           scoreTop={scoreTop}
@@ -2292,7 +2378,7 @@ export function CameraScreen() {
           device.hasFlash ||
           device.hasTorch
         }
-        flashEnabled={flashEnabled}
+        flashEnabled={flashEnabled || lampActive}
         guideVisible={guideVisible}
         isCapturing={isCapturing}
         isDetecting={isDetecting}
@@ -2407,9 +2493,14 @@ export function CameraScreen() {
         }
         onToggleFlash={() => {
           if (!readyRef.current) return;
-          setFlashEnabled(value => !value);
+          toggleFlash();
         }}
+        lamp={lamp} lampActive={lampActive} lampAdjustable={device.supportsTorchStrength}
+        onLamp={!remote && !videoMode && lampSupported && preferencesHydrated ? applyLamp : undefined}
+        faceFill={faceFill}
+        onFaceFill={!remote && !videoMode && preferencesHydrated && Platform.OS === 'android' && !!NativeModules.BFCamLighting ? applyFill : undefined}
         lightingEnabled={lightingEnabled}
+        exposureWarningsOnly={exposureWarningsOnly}
         onLightingOptions={showLightingOptions}
         onToggleLighting={!remote && Platform.OS === 'android' && !!NativeModules.BFCamLighting && preferencesHydrated
           ? toggleLighting : undefined}
@@ -2452,7 +2543,10 @@ export function CameraScreen() {
       onViewerLost={shutterDelay.cancelRemote}
       cameraState={{
         delay: shutterDelay.seconds,
-        edge: showEdgeGuide && !remoteCapturePaused ? {alignment: edgeAlignment ?? null, brightness: lineGuide.brightness} : undefined,
+        edge: showEdgeGuide && !remoteCapturePaused ? {
+          alignment: displayAlignment ?? null, brightness: lineGuide.brightness,
+          score: heldScore?.total ?? null,
+        } : undefined,
         autoShutter: !videoMode && !remoteCapturePaused && !manualCapturePose ? autoCaptureEnabled : undefined,
         autoShutterPriority: true,
         autoShutterAcknowledgement,
@@ -2463,8 +2557,11 @@ export function CameraScreen() {
         zoomOptions: zoomOptions.map(value => value * zoomDisplayFactor),
         minZoom: minimumZoom * zoomDisplayFactor, maxZoom: maximumZoom * zoomDisplayFactor,
         fastZoom: true, focusSupported: device.supportsFocusMetering, facing: position, ultraWide: !!toggleUltraWide, telephoto: !!toggleRemoteTelephoto, telephotoActive,
-        flash: flashEnabled, canUseFlash: !!(device.hasFlash || device.hasTorch),
+        flash: flashEnabled || lampActive, canUseFlash: !!(device.hasFlash || device.hasTorch),
         guideVisible, silhouetteVisible: visibleSilhouette, mirrorGuide: compositionMirrored,
+        lamp: !videoMode && lampSupported && preferencesHydrated ? lamp : undefined,
+        lampActive, lampAdjustable: device.supportsTorchStrength,
+        faceFill: !videoMode && preferencesHydrated && Platform.OS === 'android' && !!NativeModules.BFCamLighting ? faceFill : undefined,
         followZoom, opacity: overlayOpacity, smart: smartCompositionActive, filterIndex, filterStrength,
         recommendation: isDetecting || recommendations.length > 0 || recommendedPosePersonCount !== null ? {
           step: isDetecting ? 'scene' : recommendations.length > 0 ? 'composition' : 'pose',
@@ -2501,7 +2598,7 @@ export function CameraScreen() {
         else if (action === 'flip') flipCamera();
         else if (action === 'ultrawide') toggleUltraWide?.();
         else if (action === 'telephoto') toggleRemoteTelephoto?.();
-        else if (action === 'flash' && readyRef.current && (device.hasFlash || device.hasTorch)) setFlashEnabled(value => !value);
+        else if (action === 'flash' && readyRef.current && (device.hasFlash || device.hasTorch)) toggleFlash();
         else if (action === 'smart-dismiss') clearSmartComposition();
         else if (action === 'smart-retry') detectComposition();
         else if (action === 'smart-back') backToSmartComposition();
@@ -2524,6 +2621,10 @@ export function CameraScreen() {
           if (Number.isInteger(index) && index >= 0 && index < filters.length) {
             applyCameraFilter(index);
           }
+        } else if (/^lamp\/[0-3]$/.test(action) && preferencesHydrated) {
+          applyLamp(Number(action.slice(5)));
+        } else if (/^fill\/[0-3]$/.test(action) && preferencesHydrated) {
+          applyFill(Number(action.slice(5)));
         } else if (action.startsWith('strength/')) {
           const strength = Number(action.slice(9)) / 100;
           if (Number.isFinite(strength) && strength >= 0 && strength <= 1) {
@@ -2576,7 +2677,7 @@ export function CameraScreen() {
       }}
     >
       {remoteAction => <>
-        {remoteCamera && <RemoteCameraViewer onAligned={onLineAligned} safeTop={insets.top} transport={remoteCamera} session={remoteSession} sample={sampleRemotePreview} />}
+        {remoteCamera && <RemoteCameraViewer onScanFocus={() => setScanFocus(value => value + 1)} onScanningChange={setScannerOpen} onAligned={onLineAligned} safeTop={insets.top} transport={remoteCamera} session={remoteSession} sample={sampleRemotePreview} />}
         {renderCamera(remoteAction)}
       </>}
     </RemoteCamera>

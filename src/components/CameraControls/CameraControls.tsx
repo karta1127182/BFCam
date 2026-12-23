@@ -1,3 +1,5 @@
+import {compositionThumbnail} from '../../utils/posePlacement';
+import type {FaceFill} from '../../utils/faceFill';
 import {rememberStrength} from '../../store/filterLibrary';
 import {ZoomStrip, floatingZoomBottom} from './ZoomStrip';
 import {OutlineRail} from './OutlineRail';
@@ -13,16 +15,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, ActivityIndicator, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, SlidersHorizontal, BookOpen, Layers, Check, ChevronDown, ChevronUp, Eye, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, Sun, SwitchCamera, Timer, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, SlidersHorizontal, BookOpen, Layers, Check, ChevronDown, ChevronUp, FlipHorizontal2, Focus, Grid3X3, Images, PersonStanding, RotateCcw, RotateCw, Sun, SwitchCamera, Timer, Undo2, Video, WandSparkles, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import type {GuidedScene} from '../../scenarios/guidedCapture';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 import {
+  poseCatalog,
   selectablePoseCatalog,
   silhouetteCategories,
   hasPoseGroups,
-  silhouettePoseGroups,
+  accessoryGroups, isAccessoryGroup, silhouettePoseGroups,
   type SilhouetteCategory,
   type SilhouettePoseGroup,
 } from '../../silhouettes/catalog';
@@ -166,7 +169,14 @@ type Props = {
 
   onToggleFlash: () => void;
 
+  faceFill?: FaceFill;
+  onFaceFill?: (level: number) => void;
+  lamp?: FaceFill;
+  lampActive?: boolean;
+  lampAdjustable?: boolean;
+  onLamp?: (level: number) => void;
   lightingEnabled?: boolean;
+  exposureWarningsOnly?: boolean;
   onLightingOptions?: () => void;
   onToggleLighting?: () => void;
   onToggleGuide: () => void;
@@ -191,6 +201,7 @@ export function CameraControls(
       | 'scenario'
       | 'composition'
       | 'pose'
+      | 'lighting'
       | 'settings'
       | 'filters'
       | null
@@ -266,8 +277,8 @@ export function CameraControls(
   const animateShutter = (pressed: boolean) => Animated.timing(shutterScale, {
     toValue: pressed && !reduceMotion.current ? .92 : 1, duration: 100, useNativeDriver: true,
   }).start();
-  const panelTitles = {scenario: '拍攝情境', composition: '構圖指南', pose: '姿勢圖鑑', settings: '顯示', filters: '濾鏡'};
-  const panelIcons = {scenario: Images, composition: Grid3X3, pose: PersonStanding, settings: Eye, filters: WandSparkles};
+  const panelTitles = {scenario: '拍攝情境', composition: '構圖指南', pose: '姿勢圖鑑', lighting: '光線', settings: '拍攝設定', filters: '濾鏡'};
+  const panelIcons = {scenario: Images, composition: Grid3X3, pose: PersonStanding, lighting: Sun, settings: Timer, filters: WandSparkles};
   const closePanel = () => {
     setPanel(null);
     closeLandscapeTools?.();
@@ -338,6 +349,10 @@ export function CameraControls(
   const choosePoseGroup = (group: typeof silhouettePoseGroup) => {
     setSilhouettePoseGroup(group);
     setPoseScene(null);
+    if (group === '配件' && poseCatalogStep === 'group') {
+      setPoseCatalogStep('accessory');
+      return;
+    }
     setPoseCatalogStep(scenesFor(silhouetteCategory, group).length ? 'scene' : 'results');
   };
   const choosePoseScene = (scene: PoseSceneId | null) => {
@@ -348,6 +363,12 @@ export function CameraControls(
     setPoseScene(null);
     if (poseCatalogStep === 'results' && availablePoseScenes.length > 0) {
       setPoseCatalogStep('scene');
+    } else if (poseCatalogStep === 'accessory') {
+      setSilhouettePoseGroup(null);
+      setPoseCatalogStep('group');
+    } else if (silhouettePoseGroup === '配件' || isAccessoryGroup(silhouettePoseGroup)) {
+      setSilhouettePoseGroup('配件');
+      setPoseCatalogStep('accessory');
     } else {
       setSilhouettePoseGroup(null);
       if ((poseCatalogStep === 'scene' || poseCatalogStep === 'results') && visiblePoseGroups.length > 0) {
@@ -367,6 +388,13 @@ export function CameraControls(
       label: group ?? '全部姿態', accessibilityLabel: group ? `${silhouetteCategory} · ${group}輪廓` : '全部姿態',
       selected: silhouettePoseGroup === group, onPress: () => choosePoseGroup(group),
     })),
+    accessory: [
+      {label: '全部', selected: silhouettePoseGroup === '配件', onPress: () => choosePoseGroup('配件')},
+      ...accessoryGroups.map(accessory => ({
+        label: accessory, accessibilityLabel: `${silhouetteCategory} · 配件 · ${accessory}輪廓`,
+        selected: silhouettePoseGroup === accessory, onPress: () => choosePoseGroup(accessory),
+      })),
+    ],
     scene: [
       {label: '全部場景', selected: poseScene === null, onPress: () => choosePoseScene(null)},
       ...availablePoseScenes.map(scene => ({
@@ -404,10 +432,25 @@ export function CameraControls(
     </Pressable>
   );
 
+  const levelRow = (title: string, labels: string[], level: number, select: (level: number) => void) =>
+    <View style={styles.levelRow}>
+      <Text style={styles.levelTitle}>{title}</Text>
+      {labels.map((label, index) => {
+        const selected = level === index + 1;
+        return <Pressable key={label} accessibilityRole="button" accessibilityLabel={label}
+          accessibilityState={{selected, disabled: props.isCapturing}} disabled={props.isCapturing}
+          onPress={() => select(index + 1)}
+          style={[styles.levelChoice, selected && styles.levelSelected]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.levelTitle, selected && styles.levelActive]}>{label}</Text>
+        </Pressable>;
+      })}
+    </View>;
+  const showLighting = Boolean(props.onFaceFill || props.onToggleLighting || props.onLamp);
+  const openLighting = () => setPanel(panel === 'lighting' ? null : 'lighting');
   const tabButton = (label: string, Icon: LucideIcon, action: () => void, selected = false, disabled = false, smart = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected, disabled}} disabled={disabled} onPress={action}
-      onLongPress={action === props.onToggleLighting ? props.onLightingOptions : undefined}
-      accessibilityHint={action === props.onToggleLighting ? '長按選擇光線提示模式' : undefined}
+      onLongPress={action === openLighting && props.onToggleLighting ? props.onLightingOptions : undefined}
+      accessibilityHint={action === openLighting && props.onToggleLighting ? '長按選擇光線提示模式' : undefined}
       style={({pressed}) => [styles.tab, portraitAndroidTools ? styles.portraitAndroidTab : {width: tabWidth}, selected && styles.cameraShortcutSelected, pressed && styles.pressed, disabled && styles.disabled]}>
       <View style={smart ? [styles.smartIconContainer, selected && styles.smartIconActive] : styles.tabIcon}>
       <Icon size={smart ? 20 : 21} color={selected ? colors.primary : colors.textSecondary} strokeWidth={1.8} />
@@ -545,11 +588,13 @@ export function CameraControls(
         {panel ===
           'composition' && (
           <View>
-            {props.onMirrorComposition && <View style={styles.compositionOption}>
-              <CameraFormOption label="左右反轉構圖" icon={FlipHorizontal2}
+            <View style={styles.optionPair}>
+            <CameraFormOption compact label="構圖線" icon={Grid3X3} onPress={props.onToggleGuide}
+              checked={props.guideVisible} value={props.guideVisible ? '開' : '關'} />
+            {props.onMirrorComposition && <CameraFormOption compact label="左右反轉構圖" icon={FlipHorizontal2}
                 value={props.compositionMirrored ? '已反轉' : '原方向'} checked={Boolean(props.compositionMirrored)}
-                disabled={props.isCapturing || props.isDetecting} onPress={props.onMirrorComposition} />
-            </View>}
+                disabled={props.isCapturing || props.isDetecting} onPress={props.onMirrorComposition} />}
+            </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryTabs}>
               {compositionCategories.map(category => <Pressable key={category.id} accessibilityRole="tab" accessibilityLabel={category.label + '構圖分類'} accessibilityState={{selected: compositionCategory === category.id}} onPress={() => setCompositionCategory(category.id)} style={[styles.categoryTab, compositionCategory === category.id && styles.activeCategoryTab]}><Text style={[styles.categoryTabLabel, compositionCategory === category.id && styles.activeCategoryTabLabel]}>{category.label}</Text></Pressable>)}
             </ScrollView>
@@ -601,36 +646,10 @@ export function CameraControls(
                       }
                     />
 
-                    <View
-                      style={[
-                        styles.miniPerson,
-
-                        {
-                          left: `${
-                            (template.id === props.template.id ? props.template : template).silhouette.x *
-                              100 -
-                            14
-                          }%`,
-
-                          transform:
-                            [
-                              {
-                                rotate: `${
-                                  (template.id === props.template.id ? props.template : template).silhouette.rotation ??
-                                  0
-                                }deg`,
-                              },
-                              {scaleX: props.poseMirrored ? -1 : 1},
-                            ],
-                        },
-                      ]}>
-                      <PoseDrawing
-                        variant={props.template.silhouette.variant}
-                      />
-                    </View>
-
-                    <GuideRenderer
-                      guides={template.id === props.template.id ? props.template.guides : template.guides}
+                    <CompositionFigure
+                      template={template.id === props.template.id ? props.template : template}
+                      variant={props.template.silhouette.variant}
+                      mirrored={Boolean(props.poseMirrored)}
                     />
                   </View>
 
@@ -666,8 +685,14 @@ export function CameraControls(
         {/* 輪廓 */}
         {panel === 'pose' && (
           <View>
+            <View style={styles.optionPair}>
+            <CameraFormOption compact label="姿勢輪廓" icon={PersonStanding} onPress={props.onToggleSilhouette}
+              checked={props.silhouetteVisible} value={props.silhouetteVisible ? '開' : '關'} />
+            <CameraFormOption compact label="透明度" icon={Layers} onPress={props.onCycleOpacity}
+              value={`${Math.round(props.overlayOpacity * 100)}%`} />
+            </View>
             <PoseCatalogNavigation step={poseCatalogStep} options={poseCatalogOptions[poseCatalogStep]}
-              summary={[silhouetteCategory, silhouettePoseGroup, poseScenes.find(scene => scene.id === poseScene)?.label].filter(Boolean).join(' · ')}
+              summary={[silhouetteCategory, isAccessoryGroup(silhouettePoseGroup) ? '配件' : null, silhouettePoseGroup, poseScenes.find(scene => scene.id === poseScene)?.label].filter(Boolean).join(' · ')}
               onBack={backInPoseCatalog} />
             {poseCatalogStep === 'results' && (poseScene === 'wall' || poseScene === 'stairs') &&
               button('查看適合的構圖', () => {
@@ -705,7 +730,25 @@ export function CameraControls(
           </View>
         )}
 
-        {/* 顯示設定 */}
+        {panel === 'lighting' && <View style={styles.settings}>
+            {props.lamp && props.onLamp && <CameraFormOption label="自動補燈" icon={Zap}
+              checked={props.lamp.enabled} value={props.lampActive ? '亮燈中' : props.lamp.enabled ? '開' : '關'}
+              onPress={() => props.onLamp?.(props.lamp?.enabled ? 0 : props.lamp?.level ?? 1)}
+              disabled={props.isCapturing} />}
+            {props.lampAdjustable && props.lamp?.enabled && props.onLamp &&
+              levelRow('亮度上限', ['低', '中', '高'], props.lamp.level, props.onLamp)}
+            {props.faceFill && props.onFaceFill && <CameraFormOption label="臉部自動曝光" icon={Sun}
+              disabled={props.isCapturing} checked={props.faceFill.enabled} value={props.faceFill.enabled ? '開' : '關'}
+              onPress={() => props.onFaceFill?.(props.faceFill?.enabled ? 0 : props.faceFill?.level ?? 2)} />}
+            {props.faceFill?.enabled && props.onFaceFill &&
+              levelRow('補償強度', ['自然', '標準', '加強'], props.faceFill.level, props.onFaceFill)}
+            {props.onToggleLighting && <CameraFormOption label="光線提示" icon={Sun}
+              checked={props.lightingEnabled} value={props.lightingEnabled ? '開' : '關'} onPress={props.onToggleLighting} />}
+            {props.onToggleLighting && props.onLightingOptions && <CameraFormOption label="提示模式" icon={SlidersHorizontal}
+              value={props.exposureWarningsOnly ? '僅曝光警告' : '人像與場景'} onPress={props.onLightingOptions} />}
+          </View>}
+
+        {/* 拍攝設定 */}
         {panel ===
           'settings' && (
           <View
@@ -716,12 +759,6 @@ export function CameraControls(
             {props.onCycleCaptureDelay && <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
               value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />}
             {landscapePhoto && !props.remoteControl && props.onVideoMode && <CameraFormOption compact={landscapePhoto} label="錄影" icon={Video} onPress={props.onVideoMode} disabled={smartDisabled} />}
-            <CameraFormOption compact={landscapePhoto} label="構圖線" icon={Grid3X3} onPress={props.onToggleGuide}
-              checked={props.guideVisible} value={props.guideVisible ? '開' : '關'} />
-            <CameraFormOption compact={landscapePhoto} label="姿勢輪廓" icon={PersonStanding} onPress={props.onToggleSilhouette}
-              checked={props.silhouetteVisible} value={props.silhouetteVisible ? '開' : '關'} />
-            <CameraFormOption compact={landscapePhoto} label="透明度" icon={Layers} onPress={props.onCycleOpacity}
-              value={`${Math.round(props.overlayOpacity * 100)}%`} />
             {props.onShowOnboarding && <CameraFormOption compact={landscapePhoto} label="快速上手" icon={BookOpen} onPress={props.onShowOnboarding} />}
           </View>
         )}
@@ -843,7 +880,8 @@ export function CameraControls(
     ['構圖', Grid3X3, 'composition'],
     ['輪廓', PersonStanding, 'pose'],
     ['情境', Images, 'scenario'],
-    ['顯示', Eye, 'settings'],
+    ...(showLighting ? [['光線', Sun, 'lighting'] as const] : []),
+    ['拍攝', Timer, 'settings'],
   ] as const;
 
   return (
@@ -949,7 +987,7 @@ export function CameraControls(
               else if (props.smartCompositionActive) props.onClearComposition();
               else props.onDetectComposition();
             }, props.smartCompositionActive, smartDisabled)}
-            {props.onToggleLighting && tabButton('光線', Sun, props.onToggleLighting, props.lightingEnabled, smartDisabled)}
+
             {landscapeTabs.map(([label, Icon, tab]) => <React.Fragment key={tab}>
               {cameraShortcut(label, Icon, () => {
                 if (panel === tab && landscapeToolsVisible) {
@@ -1021,7 +1059,7 @@ export function CameraControls(
           ? {style: [styles.tabs, styles.portraitAndroidTabs]}
           : {horizontal: true, showsHorizontalScrollIndicator: false, contentContainerStyle: styles.tabs})}>
 
-          {props.onToggleLighting && tabButton('光線', Sun, props.onToggleLighting, props.lightingEnabled, smartDisabled)}
+          {showLighting && tabButton('光線', Sun, openLighting, panel === 'lighting', props.isCapturing)}
           {tabButton(
             '情境', Images,
             () =>
@@ -1062,7 +1100,7 @@ export function CameraControls(
             Aperture, props.smartCompositionActive ? props.onClearComposition : props.onDetectComposition,
             props.smartCompositionActive, smartDisabled, true)}
           {!isAndroid && tabButton('濾鏡', WandSparkles, () => setPanel(panel === 'filters' ? null : 'filters'), panel === 'filters')}
-          {tabButton('顯示', Eye, () => setPanel(panel === 'settings' ? null : 'settings'), panel === 'settings')}
+          {tabButton('拍攝', Timer, () => setPanel(panel === 'settings' ? null : 'settings'), panel === 'settings')}
         </ToolTabs>}
         {portraitAndroidTools && toolPanel}
 
@@ -1309,6 +1347,13 @@ const styles =
     },
 
     compositionOption: {paddingHorizontal: 12, paddingVertical: 4},
+    optionPair: {flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingVertical: 4},
+    levelRow: {flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 4},
+    levelChoice: {flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 12,
+      backgroundColor: colors.card, borderColor: colors.borderStrong, borderWidth: 1, paddingHorizontal: 4},
+    levelSelected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
+    levelTitle: {color: colors.textSecondary, fontSize: 13, fontWeight: '600', flexShrink: 1},
+    levelActive: {color: colors.primarySoft, fontWeight: '700'},
     settings: {gap: 6, paddingHorizontal: 12, paddingVertical: 8},
     landscapeSettings: {flexDirection: 'row', flexWrap: 'wrap'},
 
@@ -1359,14 +1404,7 @@ const styles =
         '#28383b',
     },
 
-    miniPerson: {
-      position: 'absolute',
-
-      top: '16%',
-
-      width: '28%',
-      height: '70%',
-    },
+    miniPerson: {position: 'absolute'},
 
     selectionDot: {
       width: 4,
@@ -1477,3 +1515,21 @@ const styles =
       opacity: 0.5,
     },
   });
+
+function CompositionFigure({template, variant, mirrored}: {
+  template: CompositionTemplate;
+  variant: CompositionTemplate['silhouette']['variant'];
+  mirrored: boolean;
+}) {
+  const pose = poseCatalog.find(item => item.id === variant) ?? poseCatalog[0];
+  const {width, height} = styles.compositionThumbnail;
+  const preview = compositionThumbnail(template, pose, mirrored, width, height);
+  return (
+    <>
+      <View style={[styles.miniPerson, preview.style]}>
+        <PoseDrawing variant={variant} />
+      </View>
+      <GuideRenderer guides={preview.guides} />
+    </>
+  );
+}

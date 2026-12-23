@@ -1,3 +1,4 @@
+import {squatOutline} from '../src/silhouettes/squatOutlines';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -5,10 +6,10 @@ import {selectablePoseCatalog as iosSelectablePoseCatalog} from '../apps/BFCamEx
 import {poseSceneIds as iosSceneIds, filterPoseCatalog as iosFilterPoseCatalog} from '../apps/BFCamExpo/src/silhouettes/poseScenes';
 import {isManualCaptureReference as iosIsManualCaptureReference, referencePoses as iosReferencePoses} from '../apps/BFCamExpo/src/silhouettes/referencePoses';
 import {compositionPlacementForPose as iosCompositionPlacementForPose} from '../apps/BFCamExpo/src/utils/posePlacement';
-import {matchesSilhouetteCategory, matchesSilhouettePoseGroup, poseCatalog, selectablePoseCatalog, silhouetteCategories, silhouettePoseGroups} from '../src/silhouettes/catalog';
+import {accessoryGroups, matchesSilhouetteCategory, matchesSilhouettePoseGroup, poseCatalog, selectablePoseCatalog, silhouetteCategories, silhouettePoseGroups} from '../src/silhouettes/catalog';
 import {extraPosePaths, extraPoses} from '../src/silhouettes/extraPoses';
 import {poseSceneIds, filterPoseCatalog} from '../src/silhouettes/poseScenes';
-import {isManualCaptureReference, referencePoses} from '../src/silhouettes/referencePoses';
+import {isManualCaptureReference, referencePoses, retiredPoseIds} from '../src/silhouettes/referencePoses';
 import {translate} from '../src/i18n';
 import {translate as iosTranslate} from '../apps/BFCamExpo/src/i18n';
 import {poseCoachingSteps} from '../src/utils/poseCoaching';
@@ -19,7 +20,7 @@ const referenceCollection = /^(?:ref-mirror-|ref-couple-kiss-)/;
 
 describe('silhouette browsing', () => {
   it('keeps the same ordered picker entries and scenes on both ends of a remote session', () => {
-    expect(selectablePoseCatalog).toHaveLength(491);
+    expect(selectablePoseCatalog).toHaveLength(877);
     expect(iosSelectablePoseCatalog).toEqual(selectablePoseCatalog);
     expect(iosSelectablePoseCatalog.map(iosSceneIds)).toEqual(selectablePoseCatalog.map(poseSceneIds));
   });
@@ -35,14 +36,14 @@ describe('silhouette browsing', () => {
     expect(matchesSilhouetteCategory(family, '多人')).toBe(true);
     expect(selectablePoseCatalog).not.toContain(family);
   });
-  it('removes legacy human silhouettes from the picker and preserves reference poses', () => {
+  it('exposes three calibrated human silhouettes and preserves reference poses', () => {
     expect(extraPoses).toHaveLength(12);
     expect(new Set(Object.values(extraPosePaths)).size).toBe(extraPoses.length);
     extraPoses.forEach(item => {
       expect(extraPosePaths[item.id as keyof typeof extraPosePaths]).toMatch(/^M/);
       expect(item.width).toBeGreaterThan(0); expect(item.height).toBeLessThanOrEqual(1);
     });
-    expect(referencePoses.filter(item => !isManualCaptureReference(item.id))).toHaveLength(268);
+    expect(referencePoses.filter(item => !isManualCaptureReference(item.id))).toHaveLength(285);
     const photoPoses = referencePoses.filter(item => item.redOnly && !item.guide && (item.subject === 'male' || item.subject === 'female') && !referenceCollection.test(item.id));
     expect(photoPoses).toHaveLength(22);
     expect(photoPoses.map(item => item.id)).toEqual(expect.arrayContaining([
@@ -50,7 +51,7 @@ describe('silhouette browsing', () => {
     ]));
     expect(extraPoses.some(item => item.id === 'male-wall-shoulder' || item.id === 'female-wall-shoulder')).toBe(false);
     expect(selectablePoseCatalog.filter(item => item.category === '人物').map(item => item.id))
-      .toEqual(referencePoses.filter(item => item.subject !== 'pet').map(item => item.id));
+      .toEqual(['half-body', 'bust', 'headshot', ...referencePoses.filter(item => item.subject !== 'pet' && !retiredPoseIds.has(item.id)).map(item => item.id)]);
     expect(selectablePoseCatalog.filter(item => item.category !== '人物' && item.category !== '寵物'))
       .toEqual(poseCatalog.filter(item => item.category !== '人物' && item.category !== '寵物'));
     expect(silhouetteCategories).not.toContain('通用人物');
@@ -70,7 +71,7 @@ describe('silhouette browsing', () => {
     const pets = referencePoses.filter(item => item.subject === 'pet');
     expect(pets).toHaveLength(6);
     const choices = selectablePoseCatalog.filter(item => matchesSilhouetteCategory(item, '寵物'));
-    expect(choices).toHaveLength(11);
+    expect(choices).toHaveLength(21);
     expect(choices.map(item => item.id)).toEqual(expect.arrayContaining(pets.map(item => item.id)));
     expect(choices.map(item => item.name)).toEqual(expect.arrayContaining([
       '狗狗側身', '貓咪坐姿', '狗狗正面', '狗狗坐姿', '貓咪趴姿',
@@ -91,8 +92,8 @@ describe('silhouette browsing', () => {
     expect(silhouettePoseGroups.男).toContain('對鏡拍');
     expect(silhouettePoseGroups.女).toContain('對鏡拍');
     const mirrorPoses = selectablePoseCatalog.filter(item => matchesSilhouettePoseGroup(item, '對鏡拍'));
-    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '男'))).toHaveLength(15);
-    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '女'))).toHaveLength(9);
+    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '男'))).toHaveLength(25);
+    expect(mirrorPoses.filter(item => matchesSilhouetteCategory(item, '女'))).toHaveLength(19);
     const seatedMirror = poseCatalog.find(item => item.id === 'ref-male-selfie-08')!;
     expect(matchesSilhouettePoseGroup(seatedMirror, '坐姿')).toBe(true);
     expect(matchesSilhouettePoseGroup(seatedMirror, '對鏡拍')).toBe(true);
@@ -140,11 +141,11 @@ describe('silhouette browsing', () => {
     const metadata = ({id, name, subject, group, mirrorSelfie, redOnly, guide}: typeof additions[number]) =>
       ({id, name, subject, group, mirrorSelfie, redOnly, guide});
     expect(iosAdditions.map(metadata)).toEqual(additions.map(metadata));
-    expect(additions).toHaveLength(18);
+    expect(additions).toHaveLength(35);
     expect(new Set(additions.map(item => item.name)).size).toBe(additions.length);
     const existingNames = new Set(referencePoses.filter(item => !additions.includes(item)).map(item => item.name));
     const fingerprints = new Set<string>();
-    const expectedGroups = new Map([['male', ['站姿', '坐姿', '站姿', '坐姿', '對鏡拍']], ['female', ['站姿', '趴姿', '站姿', '坐姿', '趴姿', '對鏡拍']],
+    const expectedGroups = new Map([['male', ['蹲姿', '站姿', '坐姿', '站姿', '坐姿', '對鏡拍', ...Array(7).fill('蹲姿')]], ['female', ['站姿', '趴姿', '站姿', '坐姿', '趴姿', '對鏡拍', ...Array(9).fill('蹲姿')]],
       ['couple', ['情侶', '情侶', '情侶']], ['group', ['三人', '三人', '三人', '三人']]]);
     const frontCameraSelfies = additions.filter(item => /^ref-(male|female)-selfie-/.test(item.id));
     expect(frontCameraSelfies.map(({subject, group}) => [subject, group])).toEqual([
@@ -157,7 +158,7 @@ describe('silhouette browsing', () => {
       expect(ios).toEqual(android);
       expect(android).toBeDefined();
       expect(matchesSilhouettePoseGroup(android!, '對鏡拍')).toBe(false);
-      expect(compositionPlacementForPose(android!, {x: .65, y: .8})).toEqual({x: .5, y: .5});
+      expect(compositionPlacementForPose(android!, {x: .65, y: .8})).toEqual({x: .65, y: .5});
     }
     for (const [subject, groups] of expectedGroups) {
       const subjectAdditions = additions.filter(item => item.subject === subject);
@@ -172,27 +173,30 @@ describe('silhouette browsing', () => {
       expect(filterPoseCatalog(selectablePoseCatalog, category, item.group, item.guide!.scenes[0])).toContain(android);
       expect(poseCoachingSteps(android)).toEqual(item.guide!.steps);
       expect(assessPoseReadiness(android, null).status).toBe('unsupported');
-      const asset = 'src/assets/poses/redrawn/' + item.id.slice(4) + '.png';
+      const tile = squatOutline(item.id);
+      const asset = 'src/assets/poses/redrawn/' + (tile ? 'squats-' + tile.subject : item.id.slice(4)) + '.png';
       const png = readFileSync(join(__dirname, '..', asset));
       expect(png.equals(readFileSync(join(__dirname, '..', 'apps/BFCamExpo', asset)))).toBe(true);
-      fingerprints.add(createHash('sha256').update(png).digest('hex'));
+      fingerprints.add(createHash('sha256').update(png).digest('hex') + (tile?.cell ?? ''));
     }
     expect(fingerprints.size).toBe(additions.length);
   });
 
   it('separates seated and standing couples and keeps the overhead pose in the full collection', () => {
-    const groups = ['情侶', '情侶坐姿', '情侶站姿'] as const;
-    const [all, seated, standing] = groups.map(group => {
+    const groups = ['情侶', '情侶坐姿', '情侶站姿', '情侶半身'] as const;
+    const [all, seated, standing, half] = groups.map(group => {
       expect(silhouettePoseGroups.多人).toContain(group);
       const poses = filterPoseCatalog(selectablePoseCatalog, '多人', group, null);
       expect(iosFilterPoseCatalog(iosSelectablePoseCatalog, '多人', group, null)).toEqual(poses);
       return poses.map(item => item.id);
     });
-    expect(seated).toHaveLength(11);
-    expect(standing).toHaveLength(35);
+    expect(seated).toHaveLength(20);
+    expect(standing).toHaveLength(42);
     expect(seated).toContain('ref-couple-bench-reading');
     expect(standing).toContain('ref-couple-kiss-standing-embrace');
-    expect(new Set([...seated, ...standing, 'ref-couple-overhead-head-to-head'])).toEqual(new Set(all));
+    expect(half).toHaveLength(24);
+    expect(all).toHaveLength(87);
+    expect(new Set([...seated, ...standing, ...half, 'ref-couple-overhead-head-to-head'])).toEqual(new Set(all));
   });
 
   it('filters groups by shared posture and keeps mixed poses in the overview', () => {
@@ -222,14 +226,12 @@ describe('silhouette browsing', () => {
     }
   });
 
-  it('splits dining and back views into two complete sets on both platforms', () => {
-    for (const [category, groups] of [
-      ['餐桌吃飯', ['男生用餐', '女生用餐']],
-      ['背影', ['男生背影', '女生背影']],
-    ] as const) {
-      const ids = groups.flatMap(group => {
+  it('partitions dining, back views and accessories by gender on both platforms', () => {
+    for (const group of ['餐桌吃飯', '背影', '配件', ...accessoryGroups] as const) {
+      expect(silhouetteCategories).not.toContain(group);
+      const ids = (['男', '女'] as const).flatMap(category => {
         const poses = filterPoseCatalog(selectablePoseCatalog, category, group, null);
-        expect(poses).toHaveLength(10);
+        expect(poses.length).toBeGreaterThan(0);
         expect(iosFilterPoseCatalog(iosSelectablePoseCatalog, category, group, null)).toEqual(poses);
         for (const lang of ['en', 'ja', 'ko'] as const) {
           expect(translate(group, lang)).not.toBe(group);
@@ -237,35 +239,44 @@ describe('silhouette browsing', () => {
         }
         return poses.map(item => item.id);
       });
-      expect(ids.sort()).toEqual(filterPoseCatalog(selectablePoseCatalog, category, null, null).map(item => item.id).sort());
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(ids.sort()).toEqual(filterPoseCatalog(selectablePoseCatalog, '全部', group, null).map(item => item.id).sort());
     }
   });
 
   it('offers distinct illustrated, coached poses in each shooting collection on both platforms', () => {
     const alphaLevels = Buffer.from(Array.from({length: 256}, (_, i) => i));
     const collections = [
-      ['配件', '耳環', 'acc', 12],
-      ['配件', '帽子', 'acc', 10],
-      ['配件', '包包', 'acc', 12],
-      ['配件', '眼鏡', 'acc', 12],
-      ['配件', '項鍊', 'acc', 10],
-      ['配件', '手錶', 'acc', 12],
-      ['餐桌吃飯', null, 'dining', 20],
-      ['背影', null, 'back', 20],
+      ['全部', '耳環', 'acc', 12],
+      ['全部', '帽子', 'acc', 10],
+      ['全部', '包包', 'acc', 12],
+      ['全部', '眼鏡', 'acc', 12],
+      ['全部', '項鍊', 'acc', 10],
+      ['全部', '手錶', 'acc', 12],
+      ['全部', '圍巾', 'acc', 20],
+      ['全部', '餐桌吃飯', 'dining', 20],
+      ['全部', '背影', 'back', 20],
       ['多人', '三人', 'trio', 28],
       ['多人', '四人', 'quartet', 27],
       ['多人', '女女合照', 'women', 22],
       ['多人', '男男合照', 'men', 26],
-      ['多人', '情侶坐姿', 'couple', 11],
+      ['多人', '情侶坐姿', 'couple', 10],
     ] as const;
     const artworks = new Set<string>();
     for (const [category, group, prefix, total] of collections) {
-      const android = filterPoseCatalog(selectablePoseCatalog, category, group, null);
-      const ios = iosFilterPoseCatalog(iosSelectablePoseCatalog, category, group, null);
+      const android = filterPoseCatalog(selectablePoseCatalog, category, group, null).filter(p => !p.id.startsWith('ref-studio-'));
+      const ios = iosFilterPoseCatalog(iosSelectablePoseCatalog, category, group, null).filter(p => !p.id.startsWith('ref-studio-'));
       expect(android).toHaveLength(total);
+      if (group === '圍巾') {
+        for (const subject of ['male', 'female']) {
+          const scarves = referencePoses.filter(p => p.group === group && p.subject === subject);
+          expect(scarves).toHaveLength(10);
+          expect(scarves.filter(p => p.id.startsWith('ref-acc-scarf-half-'))).toHaveLength(4);
+        }
+      }
       expect(ios).toEqual(android);
       const additions = android.filter(item => isManualCaptureReference(item.id));
-      const existing = group === '三人' ? 5 : group === '情侶坐姿' ? 7 : 0;
+      const existing = group === '三人' ? 5 : group === '情侶坐姿' ? 6 : 0;
       expect(additions).toHaveLength(total - existing);
       for (const pose of additions) {
         expect(pose.id).toMatch(new RegExp(`^ref-${prefix}-`));
@@ -300,7 +311,65 @@ describe('silhouette browsing', () => {
         artworks.add(createHash('sha256').update(png).digest('hex'));
       }
     }
-    expect(artworks.size).toBe(210);
+    expect(artworks.size).toBe(230);
   });
 });
 
+
+it('keeps squatting and multi-person outlines in separate lists on both platforms', () => {
+  const group = filterPoseCatalog(selectablePoseCatalog, '多人', null, null);
+  expect(group).toHaveLength(270);
+  expect(iosFilterPoseCatalog(iosSelectablePoseCatalog, '多人', null, null)).toEqual(group);
+  expect(group.every(p => silhouettePoseGroups.多人.some(g => matchesSilhouettePoseGroup(p, g)))).toBe(true);
+  for (const gender of ['男', '女'] as const) {
+    const squats = filterPoseCatalog(selectablePoseCatalog, gender, '蹲姿', null);
+    expect(squats).toHaveLength(20);
+    expect(squats.every(p => !group.includes(p))).toBe(true);
+    expect(iosFilterPoseCatalog(iosSelectablePoseCatalog, gender, '蹲姿', null)).toEqual(squats);
+  }
+  expect(filterPoseCatalog(selectablePoseCatalog, '男', '蹲姿', 'street').map(p => p.id)).toContain('ref-squat-relaxed');
+});
+
+it('adds ten distinct studio drawings per leaf and keeps retired IDs out of the picker', () => {
+  const studio = selectablePoseCatalog.filter(pose => pose.id.startsWith('ref-studio-'));
+  const overviews = new Set(['情侶', '女女合照', '男男合照', '三人', '四人']);
+  const ids = new Set<string>();
+  const files = new Set<string>();
+  for (const category of silhouetteCategories) {
+    if (category === '全部') continue;
+    const leaves = category in silhouettePoseGroups
+      ? silhouettePoseGroups[category as keyof typeof silhouettePoseGroups].filter(group => !overviews.has(group))
+      : [null];
+    for (const group of leaves) {
+      const items = filterPoseCatalog(studio, category, group, null);
+      if (group === '配件') {
+        for (const accessory of accessoryGroups) {
+          const both = filterPoseCatalog(studio, '全部', accessory, null);
+          expect(both).toHaveLength(accessory === '圍巾' ? 0 : 10);
+        }
+      } else {
+        expect(items).toHaveLength(10);
+      }
+      for (const item of items) {
+        ids.add(item.id);
+        for (const lang of ['en', 'ja', 'ko'] as const) {
+          expect(translate(item.name, lang)).not.toBe(item.name);
+          expect(iosTranslate(item.name, lang)).toBe(translate(item.name, lang));
+        }
+        const asset = 'src/assets/poses/studio/' + item.id.slice('ref-studio-'.length) + '.png';
+        const png = readFileSync(join(__dirname, '..', asset));
+        expect(png.equals(readFileSync(join(__dirname, '../apps/BFCamExpo', asset)))).toBe(true);
+        expect(png.indexOf('tRNS')).toBeGreaterThan(0);
+        files.add(createHash('sha256').update(png).digest('hex'));
+      }
+    }
+  }
+  expect(studio).toHaveLength(350);
+  expect(ids.size).toBe(350);
+  expect(files.size).toBe(350);
+  expect(retiredPoseIds.size).toBe(18);
+  for (const id of retiredPoseIds) {
+    expect(poseCatalog.some(item => item.id === id)).toBe(true);
+    expect(selectablePoseCatalog.some(item => item.id === id)).toBe(false);
+  }
+});

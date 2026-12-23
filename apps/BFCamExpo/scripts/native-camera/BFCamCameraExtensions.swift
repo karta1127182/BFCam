@@ -23,7 +23,7 @@ extension CameraView {
        let wideZoom = device.virtualDeviceSwitchOverVideoZoomFactors.first?.doubleValue, wideZoom > 0 {
       factor = 1 / wideZoom
     }
-    var result: [String: Any] = ["previewFrames": true, "minimumExposure": Double(device.minExposureTargetBias), "maximumExposure": Double(device.maxExposureTargetBias), "minimum": Double(device.minAvailableVideoZoomFactor), "maximum": Double(device.maxAvailableVideoZoomFactor), "displayFactor": factor, "hasFlash": device.hasFlash, "focusSupported": device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.autoFocus)]
+    var result: [String: Any] = ["previewFrames": true, "minimumExposure": Double(device.minExposureTargetBias), "maximumExposure": Double(device.maxExposureTargetBias), "minimum": Double(device.minAvailableVideoZoomFactor), "maximum": Double(device.maxAvailableVideoZoomFactor), "displayFactor": factor, "hasFlash": device.hasFlash, "hasTorch": device.hasTorch, "focusSupported": device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.autoFocus)]
     result["mainLens"] = main?.deviceType.rawValue
     result["ultraWideLens"] = ultra?.deviceType.rawValue
     result["telephotoLens"] = tele?.deviceType.rawValue
@@ -67,6 +67,25 @@ extension CameraView {
       } catch { promise.reject(Exception(name: "BFCAM_ZOOM_FAILED", description: "無法調整倍率。", code: "BFCAM_ZOOM_FAILED").causedBy(error)) }
     }
   }
+  func bfcamTorch(_ level: Double, promise: Promise) {
+    sessionQueue.async { [weak self] in
+      guard let self, level.isFinite, (0...1).contains(level),
+            let device = self.session.inputs.compactMap({ $0 as? AVCaptureDeviceInput }).first?.device,
+            device.position == .back, device.hasTorch else { promise.resolve(false); return }
+      do {
+        try device.lockForConfiguration()
+        defer { device.unlockForConfiguration() }
+        if level == 0 {
+          device.torchMode = .off
+        } else {
+          guard self.session.isRunning, device.isTorchAvailable else { promise.resolve(false); return }
+          try device.setTorchModeOn(level: Float(level))
+        }
+        promise.resolve(true)
+      } catch { promise.resolve(false) }
+    }
+  }
+
   func bfcamExposure(_ ev: Double, promise: Promise) {
     sessionQueue.async { [weak self] in
       guard let self, ev.isFinite, let device = self.session.inputs.compactMap({ $0 as? AVCaptureDeviceInput }).first?.device else { promise.resolve(false); return }

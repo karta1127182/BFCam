@@ -5,7 +5,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import {colors} from '../../theme';
 import {CameraPanelTransition} from './CameraPanelTransition';
 
-export type PoseCatalogStep = 'category' | 'group' | 'scene' | 'results';
+export type PoseCatalogStep = 'category' | 'group' | 'accessory' | 'scene' | 'results';
 
 type Option = {
   label: string;

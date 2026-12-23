@@ -1,6 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {defaultCameraPreferences, flushCameraPreferencesSave, parseCameraPreferences, scheduleCameraPreferencesSave} from '../src/store/cameraPreferences';
 
+jest.mock('../apps/BFCamExpo/node_modules/@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(), setItem: jest.fn(),
+}));
+
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(),
   setItem: jest.fn(),
@@ -83,4 +87,18 @@ test('exposure-only preference is opt-in and retained even while guidance is off
   expect(parseCameraPreferences({lightingEnabled: false, exposureWarningsOnly: true})).toMatchObject({
     lightingEnabled: false, exposureWarningsOnly: true,
   });
+});
+
+it('defaults face exposure to off and saves it independently of lighting tips', () => {
+  for (const parse of [parseCameraPreferences, require('../apps/BFCamExpo/src/store/cameraPreferences').parseCameraPreferences]) {
+    expect(parse({}).faceFill.enabled).toBe(false);
+    expect(parse({autoFaceExposure: 'true'}).faceFill.enabled).toBe(false);
+    expect(parse({autoFaceExposure: true})).toMatchObject({faceFill: {enabled: true, level: 3}, lightingEnabled: false});
+  }
+});
+
+test('face lighting defaults off, remembers disabled intensity and rejects invalid settings', () => {
+  expect(parseCameraPreferences({}).faceFill).toEqual({enabled: false, level: 2});
+  expect(parseCameraPreferences({faceFill: {enabled: false, level: 3}}).faceFill).toEqual({enabled: false, level: 3});
+  expect(parseCameraPreferences({faceFill: {enabled: true, level: 99}}).faceFill.enabled).toBe(false);
 });

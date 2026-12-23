@@ -7,7 +7,7 @@ import {colors, radii} from '../../theme';
 
 type Props = {
   onHeightChange?: (height: number) => void;
-  score: CompositionScore | null;
+  score: Pick<CompositionScore, 'total'> & Partial<Pick<CompositionScore, 'hint'>> | null;
   jointScore?: number;
   showPending?: boolean;
   compact?: boolean;

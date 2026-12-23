@@ -3,7 +3,7 @@ import {StyleSheet} from 'react-native';
 import {bottomAboveZoom} from '../CameraControls/ZoomStrip';
 import {Sun} from 'lucide-react-native';
 import {Text, View} from '../../i18n/components';
-import {createLightingRate, createLightingTracker, decodeLighting, type MeterPoint, type Lighting} from '../../utils/lighting';
+import {createFaceExposure, createLightingRate, createLightingTracker, decodeLighting, type MeterPoint, type Lighting} from '../../utils/lighting';
 
 declare const performance: {now(): number};
 
@@ -89,13 +89,18 @@ type NoticeLayout = {
 
 type Props = NoticeLayout & {
   exposureWarningsOnly?: boolean;
+  showHints?: boolean;
+  lampLimit?: number;
+  onLamp?: (level: 0 | 1 | 2 | 3) => void;
+  exposureLimit?: number;
+  onExposure?: (steps: number) => void;
   tap?: MeterPoint;
   mirror?: boolean;
   sample: (active: boolean, delay: number) => Promise<number[] | null>;
   onUnavailable: () => void;
 };
 
-export function LightingGuide({top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
+export function LightingGuide({onLamp, lampLimit, exposureLimit = 0, onExposure, showHints = true, top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
   const [state, setState] = useState<Lighting>('unknown');
   const sampler = useRef(sample);
   sampler.current = sample;
@@ -104,7 +109,9 @@ export function LightingGuide({top, availableHeight, onVisibilityChange, sample,
 
   useEffect(() => {
     setState('unknown');
-    const guide = createLightingTracker(tap);
+    const exposure = onExposure || onLamp ? createFaceExposure(onExposure ?? (() => {}), exposureLimit, onLamp, lampLimit) : undefined;
+    const guide = createLightingTracker(tap, exposure);
+    const warnings = exposureWarningsOnly ? createLightingTracker(tap) : null;
     const rate = createLightingRate();
     let cancelled = false;
     let busy = false;
@@ -116,6 +123,7 @@ export function LightingGuide({top, availableHeight, onVisibilityChange, sample,
       const now = performance.now();
       if (now > freshUntil) {
         freshUntil = Infinity;
+        exposure?.reset();
         setState('unknown');
       }
       if (now - last > 3000) {
@@ -137,7 +145,8 @@ export function LightingGuide({top, availableHeight, onVisibilityChange, sample,
           fallback.current();
           return;
         }
-        const status = guide(exposureWarningsOnly ? {...frame, faces: []} : frame);
+        const faceStatus = guide(frame);
+        const status = warnings ? warnings({...frame, faces: []}) : faceStatus;
         const warning = status === 'dark' || status === 'bright' || status === 'dim' || status === 'glare' || status === 'contrast';
         const hidden = interval === 1000 || (exposureWarningsOnly && !warning);
         setState(hidden ? 'unknown' : status);
@@ -151,12 +160,13 @@ export function LightingGuide({top, availableHeight, onVisibilityChange, sample,
     tick();
     return () => {
       cancelled = true;
+      exposure?.reset();
       clearInterval(timer);
       sampler.current(false, 180).catch(() => undefined);
     };
-  }, [tap, mirror, exposureWarningsOnly]);
+  }, [tap, mirror, exposureWarningsOnly, onExposure, onLamp, lampLimit, exposureLimit]);
 
-  return state === 'unknown' ? null : <LightingNotice
+  return !showHints || state === 'unknown' ? null : <LightingNotice
     top={top} availableHeight={availableHeight} onVisibilityChange={onVisibilityChange} state={state} />;
 }
 

@@ -1,16 +1,19 @@
+import {studioSubjects} from './studioPoses';
+import {coupleHalf} from './coupleHalf';
 import type {SilhouetteDefinition} from '../types/composition';
 import {extraPoses} from './extraPoses';
-import {getReferencePose, referencePoses, type ReferencePoseGroup} from './referencePoses';
+import {getReferencePose, referencePoses, retiredPoseIds, type ReferencePoseGroup} from './referencePoses';
 
-export const silhouetteCategories = ['全部', '男', '女', '多人', '餐桌吃飯', '背影', '配件', '寵物', '美食', '風景', '建築', '商品'] as const;
+export const silhouetteCategories = ['全部', '男', '女', '多人', '寵物', '美食', '風景', '建築', '商品'] as const;
 export type SilhouetteCategory = typeof silhouetteCategories[number];
+export const accessoryGroups = ['耳環', '帽子', '包包', '眼鏡', '項鍊', '手錶', '圍巾'] as const;
+export function isAccessoryGroup(group: string | null | undefined) {
+  return accessoryGroups.some(value => value === group);
+}
 export const silhouettePoseGroups = {
-  男: ['坐姿', '站姿', '對鏡拍'],
-  女: ['坐姿', '站姿', '趴姿', '對鏡拍'],
-  餐桌吃飯: ['男生用餐', '女生用餐'],
-  配件: ['耳環', '帽子', '包包', '眼鏡', '項鍊', '手錶'],
-  背影: ['男生背影', '女生背影'],
-  多人: ['情侶', '情侶坐姿', '情侶站姿', '女女合照', '女女坐姿', '女女站姿', '男男合照', '男男坐姿', '男男站姿', '三人', '三人坐姿', '三人站姿', '四人', '四人坐姿', '四人站姿'],
+  男: ['坐姿', '蹲姿', '站姿', '對鏡拍', '餐桌吃飯', '背影', '配件'],
+  女: ['坐姿', '蹲姿', '站姿', '趴姿', '對鏡拍', '餐桌吃飯', '背影', '配件'],
+  多人: ['情侶', '情侶半身', '情侶坐姿', '情侶站姿', '女女合照', '女女坐姿', '女女站姿', '男男合照', '男男坐姿', '男男站姿', '三人', '三人坐姿', '三人站姿', '四人', '四人坐姿', '四人站姿'],
 } as const;
 
 export function hasPoseGroups(category: string): category is keyof typeof silhouettePoseGroups {
@@ -29,8 +32,8 @@ const groupFilters: Partial<Record<SilhouettePoseGroup, GroupPostureFilter>> = {
   四人站姿: ['四人', '站姿'],
 } as const;
 
-export type SilhouettePoseGroup = ReferencePoseGroup | '男生用餐' | '女生用餐' | '男生背影' | '女生背影'
-  | '對鏡拍' | '情侶坐姿' | '情侶站姿'
+export type SilhouettePoseGroup = ReferencePoseGroup | '配件'
+  | '對鏡拍' | '情侶半身' | '情侶坐姿' | '情侶站姿'
   | '女女坐姿' | '女女站姿' | '男男坐姿' | '男男站姿' | '三人坐姿' | '三人站姿' | '四人坐姿' | '四人站姿';
 
 // Legacy artwork uses opaque IDs, so classify the visible pose independently of its title.
@@ -46,26 +49,23 @@ export function matchesSilhouetteCategory(item: SilhouetteCatalogItem, category:
   if (category === '男') return reference?.subject === 'male' || item.id.startsWith('male-');
   if (category === '女') return reference?.subject === 'female' || item.id.startsWith('female-');
   if (category === '多人') return reference?.subject === 'couple' || reference?.subject === 'group' || item.id.startsWith('couple-') || item.id.startsWith('group-') || item.id.startsWith('family-');
-  if (category === '配件') return silhouettePoseGroups.配件.some(group => group === reference?.group);
-  if (category === '餐桌吃飯' || category === '背影') return reference?.group === category;
   return item.category === category;
 }
 
 export function matchesSilhouettePoseGroup(item: SilhouetteCatalogItem, group: SilhouettePoseGroup): boolean {
+  if (group === '蹲姿') return getReferencePose(item.id)?.group === '蹲姿' ||
+    ['ref-mirror-low-crouch', 'ref-retry-05', 'ref-male-b-15'].includes(item.id);
   if (group === '對鏡拍') return getReferencePose(item.id)?.mirrorSelfie === true;
+  if (group === '情侶半身') return !!coupleHalf(item.id);
   if (group === '情侶') return getReferencePose(item.id)?.group === '情侶' || item.id.startsWith('couple-');
   const reference = getReferencePose(item.id);
   const referenceGroup = reference?.group;
-  if (group === '男生用餐' || group === '女生用餐') {
-    return referenceGroup === '餐桌吃飯' && reference?.subject === (group === '男生用餐' ? 'male' : 'female');
-  }
-  if (group === '男生背影' || group === '女生背影') {
-    return referenceGroup === '背影' && reference?.subject === (group === '男生背影' ? 'male' : 'female');
-  }
+  if (group === '配件') return isAccessoryGroup(referenceGroup);
   const filter = groupFilters[group];
   if (filter) return referenceGroup === filter[0] && reference?.guide?.groupPosture === filter[1];
   if (group === '情侶坐姿' || group === '情侶站姿') {
-    if (referenceGroup !== '情侶' || item.id === 'ref-couple-overhead-head-to-head') return false;
+    if (coupleHalf(item.id) || referenceGroup !== '情侶' || item.id === 'ref-couple-overhead-head-to-head') return false;
+    if (reference?.guide?.groupPosture) return reference.guide.groupPosture === (group === '情侶坐姿' ? '坐姿' : '站姿');
     return seatedCouples.has(item.id) === (group === '情侶坐姿');
   }
   if (referenceGroup) return referenceGroup === group;
@@ -87,9 +87,9 @@ export type SilhouetteCatalogItem = {
 
 export const poseCatalog: SilhouetteCatalogItem[] = [
   {id: 'full-body', name: '自然站姿', category: '人物', width: 0.28, height: 0.68, hint: '肩膀放鬆，頭頂與腳底留出空間。'},
-  {id: 'half-body', name: '人物半身', category: '人物', width: 0.38, height: 0.48, hint: '肩膀微側，眼睛靠近上方三分線。'},
-  {id: 'bust', name: '胸像', category: '人物', width: 0.46, height: 0.4, hint: '保留完整肩線，眼睛放在上方三分線。'},
-  {id: 'headshot', name: '大頭照', category: '人物', width: 0.54, height: 0.38, hint: '臉部置中，頭頂留少量空間並避免切到下巴。'},
+  {id: 'half-body', name: '人物半身', category: '人物', width: 0.7, height: 0.84, hint: '肩膀微側，眼睛靠近上方三分線。'},
+  {id: 'bust', name: '胸像', category: '人物', width: 0.81, height: 0.78, hint: '保留完整肩線，眼睛放在上方三分線。'},
+  {id: 'headshot', name: '大頭照', category: '人物', width: 0.9, height: 0.88, hint: '臉部置中，頭頂留少量空間並避免切到下巴。'},
   {id: 'side', name: '側身', category: '人物', width: 0.28, height: 0.68, hint: '身體轉向側面，視線朝向留白處。'},
   {id: 'hand-on-hip', name: '叉腰', category: '人物', width: 0.38, height: 0.68, hint: '單手叉腰，手肘與身體留出空隙。'},
   {id: 'looking-back', name: '回頭', category: '人物', width: 0.3, height: 0.68, hint: '背部微側，輕輕轉頭望向鏡頭。'},
@@ -153,11 +153,12 @@ export const poseCatalog: SilhouetteCatalogItem[] = [
             : '依照紅色外輪廓站立，讓身體曲線貼近綠色虛線。',
     };
   }),
+  ...studioSubjects,
   ...extraPoses.filter(item => !getReferencePose(item.id)),
 ];
 
-// Keep reference poses and non-human guides in the picker. Legacy definitions
-// remain available to composition presets and saved camera preferences.
-export const selectablePoseCatalog = poseCatalog.filter(
-  item => item.category !== '人物' || getReferencePose(item.id) !== undefined,
+// Keep the three calibrated close crops available alongside reference artwork.
+export const selectablePoseCatalog = poseCatalog.filter(item =>
+  !retiredPoseIds.has(item.id) && (item.category !== '人物' || ['headshot', 'bust', 'half-body'].includes(item.id) ||
+  getReferencePose(item.id) !== undefined),
 );

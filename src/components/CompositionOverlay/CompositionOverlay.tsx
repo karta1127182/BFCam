@@ -20,6 +20,7 @@ type Props = {
   detectedFoodAngle?: FoodAngle;
   template: CompositionTemplate;
   referenceSilhouette?: SilhouetteDefinition;
+  useTrackedScore?: boolean;
   heldScore?: CompositionScore | null;
   showPendingScore?: boolean;
   scoreTop?: number;
@@ -43,11 +44,11 @@ export function CompositionOverlay(props: Props) {
   const [size, setSize] = useState({width: 0, height: 0});
   const onLayout = (event: LayoutChangeEvent) => setSize(event.nativeEvent.layout);
   const displayFaces = props.mirrored ? mirrorFaceBounds(props.detectedFaces) : props.detectedFaces;
-  const score = scoreFaceComposition(displayFaces, props.template);
+  const score = props.useTrackedScore ? props.heldScore : scoreFaceComposition(displayFaces, props.template);
   const reference = props.referenceSilhouette ?? (!props.smartCompositionActive ? props.template.silhouette : undefined);
 
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill} onLayout={onLayout}>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.preview]} onLayout={onLayout}>
       {!props.foodComposition && props.guidesVisible && <GuideRenderer guides={props.template.guides} />}
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
       {props.smartCompositionActive && !reference && props.silhouetteVisible && props.smartGeometry &&
@@ -74,3 +75,5 @@ export function CompositionOverlay(props: Props) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({preview: {overflow: 'hidden'}});

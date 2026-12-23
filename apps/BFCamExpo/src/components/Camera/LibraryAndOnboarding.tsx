@@ -141,8 +141,8 @@ const steps = [
   {Icon: Camera, title: '取景與拍攝', description: '直拍時，短按快門拍照，長按開始錄影。錄影中再按快門即可停止。'},
   {Icon: Aperture, title: '智慧構圖', description: '直拍點下方的光圈圖示，橫拍從側邊開啟。工具亮起時會顯示名稱。選好人物構圖後就能挑姿勢，自動快門可從上方開關。'},
   {Icon: Focus, title: '調整姿勢輪廓', description: '點上方的調整輪廓圖示。直拍工具在按鈕下方展開，橫拍會切換側邊工具。一指移動、雙指縮放，最後按完成調整。'},
-  {Icon: FlipHorizontal2, title: '左右反轉構圖', description: '在構圖面板切換「左右反轉構圖」，可查看目前是原方向或已反轉。要反轉姿勢，請使用輪廓調整工具。可從「顯示」再次開啟教學。'},
-  {Icon: Images, title: '相簿與照片編輯', description: '直拍從快門旁開啟相簿，橫拍從「顯示」開啟。照片可套用濾鏡、修容與裁切，再另存一份。'},
+  {Icon: FlipHorizontal2, title: '左右反轉構圖', description: '在構圖面板切換「左右反轉構圖」，可查看目前是原方向或已反轉。要反轉姿勢，請使用輪廓調整工具。可從「拍攝」再次開啟教學。'},
+  {Icon: Images, title: '相簿與照片編輯', description: '直拍從快門旁開啟相簿，橫拍從「拍攝」開啟。照片可套用濾鏡、修容與裁切，再另存一份。'},
 ] as const;
 export function QuickStart({visible, onClose}: {visible: boolean; onClose: () => void}) {
   const [step, setStep] = useState(0);

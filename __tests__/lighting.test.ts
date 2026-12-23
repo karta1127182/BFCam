@@ -198,3 +198,42 @@ describe.each([
     expect(read(1600,.2,.5)).toBe('lightRight');
   });
 });
+
+describe.each([
+  ['Android', require('../src/utils/lighting') as typeof import('../src/utils/lighting')],
+  ['iOS', require('../apps/BFCamExpo/src/utils/lighting') as typeof import('../src/utils/lighting')],
+] as const)('%s face exposure compensation', (_, api) => {
+  test.each([[.12, 1], [.93, -1]])('corrects persistent cheek brightness %p gradually and returns to neutral', (value, direction) => {
+    const change = jest.fn();
+    const control = api.createFaceExposure(change);
+    const guide = api.createLightingTracker(undefined, control);
+    const frame = api.decodeLighting(samplePacket(portrait(.5, value, value)), false)!;
+    guide(frame);
+    guide(frame);
+    expect(change).not.toHaveBeenCalled();
+    for (let time = 300; time <= 3500; time += 200) guide({...frame, timestamp: time});
+    expect(change.mock.calls.flat()).toEqual([direction, direction * 2, direction * 3]);
+    guide({...frame, timestamp: 3900, faces: []});
+    expect(change).toHaveBeenCalledTimes(3);
+    guide({...frame, timestamp: 4300, faces: []});
+    expect(change).toHaveBeenLastCalledWith(0);
+  });
+
+  it('leaves normal light alone and meters the tapped face even with another face in the centre', () => {
+    const change = jest.fn();
+    const control = api.createFaceExposure(change);
+    const guide = api.createLightingTracker({x:.2, y:.5}, control);
+    for (const timestamp of [100,300,500]) {
+      const frame = api.decodeLighting(samplePacket(portrait(.2,.50,.51), portrait(.5,.9,.9)), false)!;
+      guide({...frame, timestamp});
+    }
+    expect(change).not.toHaveBeenCalled();
+    for (const timestamp of [700,900]) {
+      const frame = api.decodeLighting(samplePacket(portrait(.2,.14,.1), portrait(.5,.9,.9)), false)!;
+      guide({...frame, timestamp});
+    }
+    expect(change).toHaveBeenCalledWith(1);
+    control.reset();
+    expect(change).toHaveBeenLastCalledWith(0);
+  });
+});

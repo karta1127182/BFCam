@@ -1443,3 +1443,48 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 狗狗正面|Dog front view|犬・正面|강아지 정면
 狗狗坐姿|Seated dog|犬・座り姿|앉은 강아지
 貓咪趴姿|Cat lying down|猫・伏せ姿|엎드린 고양이
+圍巾|Scarf|マフラー|목도리
+讓圍巾鬆鬆繞過頸部，放鬆肩膀。|Loop the scarf loosely around your neck and relax your shoulders.|マフラーをゆるく巻き、肩の力を抜きます。|목도리를 느슨하게 두르고 어깨에 힘을 빼세요.
+保留頭頂、鞋底和圍巾末端的空間。|Leave room around your head, shoes and scarf ends.|頭、靴、マフラーの先に余白を残します。|머리와 신발, 목도리 끝에 여백을 두세요.
+交腳暖下巴|Crossed ankles, cozy chin|足首を交差してあごを温める|발목을 꼬고 턱 감싸기
+腳踝輕交叉，雙手把圍巾提到下巴，手肘收近。|Cross your ankles and lift the scarf to your chin with elbows tucked in.|足首を交差し、脇を締めて両手であごまで引き上げます。|발목을 교차하고 팔꿈치를 모아 양손으로 목도리를 턱까지 올리세요.
+插袋慢走|Bundled stroll|ポケットに手を入れて歩く|주머니에 손 넣고 걷기
+雙手插進外套口袋，低頭縮進圍巾，斜向前跨步。|Pocket both hands, tuck your chin into the scarf and step diagonally forward.|両手をポケットに入れ、あごをマフラーに埋めて斜め前へ一歩。|양손을 주머니에 넣고 목도리에 턱을 묻은 채 비스듬히 걸으세요.
+扶耳罩側走|Earmuff stroll|耳当てに触れて歩く|귀마개 짚고 걷기
+側身跨步，一手輕扶耳罩，下巴微抬。|Step sideways through the frame, touch one earmuff and lift your chin slightly.|横向きに歩き、片手を耳当てに添えてあごを少し上げます。|옆모습으로 걸으며 귀마개에 한 손을 대고 턱을 살짝 드세요.
+垂巾前傾坐|Seated lean with loose ends|前傾して座る|목도리 늘어뜨리고 앉기
+坐在椅緣，雙肘靠膝，兩手鬆握在垂下的圍巾之間。|Sit on the edge, elbows on knees, hands loosely joined between the scarf ends.|浅く腰掛けて肘を膝に置き、マフラーの間で軽く手を組みます。|의자 끝에 앉아 팔꿈치를 무릎에 대고 목도리 사이로 손을 가볍게 모으세요.
+側坐輕托臉|Seated cheek touch|横座りで頬に触れる|옆으로 앉아 볼 받치기
+側坐併膝，一手搭膝，一手輕靠臉頰，長巾垂到腿旁。|Sit sideways with knees together, one hand on a knee and one by your cheek.|横向きに座り膝をそろえ、片手は膝、もう片手は頬に添えます。|옆으로 앉아 무릎을 모으고 한 손은 무릎에, 다른 손은 볼에 대세요.
+背身拉毛帽|Beanie from behind|後ろ向きでニット帽を直す|뒤돌아 모자 고쳐 쓰기
+背向鏡頭站穩，雙肘向外，兩手把毛帽拉到耳邊。|Face away and pull your beanie over your ears with elbows out.|背を向けて両肘を広げ、ニット帽を耳まで下げます。|뒤돌아서 팔꿈치를 벌리고 양손으로 모자를 귀까지 내리세요.
+捧杯暖手|Cozy cup|カップで手を温める|컵으로 손 녹이기
+雙腳分開，雙手在胸前捧住熱飲，頭輕靠厚圍巾。|Stand with feet apart, hold a warm drink at chest height and tilt your head into the scarf.|足を開き、胸の前で温かい飲み物を両手で包み、マフラーに頭を傾けます。|두 발을 벌리고 가슴 앞에 따뜻한 음료를 두 손으로 감싸고 목도리에 머리를 기대세요.
+側蹲提流蘇|Side crouch with fringe|しゃがんで房を持つ|옆으로 쪼그려 술 잡기
+側蹲架起一膝，一手搭膝，另一手輕提流蘇離地。|Crouch sideways with one arm on the raised knee and lift the fringe clear of the ground.|横向きにしゃがみ片膝に腕を乗せ、反対の手で房を持ち上げます。|옆으로 쪼그려 한쪽 무릎에 팔을 얹고 다른 손으로 술을 들어 주세요.
+抱膝暖臉|Cozy knee hug|膝を抱えてぬくもる|무릎 감싸기
+蹲下抱住一邊膝蓋，下巴輕靠圍巾，視線轉向側面。|Crouch, hug one knee, rest your chin on the scarf and look to the side.|しゃがんで片膝を抱え、あごをマフラーに寄せて横を見ます。|쪼그려 한쪽 무릎을 안고 목도리에 턱을 살짝 기대 옆을 보세요.
+呵氣暖手|Warm your hands|手に息を吹きかける|손에 입김 불기
+雙手合攏靠近嘴邊，手肘收進大衣前方，低頭輕呵氣。|Cup your hands near your lips, tuck in your elbows and blow gently.|両手を口元に寄せ、脇を締めて下を向き息を吹きかけます。|두 손을 입가에 모으고 팔꿈치를 모아 고개를 숙여 입김을 부세요.
+披巾回眸|Wrapped shoulder glance|肩を包んで振り返る|숄 두르고 돌아보기
+讓寬圍巾披過背部，一手按住肩上的巾角，回頭看鏡頭。|Drape the scarf over your back, hold a corner at your shoulder and look back.|幅広のマフラーを背に掛け、肩で端を押さえて振り返ります。|넓은 목도리를 등 뒤에 두르고 어깨에서 끝을 잡아 돌아보세요.
+捧咖啡望雪|Looking up with coffee|コーヒーを片手に雪を見上げる|커피 들고 눈 바라보기
+側身站立，一手握杯，另一邊手臂夾著書，抬頭望向天空。|Stand in profile, cup in hand and a book under the other arm, and look up.|横向きに立ち、片手でカップを持ち反対側に本を挟んで空を見上げます。|옆으로 서서 한 손에 컵을 들고 반대 팔에 책을 끼운 채 하늘을 보세요.
+靠近鏡頭，讓圍巾蓬鬆地圍住頸部。|Move closer with the scarf loosely wrapped around your neck.|カメラに近づき、マフラーをふんわり巻きます。|카메라에 가까이 서고 목도리를 포근하게 두르세요.
+眼睛靠近上方三分線，保留頭頂與手部空間。|Keep eyes near the upper third with room for hair and hands.|目を上の三分線に合わせ、頭と手の周りに余白を残します。|눈을 위쪽 삼분선에 맞추고 머리와 손에 여백을 주세요.
+輕扶下巴|Under the chin|あごに添える|턱 아래 잡기
+頭輕靠一側，一手捏住下巴旁的圍巾，露出微笑。|Tilt your head and pinch the scarf by your chin with a smile.|少し首を傾け、あごの横でマフラーをつまんで微笑みます。|고개를 기울여 턱 옆 목도리를 잡고 미소 지으세요.
+遮嘴笑|Smiling eyes|目元で笑う|눈웃음
+一手把圍巾拉到鼻尖，眼睛看鏡頭笑。|Lift the scarf to your nose and smile with your eyes.|鼻先まで引き上げ、カメラを見て目元で笑います。|목도리를 코끝까지 올리고 카메라를 보며 눈웃음을 지으세요.
+捧臉低笑|Cupped cheeks|両頬を包む|볼 감싸기
+雙手沿圍巾托住臉頰，手肘靠近，垂眼微笑。|Cup your cheeks above the scarf, draw your elbows in and look down smiling.|マフラーの上で頬を包み、肘を寄せて伏し目で微笑みます。|양손으로 볼을 감싸고 팔꿈치를 모아 아래를 보며 미소 지으세요.
+側身撥髮|Side hair tuck|横向きで髪をかける|옆으로 머리 넘기기
+肩膀側轉，手指把頭髮撥到耳後，回望鏡頭。|Turn your shoulders, tuck your hair behind one ear and look back.|肩を斜めにし、髪を耳にかけて振り返ります。|어깨를 돌려 머리를 귀 뒤로 넘기고 돌아보세요.
+側頭扶領|Tilted collar hold|首を傾けて襟に手を添える|고개 기울여 깃 잡기
+一手插袋，另一手輕抓圍巾邊緣，頭往手的方向靠。|Pocket one hand, hold the scarf edge with the other and tilt toward it.|片手はポケットに入れ、もう一方で縁を持ち、そちらへ首を傾けます。|한 손은 주머니에 넣고 다른 손으로 목도리 끝을 잡아 그쪽으로 고개를 기울이세요.
+藏笑露眼|Hidden smile|口元を隠す|미소 감추기
+正面看鏡頭，單手拉高圍巾蓋住嘴巴，眉眼放鬆。|Face the camera, lift the scarf over your mouth and relax your eyes.|正面を向き、片手で口元を隠して目元を緩めます。|정면을 보고 한 손으로 목도리를 올려 입을 가린 뒤 눈에 힘을 빼세요.
+低頭理巾|Adjust the wrap|うつむいて整える|목도리 여미기
+雙手拉齊胸前交疊的圍巾，低頭看手指。|Straighten both scarf ends at your chest and look down at your hands.|両手で胸元の重なりを整え、手元を見ます。|가슴 앞에 겹친 목도리를 양손으로 여미고 손끝을 바라보세요.
+仰頭撥瀏海|Brush back bangs|前髪をかき上げる|앞머리 쓸어 넘기기
+一手往後撥瀏海，手肘向外，抬眼看向側上方。|Brush your hair back with elbow out and look up to one side.|肘を外に開いて前髪をかき上げ、斜め上を見ます。|팔꿈치를 벌리고 앞머리를 넘기며 옆 위를 바라보세요.

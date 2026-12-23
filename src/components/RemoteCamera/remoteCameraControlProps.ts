@@ -14,6 +14,12 @@ export function remoteCameraControlProps(
   const cancellingCountdown = !recording && camera?.autoShutter === true && (camera.autoShutterCountdown ?? 0) > 0;
   const startVideo = camera?.remoteVideo === 'available' ? () => send('video-start') : undefined;
   return {
+    lamp: camera?.lamp,
+    lampAdjustable: camera?.lampAdjustable === true,
+    lampActive: camera?.lampActive === true,
+    onLamp: camera?.lamp && !recording ? level => send(`lamp/${level}`) : undefined,
+    faceFill: camera?.faceFill,
+    onFaceFill: camera?.faceFill && !recording ? level => send(`fill/${level}`) : undefined,
     remoteRecording: recording,
     remoteCancelsCountdown: cancellingCountdown,
     remoteCancelDisabled: !autoShutterReady,

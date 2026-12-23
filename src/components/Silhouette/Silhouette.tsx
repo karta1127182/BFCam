@@ -1,5 +1,9 @@
+import {studioSubjectArt} from '../../silhouettes/studioPoses';
+import {coupleHalf} from '../../silhouettes/coupleHalf';
+import {outlineFrame} from '../../utils/posePlacement';
+import {squatOutline} from '../../silhouettes/squatOutlines';
 import React, {useEffect, useLayoutEffect} from 'react';
-import {Image, Platform, StyleSheet} from 'react-native';
+import {Image, Platform, StyleSheet, View as Frame} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import type {SharedValue} from 'react-native-reanimated';
@@ -207,7 +211,29 @@ const humanVariants = new Set<SilhouetteDefinition['variant']>([
 
 const wallPoseColor = '#FF372F';
 
+function SheetDrawing({item, grid, rows = grid}: {
+  item: {cell: number; source: number; origin?: number; clip?: number}; grid: number; rows?: number;
+}) {
+  const left = item.origin === undefined ? item.cell % grid : item.origin / 384;
+  const fraction = item.clip === undefined ? 1 : item.clip / 384;
+  const [side, setSide] = React.useState(0);
+  return <Frame style={styles.sheetFrame} onLayout={({nativeEvent: {layout}}) => setSide(Math.min(layout.width, layout.height))}>
+    {side > 0 && <Frame style={[styles.sheetTile, {width: side * fraction, height: side, left: (fraction - 1) * side / 2}]}>
+      <Image source={item.source} fadeDuration={0} resizeMode="contain" style={{
+        width: side * grid, height: side * rows, tintColor: wallPoseColor,
+        left: -left * side, top: -Math.floor(item.cell / grid) * side,
+      }} />
+    </Frame>}
+  </Frame>;
+}
+
 export function PoseDrawing({variant, redOutline = false}: {variant: SilhouetteDefinition['variant']; redOutline?: boolean}) {
+  const couple = coupleHalf(variant);
+  const art = studioSubjectArt.get(variant);
+  if (art) return <Image source={art} fadeDuration={0} resizeMode="contain" style={[styles.referencePose, {tintColor: wallPoseColor}]} />;
+  if (couple && !('single' in couple)) return <SheetDrawing item={couple} grid={'columns' in couple ? couple.columns : 2} rows={2} />;
+  const squat = squatOutline(variant);
+  if (squat) return <SheetDrawing item={squat} grid={3} />;
   const redrawn = redrawnPoseArtwork(variant);
   if (redrawn) {
     return <Image key={variant} source={redrawn} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={styles.referencePose} />;
@@ -243,10 +269,7 @@ export function PoseDrawing({variant, redOutline = false}: {variant: SilhouetteD
 }
 
 export function Silhouette({definition, containerWidth, containerHeight, opacity, locked, resetKey, cameraZoom, followZoom, onPlacementReader, onPlacementWriter}: Props) {
-  const width = containerWidth * definition.width;
-  const height = containerHeight * definition.height;
-  const centerX = containerWidth * definition.x;
-  const centerY = containerHeight * definition.y;
+  const {width, height, centerX, centerY} = outlineFrame(definition, containerWidth, containerHeight);
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
   const startX = useSharedValue(0);
@@ -258,7 +281,7 @@ export function Silhouette({definition, containerWidth, containerHeight, opacity
     translateX.value = withTiming(0);
     translateY.value = withTiming(0);
     scale.value = withTiming(1);
-  }, [definition.id, definition.x, definition.y, resetKey, scale, translateX, translateY]);
+  }, [definition.id, definition.x, definition.y, definition.fitGuide, resetKey, scale, translateX, translateY]);
 
   const rotation = definition.rotation ?? 0;
   useLayoutEffect(() => {
@@ -331,8 +354,8 @@ export function Silhouette({definition, containerWidth, containerHeight, opacity
         style={[
           styles.container,
           {
-            left: containerWidth * definition.x - width / 2,
-            top: containerHeight * definition.y - height / 2,
+            left: centerX - width / 2,
+            top: centerY - height / 2,
             width,
             height,
             opacity,
@@ -347,5 +370,7 @@ export function Silhouette({definition, containerWidth, containerHeight, opacity
 
 const styles = StyleSheet.create({
   container: {position: 'absolute'},
+  sheetTile: {overflow: 'hidden'},
+  sheetFrame: {width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center'},
   referencePose: {width: '100%', height: '100%'},
 });

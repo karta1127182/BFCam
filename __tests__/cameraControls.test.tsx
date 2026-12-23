@@ -16,7 +16,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
   setItem: jest.fn().mockResolvedValue(undefined),
 }));
-jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'ArrowLeft', 'ArrowRight', 'Coffee', 'Footprints', 'Moon', 'Mountain', 'Package', 'PawPrint', 'Square', 'UserRound', 'Utensils', 'BookOpen', 'Layers', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Eye', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SlidersHorizontal', 'Star', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
+jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'ArrowLeft', 'ArrowRight', 'Coffee', 'Footprints', 'Moon', 'Mountain', 'Package', 'PawPrint', 'Square', 'UserRound', 'Utensils', 'BookOpen', 'Layers', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Sun', 'Timer', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SlidersHorizontal', 'Star', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
 jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
@@ -74,6 +74,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const disposeFilterPreview = jest.fn();
   const props: React.ComponentProps<typeof CameraControls> = {
     sampleFilterPreview: async () => ({dispose: disposeFilterPreview}) as unknown as SkImage,
+    lamp: {enabled: true, level: 1}, lampAdjustable: true, onLamp: jest.fn(), onFaceFill: jest.fn(), faceFill: {enabled: true, level: 2}, onToggleLighting: jest.fn(),
     foodComposition: null, onFoodComposition: noop, cameraReady: true, cameraError: '', activeScenarioId: null,
     filterIndex: 0, filterStrength: 1, onSelectFilter: noop, onFilterStrength: jest.fn(),
     canUseFlash: true, flashEnabled: false, guideVisible: true, isCapturing: false, isDetecting: false,
@@ -97,10 +98,23 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('相簿').props.onPress();});
     expect(props.onOpenLibrary).toHaveBeenCalledTimes(1);
     await act(async () => {button('展開工具面板').props.onPress();});
-    for (const label of ['情境', '構圖', '姿勢', '顯示']) {
+    for (const label of ['情境', '構圖', '姿勢', '拍攝']) {
       expect(StyleSheet.flatten(button(label).props.style({pressed: false}))).toMatchObject({flex: 1, minWidth: 0});
     }
+    await act(async () => {button('光線').props.onPress();});
+    await act(async () => {button('高').props.onPress();});
+    expect(props.onLamp).toHaveBeenCalledWith(3);
+    await act(async () => {button('自動補燈').props.onPress();});
+    expect(props.onLamp).toHaveBeenCalledWith(0);
+    expect(button('標準').props.accessibilityState.selected).toBe(true);
+    await act(async () => {button('加強').props.onPress();});
+    expect(props.onFaceFill).toHaveBeenCalledWith(3);
+    await act(async () => {button('臉部自動曝光').props.onPress();});
+    expect(props.onFaceFill).toHaveBeenCalledWith(0);
+    expect(button('構圖線')).toBeUndefined();
     await act(async () => {button('構圖').props.onPress();});
+    expect(button('構圖線')).toBeDefined();
+    expect(button('臉部自動曝光')).toBeUndefined();
     expect(button('左右反轉構圖').props.accessibilityValue.text).toBe('原方向');
     await act(async () => {button('左右反轉構圖').props.onPress();});
     await act(async () => {renderer!.update(<CameraControls {...props} compositionMirrored />);});
@@ -245,18 +259,18 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('自拍對鏡')).toBeDefined();
     await act(async () => {button('返回上一層').props.onPress();});
     for (const [label, count] of [
-      ['多人 · 三人坐姿輪廓', 10], ['多人 · 三人站姿輪廓', 11],
-      ['多人 · 四人坐姿輪廓', 10], ['多人 · 四人站姿輪廓', 11],
-      ['多人 · 情侶坐姿輪廓', 11], ['多人 · 情侶站姿輪廓', 35],
-      ['多人 · 女女合照輪廓', 22], ['多人 · 女女坐姿輪廓', 10], ['多人 · 女女站姿輪廓', 10],
-      ['多人 · 男男合照輪廓', 26], ['多人 · 男男坐姿輪廓', 10], ['多人 · 男男站姿輪廓', 13],
+      ['多人 · 三人坐姿輪廓', 20], ['多人 · 三人站姿輪廓', 21],
+      ['多人 · 四人坐姿輪廓', 20], ['多人 · 四人站姿輪廓', 21],
+      ['多人 · 情侶半身輪廓', 24], ['多人 · 情侶坐姿輪廓', 20], ['多人 · 情侶站姿輪廓', 42],
+      ['多人 · 女女合照輪廓', 42], ['多人 · 女女坐姿輪廓', 20], ['多人 · 女女站姿輪廓', 20],
+      ['多人 · 男男合照輪廓', 46], ['多人 · 男男坐姿輪廓', 20], ['多人 · 男男站姿輪廓', 23],
     ] as const) {
       await act(async () => {button(label).props.onPress();});
       expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(count);
       await act(async () => {button('返回上一層').props.onPress();});
     }
     await act(async () => {button('多人 · 四人輪廓').props.onPress();});
-    expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(27);
+    expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(47);
     await act(async () => {button('自拍對鏡').props.onPress();});
     expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual(['ref-quartet-selfie']);
     await act(async () => {button('四人貼近自拍').props.onPress();});
@@ -266,26 +280,25 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('返回上一層').props.onPress();});
     await act(async () => {button('返回上一層').props.onPress();});
     await act(async () => {button('返回上一層').props.onPress();});
-    await act(async () => {button('配件輪廓').props.onPress();});
-    expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(68);
-    for (const group of ['耳環', '帽子', '包包', '眼鏡', '項鍊', '手錶']) {
-      await act(async () => {button(`配件 · ${group}輪廓`).props.onPress();});
-      expect(button('全部場景')).toBeDefined();
-      const count = group === '帽子' || group === '項鍊' ? 10 : 12;
-      expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(count);
-      await act(async () => {button('返回上一層').props.onPress();});
-    }
-    await act(async () => {button('返回上一層').props.onPress();});
-    for (const category of ['餐桌吃飯', '背影']) {
+    for (const name of ['餐桌吃飯', '背影', '配件']) expect(button(`${name}輪廓`)).toBeUndefined();
+    for (const category of ['男', '女']) {
       await act(async () => {button(`${category}輪廓`).props.onPress();});
-      expect(button('全部姿態')).toBeDefined();
-      expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(20);
-      for (const group of category === '背影' ? ['男生背影', '女生背影'] : ['男生用餐', '女生用餐']) {
+      for (const group of ['餐桌吃飯', '背影']) {
         await act(async () => {button(`${category} · ${group}輪廓`).props.onPress();});
         expect(button('全部場景')).toBeDefined();
-        expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(10);
+        expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(20);
         await act(async () => {button('返回上一層').props.onPress();});
       }
+      await act(async () => {button(`${category} · 配件輪廓`).props.onPress();});
+      expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(category === '男' ? 52 : 96);
+      for (const group of ['耳環', '帽子', '包包', '眼鏡', '項鍊', '手錶', '圍巾']) {
+        await act(async () => {button(`${category} · 配件 · ${group}輪廓`).props.onPress();});
+        expect(button('全部場景')).toBeDefined();
+        expect(renderer!.root.findByType(FlatList).props.data.length).toBeGreaterThan(0);
+        await act(async () => {button('返回上一層').props.onPress();});
+      }
+      await act(async () => {button('返回上一層').props.onPress();});
+      expect(button(`${category} · 配件輪廓`)).toBeDefined();
       await act(async () => {button('返回上一層').props.onPress();});
     }
     await act(async () => {button('美食輪廓').props.onPress();});
@@ -310,10 +323,12 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('返回上一層').props.onPress();});
     await act(async () => {button('收藏輪廓').props.onPress();});
     expect(renderer!.root.findByType(FlatList).props.data).toEqual([]);
-    await act(async () => {button('顯示').props.onPress();});
     expect(button('透明度').props.accessibilityValue.text).toBe('40%');
+    expect(button('姿勢輪廓')).toBeDefined();
+    await act(async () => {button('拍攝').props.onPress();});
+    expect(button('透明度')).toBeUndefined();
     await act(async () => {expect(back!()).toBe(true);});
-    expect(button('顯示').props.accessibilityState.selected).toBe(false);
+    expect(button('拍攝').props.accessibilityState.selected).toBe(false);
     expect(remove).toHaveBeenCalled();
     // Collapsing closes an open selector, keeps capture available and preserves the active settings.
     await act(async () => {button('濾鏡').props.onPress();});
@@ -379,7 +394,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     const landscape = {shutterEdge: 'left' as const, panelFrame: {top: 8, bottom: 60, left: 90, right: 90},
       toolsVisible: false, onOpenTools: jest.fn(), onCloseTools: jest.fn()};
     await act(async () => {renderer!.update(<CameraControls {...props} landscape={landscape} />);});
-    for (const label of ['智慧構圖', '濾鏡', '構圖', '輪廓', '情境', '顯示', '拍照', '閃光關', '1 倍']) {
+    for (const label of ['智慧構圖', '濾鏡', '構圖', '輪廓', '情境', '拍攝', '拍照', '閃光關', '1 倍']) {
       expect(button(label)).toBeDefined();
     }
     expect(button('收合工具面板')).toBeUndefined();
@@ -403,7 +418,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('濾鏡')).toBeDefined();
     expect(button('調整輪廓')).toBeDefined();
     expect(button('拍照').props.onLongPress).toBeUndefined();
-    await act(async () => {button('顯示').props.onPress();});
+    await act(async () => {button('拍攝').props.onPress();});
     await act(async () => {renderer!.update(<CameraControls {...props} landscape={{...landscape, toolsVisible: true}} />);});
     for (const label of ['左轉 15°', '右轉 15°', '重設輪廓', '跟隨縮放']) {
       expect(button(label)).toBeUndefined();

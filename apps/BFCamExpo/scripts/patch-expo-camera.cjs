@@ -221,6 +221,20 @@ for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) {
   patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
   readonly lightingBFCam?: (active: boolean, faces: number[] | null) => Promise<number[] | null>;`);
 }
+patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
+      AsyncFunction("torchBFCam") { (view: CameraView, level: Double, promise: Promise) in view.bfcamTorch(level, promise: promise) }`);
+for (const file of ['build/CameraView.js', 'src/CameraView.tsx']) {
+  const anchor = file.endsWith('.tsx') ? 'export default class CameraView extends Component<CameraViewProps> {' : 'export default class CameraView extends Component {';
+  const args = file.endsWith('.tsx') ? 'level: number' : 'level';
+  patch(file, anchor, `${anchor}
+  async torchBFCamAsync(${args}) { return await this._cameraRef.current?.torchBFCam?.(level) ?? false; }`);
+}
+patch('build/CameraView.d.ts', 'export default class CameraView extends Component<CameraViewProps> {', `export default class CameraView extends Component<CameraViewProps> {
+  torchBFCamAsync(level: number): Promise<boolean>;`);
+for (const file of ['src/Camera.types.ts', 'build/Camera.types.d.ts']) {
+  patch(file, 'export interface CameraViewRef {', `export interface CameraViewRef {
+  readonly torchBFCam?: (level: number) => Promise<boolean>;`);
+}
 // Add a faster preview path only while a paired camera requests remote frames.
 patch(iosModule, '    View(CameraView.self) {', `    View(CameraView.self) {
       AsyncFunction("remotePreviewBFCam") { (view: CameraView, promise: Promise) in view.bfcamPreview(promise, remote: true) }`);

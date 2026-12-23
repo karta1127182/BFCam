@@ -1,3 +1,4 @@
+import {validFill, type FaceFill} from '../../utils/faceFill';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {AppState, BackHandler, Image, Modal, ScrollView, StyleSheet} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
@@ -5,8 +6,9 @@ import Animated, {useAnimatedStyle, useSharedValue, type SharedValue} from 'reac
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Pressable, Text, View} from '../../i18n/components';
 import type {Guide, SilhouetteDefinition} from '../../types/composition';
-import {CompositionEdgeGuide, type EdgeTones} from '../CompositionEdgeGuide/CompositionEdgeGuide';
-import type {FramingAlignment} from '../../utils/compositionAlignment';
+import {CompositionEdgeGuide} from '../CompositionEdgeGuide/CompositionEdgeGuide';
+import {CompositionScoreBadge} from '../CompositionScoreBadge/CompositionScoreBadge';
+import {createRemoteGuidance, type RemoteEdge} from './remoteGuidance';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {RemoteOutlineGesture} from './RemoteOutlineGesture';
 import type {RemoteRecommendations} from './remoteRecommendations';
@@ -15,10 +17,11 @@ import type {RemoteCameraSession} from './RemoteCameraSession';
 export type RemoteAction = 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutter-off/${string}` | 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
   | 'smart-dismiss' | 'smart-back' | 'smart-retry' | `recommend/${string}/${number}`
   | 'flash' | 'smart' | 'opacity' | 'follow' | 'mirror-guide' | 'reset-outline' | 'rotate-left' | 'rotate-right' | 'delay'
-  | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}`
+  | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}` | `fill/${number}` | `lamp/${number}`
   | `zoom/${number}` | `focus/${number}/${number}` | `placement/${string}`;
 
-type RemoteEdge = {alignment: FramingAlignment | null; brightness: EdgeTones};
+const guidanceKey = (state?: RemoteCameraState) =>
+  [state?.facing, state?.template, state?.pose, state?.scenario, state?.zoom].join('/');
 const ignoreLayout = () => {};
 const directions = ['left', 'right', 'up', 'down', 'rotate-left', 'rotate-right', 'closer', 'farther', 'aligned'];
 function validEdge(edge?: RemoteEdge) {
@@ -58,6 +61,10 @@ export type RemoteCameraState = {
   smart?: boolean;
   recommendation?: RemoteRecommendations;
   filterIndex?: number;
+  faceFill?: FaceFill;
+  lamp?: FaceFill;
+  lampAdjustable?: boolean;
+  lampActive?: boolean;
   filterStrength?: number;
   scenario?: string | null;
   pose?: SilhouetteDefinition['variant'];
@@ -88,7 +95,7 @@ export type RemoteViewerTransport = {
   }>;
 };
 
-type Frame = {edge?: RemoteEdge; jpeg: string; guides: Guide[]; outline?: RemoteOutline; zoom?: number};
+type Frame = {guidanceKey?: string; edge?: RemoteEdge; jpeg: string; guides: Guide[]; outline?: RemoteOutline; zoom?: number};
 type PendingFrame = Frame & {id: number; receivedAt: number; lens?: string};
 type VisibleFrame = PendingFrame & {source: {width: number; height: number}};
 type Preview = {visible?: VisibleFrame; pending?: PendingFrame; wider?: VisibleFrame};
@@ -165,22 +172,30 @@ function readCameraState(value?: string): RemoteCameraState | undefined {
     const camera = JSON.parse(value ?? 'null') as RemoteCameraState | null;
     if (!camera || typeof camera.template !== 'string' || !Number.isFinite(camera.zoom) ||
         !Array.isArray(camera.zoomOptions) || !Array.isArray(camera.templateIds)) return;
+    if (!validFill(camera.lamp)) delete camera.lamp;
+    if (!validFill(camera.faceFill)) delete camera.faceFill;
     if (camera.recommendation && (!Array.isArray(camera.recommendation.choices) ||
         !['scene', 'composition', 'pose'].includes(camera.recommendation.step))) {
       delete camera.recommendation;
     }
     if (camera.smart !== true || camera.remoteVideo === 'recording' || camera.remoteVideo === 'paused' ||
         !validEdge(camera.edge)) delete camera.edge;
+    const score = camera.edge?.score;
+    if (camera.edge && score != null && (!Number.isInteger(score) || score < 0 || score > 100)) {
+      delete camera.edge.score;
+    }
     return camera;
   } catch {
     return undefined;
   }
 }
 
-export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, sample, stopSampling}: {
+export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, session, onAligned, safeTop = 0, sample, stopSampling}: {
   onAligned?: () => void;
   safeTop?: number;
   transport: RemoteViewerTransport;
+  onScanFocus?: () => void;
+  onScanningChange?: (active: boolean) => void;
   session: RemoteCameraSession;
   sample: () => Promise<string | null>;
   stopSampling: () => void;
@@ -189,13 +204,18 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   const [visible, setVisible] = useState(false);
   const stopUpdates = useRef<(() => void) | undefined>(undefined);
   const [pairing, setPairing] = useState<string>();
+  useLayoutEffect(() => {
+    if (!visible || pairing) return;
+    onScanningChange?.(true);
+    return () => onScanningChange?.(false);
+  }, [visible, pairing, onScanningChange]);
   const [preview, setPreview] = useState<Preview>({});
   const frameId = useRef(0);
   const [status, setStatus] = useState('');
   const [camera, setCamera] = useState<RemoteCameraState>();
   const fastZoom = useRef(false);
   const pinching = useRef(false);
-  const currentEdge = useRef<RemoteEdge | undefined>(undefined);
+  const currentCamera = useRef<RemoteCameraState | undefined>(undefined);
   const cameraStateRaw = useRef<string | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [size, setSize] = useState(emptySize);
@@ -220,7 +240,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     setVisible(false);
     setPairing(undefined);
     setCamera(undefined);
-    currentEdge.current = undefined;
+    currentCamera.current = undefined;
     cameraStateRaw.current = undefined;
     fastZoom.current = false;
     setPreview({});
@@ -256,8 +276,12 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     };
     stopUpdates.current = stop;
     let lens: string | undefined;
+    const stabilize = createRemoteGuidance();
     const queueFrame = (frame: Frame) => {
-      const pending = {...frame, edge: pairing ? currentEdge.current : undefined, id: ++frameId.current, receivedAt: Date.now(), lens};
+      const host = pairing ? currentCamera.current : undefined;
+      const key = guidanceKey(host);
+      const edge = stabilize(host?.edge, key, Date.now());
+      const pending = {...frame, edge, guidanceKey: key, id: ++frameId.current, receivedAt: Date.now(), lens};
       setPreview(currentPreview => currentPreview.pending ? currentPreview : {...currentPreview, pending});
     };
     const update = async () => {
@@ -285,7 +309,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
             const state = readCameraState(response.cameraState);
             lens = state && [state.facing, !!state.ultraWideActive, !!state.telephotoActive].join('/');
             fastZoom.current = state?.fastZoom === true;
-            currentEdge.current = state?.edge;
+            currentCamera.current = state;
             setCamera(state);
           }
           if (response.status === 200 && response.jpeg) {
@@ -295,6 +319,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
           } else if (response.status === 403) {
             close();
           } else if (response.status === 204) {
+            stabilize(undefined, '', Date.now());
             renew();
             setStatus('等候拍攝端取景');
           } else {
@@ -398,9 +423,9 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   const width = source.width * scale;
   const height = source.height * scale;
   const outline = frame?.outline;
-  // Only animate decoded frames. Retire a stale direction as soon as the host changes it.
-  const edge = previewReady && camera?.edge && frame?.edge &&
-    camera.edge.alignment?.direction === frame.edge.alignment?.direction ? frame.edge : undefined;
+  // Change guidance with the decoded image, never blank it between network and decode.
+  const edge = previewReady && camera?.edge && frame?.guidanceKey === guidanceKey(camera)
+    ? frame.edge : undefined;
   const previewBounds = {width, height, left: (size.width - width) / 2, top: (size.height - height) / 2};
   const previewTarget = useSharedValue(0);
   const previewReset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -546,6 +571,8 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
           ? {...currentPreview, pending: undefined} : currentPreview)} />)}
   </View>
   {!pairing && <View pointerEvents="none" style={[styles.scanTarget, {width: scanTargetSize, height: scanTargetSize}]} />}
+  {!pairing && onScanFocus && <Pressable accessibilityRole="button" accessibilityLabel="重新對焦"
+    style={StyleSheet.absoluteFill} onPress={onScanFocus} />}
   {!!pairing && !!frame && width > 0 && height > 0 && <View pointerEvents="box-none"
     style={[styles.overlay, previewBounds]}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={frame.guides} /></View>
@@ -553,6 +580,9 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
       brightness={edge?.brightness ?? {up: 'dark', down: 'dark', left: 'dark', right: 'dark'}}
       safeTop={Math.max(0, safeTop - (size.height - height) / 2)} onLayout={ignoreLayout}
       scanLines={[]} onAligned={onAligned} />}
+    {edge?.score !== undefined && <CompositionScoreBadge compact showPending
+      top={Math.max(0, safeTop - (size.height - height) / 2) + 60}
+      score={edge.score === null ? null : {total: edge.score}} />}
     {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x * width - 24, top: focusPoint.y * height - 24}]} />}
     {outline && <RemoteOutlineGesture key={outline.variant} outline={outline} width={width} height={height}
       enabled={adjusting && previewReady && canSend}
@@ -596,7 +626,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   }, [close, pairing]);
 
   useLayoutEffect(() => session.registerScanner(pairing ? close : () => {
-    setStatus('將 QR code 放入取景框');
+    setStatus('將配對碼放在框內，模糊時退後並點框對焦');
     setVisible(true);
   }), [session, pairing, close]);
 
