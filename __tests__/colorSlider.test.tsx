@@ -44,3 +44,33 @@ test('previews signed color values and commits once after a completed drag', asy
     if (renderer) await act(async () => renderer!.unmount());
   }
 });
+
+test('a second finger cancels a slider drag without committing or leaving a live preview', async () => {
+  const onPreview = jest.fn();
+  const onCommit = jest.fn();
+  let tree!: ReactTestRenderer;
+  const render = (disabled = false) =>
+    <ColorSlider label="濾鏡強度" value={.4} disabled={disabled} onPreview={onPreview} onCommit={onCommit} />;
+  await act(async () => {tree = create(render());});
+  try {
+    const slider = () => tree.root.findAllByType(View).find(node => node.props.accessibilityRole === 'adjustable')!.props;
+    slider().onLayout({nativeEvent: {layout: {width: 200}}});
+    slider().onResponderGrant({nativeEvent: {locationX: 150, pageX: 160}});
+    expect(onPreview).toHaveBeenLastCalledWith(.75);
+    slider().onResponderMove({nativeEvent: {pageX: 40, touches: [{}, {}]}});
+    expect(onPreview).toHaveBeenLastCalledWith(null);
+    slider().onResponderRelease();
+    expect(onCommit).not.toHaveBeenCalled();
+    slider().onResponderGrant({nativeEvent: {locationX: 80, pageX: 90}});
+    await act(async () => tree.update(render(true)));
+    expect(onPreview).toHaveBeenLastCalledWith(null);
+    slider().onResponderRelease();
+    expect(onCommit).not.toHaveBeenCalled();
+    await act(async () => tree.update(render()));
+    slider().onResponderGrant({nativeEvent: {locationX: 100, pageX: 110}});
+    slider().onResponderRelease();
+    expect(onCommit.mock.calls).toEqual([[.5]]);
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});

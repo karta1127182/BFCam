@@ -6,7 +6,7 @@
 
 | 編號 | 功能 | Expo 程式位置 | 同步狀態與限制 |
 |---|---|---|---|
-| CAM-001 | 相機預覽與權限 | [CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| CAM-001 | 相機預覽與權限 | [FocusFrame.tsx](src/components/Camera/FocusFrame.tsx)<br>[CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-002 | 相機錯誤恢復 | [src/utils/cameraErrors.ts](src/utils/cameraErrors.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-003 | 快門與照片取得 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 啟動預設 1×，虛擬鏡頭依主鏡頭切換點換算。拍照倍率依裝置支援範圍顯示廣角端及 1、2、3、5、10×。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 遠端取景（CAM-011）按顯示倍率去重。若拍攝端提供獨立超廣角，0.5× 優先切換鏡頭，否則保留拍攝端支援的數值倍率。 |
@@ -58,11 +58,11 @@
 | EDT-010 | 編輯畫面縮放與平移 | [src/utils/editorViewport.ts](src/utils/editorViewport.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。修容工具提供 100% 原始像素檢視，依螢幕像素密度換算倍率，在 Skia 畫布內以原始尺寸影像繪製。需要時才載入原尺寸影像，切換影像時保留目前的臉部定位與選取。已定位人臉時對準目前選取的人臉，可按住比較原圖。分割比較依可見畫布寬度定位，放大及旋轉後仍可左右比較。 |
 | EDT-011 | 復原、重做與重設 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-012 | 拍後局部拉長 | [verticalStretchModel.ts](src/filters/verticalStretchModel.ts)、[VerticalStretchControls.tsx](src/components/Filters/VerticalStretchControls.tsx) | 拍後「拉長」用兩條水平線框選部位，拖動滑桿調整高度；預覽與匯出共用垂直映射，框外分別依螢幕實體像素和輸出像素整列平移，維持框外比例及輸出像素尺寸，原圖上下邊緣合計最多裁去高度的 6%。可復原、重做與比較原圖。 |
-| EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線只用於預覽。 |
+| EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[CompareHandle.tsx](src/components/Filters/CompareHandle.tsx)、[OriginalCompareButton.tsx](src/components/Filters/OriginalCompareButton.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線、把手和標籤只用於預覽。可用滑桿或拖曳照片下半部的把手，靠近中央時把手吸附，點百分比置中。修容、拉長、展開裁切及過小畫布保留滑桿，避免搶手勢。 |
 | EDT-014 | 智慧濾鏡推薦 | [推薦規則](src/filters/filmRecommendation.ts)、[取景狀態](src/hooks/useFilmRecommendation.ts)、[推薦列](src/components/RecommendationPanel/FilmRecommendation.tsx)、[相機](src/screens/CameraScreen/CameraScreen.tsx) | 開啟智慧構圖後從 24 款中單列輪看三款底片與強度，第一款出現和切換時皆即時預覽，點套用後才用於拍攝。漏幀保留上次推薦。[雙平台驗證](../../docs/film-filters.md) |
 | OUT-001 | 輸出渲染與照片儲存 | [src/filters/saveFilteredPhoto.ts](src/filters/saveFilteredPhoto.ts) | 成功相簿保存才計次；若體驗紀錄保存失敗，單獨提示，避免誤報照片儲存失敗。 照片已進相簿時，草稿清理失敗不影響相簿儲存結果。 |
 | OUT-002 | 系統分享 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | iOS 原生完成回報：取消不扣次。Android 分享面板正常交接後計次，系統不回報收件 App 的實際完成。 |
-| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts) | 免費體驗共 20 張，iOS 取景左上角 Pro 旁以「剩餘／總張數」顯示額度，例如 20/20。一般照片與 Pro 照片皆在首次成功輸出時扣一張，同張重複輸出不另扣。草稿保留照片識別與智慧構圖使用狀態。 |
+| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts) | 免費體驗共 20 張，iOS 取景左上角 Pro 旁以「剩餘／總張數」顯示額度，例如 20/20。一般照片與 Pro 照片皆在首次成功輸出時扣一張，同張重複輸出不另扣。自 1.0.7（98）起以本機快取及裝置限定 Keychain 合併摘要，重裝時若鑰匙圈資料仍在則保留餘額。（99）起另以 [iosTrial.ts](src/services/iosTrial.ts) 同步後端，裝置識別碼保存在 Keychain，連線核對後取較少餘額。草稿保留照片識別與智慧構圖使用狀態。 |
 | PRO-002 | 方案、購買與恢復 | [src/hooks/useStoreBilling.ts](src/hooks/useStoreBilling.ts) | iOS 相機取景左上角的 Pro 按鈕直接開啟方案。支援 RevenueCat 月／年／買斷、恢復／管理／退款／兌換；iOS 已接入 RevenueCat 公開 SDK key，三個 Apple 商品已對應至 `bfcam_pro`。月／年／買斷皆設定全球供應，月／年已設定台灣 3 天試用，商品仍待 Sandbox 驗收與 Apple 審查。 |
 | PRO-003 | 體驗提醒與通知 | [src/services/trialNotifications.ts](src/services/trialNotifications.ts) | 以 Expo 自訂原生模組提供 iOS UserNotifications、Android AlarmManager；系統權限與送達未驗收。 |
 | PRO-004 | 測試存取與版本資格 | [src/store/testingAccess.ts](src/store/testingAccess.ts) | 以原生編譯旗標決定不限張數；預設與 production 為 false；closedTesting profile 明確啟用。 |
@@ -689,3 +689,29 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 2026-12-24 CAM-011，相關 CAM-001、CAM-003。雙平台掃碼和遠端預覽圖片若超過 1 秒未回報解碼結果，下一張抵達時取代待載入圖片，保留已顯示的畫面並忽略過期回報。Android 預覽請求與一般控制指令分開排隊，iOS 沿用非同步 URLSession。漏回報測試修正前失敗、修正後通過。16 項遠端測試、62 項 Expo 檢查、雙平台 TypeScript、Android Release Kotlin 編譯通過。未接實機，未產出 APK／AAB。
 
 2026-12-24 CAM-011，相關 CAM-003、CAM-004、CAM-012。雙平台將一般遙控操作錯誤與連線狀態分開，提示保留約 2.2 秒。當前配對收到 403 時退出，舊連線回覆不影響新配對。拍攝端允許新指令取代已過期的待處理指令。17 項遠端測試、62 項 Expo 檢查、雙平台 TypeScript、Android Release Kotlin 與 iOS 未簽名 Release 編譯通過。雙機延遲與過期指令仍待實測，未產出 APK、AAB 或 IPA。
+
+2026-12-24 SYS-002、OVL-004、EDT-001，相關 SYS-001、CAM-004、CAM-011、OVL-007、EDT-002、OUT-001、OUT-002。雙平台更新深色主題、相機面板、姿勢卡選取與收藏、分割比較及編輯工具列。姿勢配件、場景與結果可直接返回分類。倍率列超出畫面時自動顯示目前檔位。編輯器依可用寬度及字級顯示分享與儲存圖示、忙碌指示。雙平台 TypeScript、574 項 Jest、62 項 Expo 檢查通過。320 與 420 寬度元件預覽已檢視，非實機驗收。未產出 APK、AAB 或 IPA。
+
+2026-12-24 OVL-004、OVL-007、EDT-002、SYS-001，相關 SYS-002、EDT-001、CAM-004、CAM-011。雙平台新增 components/CameraControls/PoseCatalogList.tsx、silhouettes/poseBrowser.ts 與 store/poseLibrary.ts。快取場景分類，最近姿勢瀏覽時固定順序，收藏與最近紀錄先讀後寫。可一鍵回到所選姿勢，圖鑑採高對比縮圖，取景輪廓維持原色。編輯器自動捲至畫面外的所選濾鏡。改用系統語系介面並同步 2,324 筆翻譯。雙平台 TypeScript、586 項 Jest、62 項 Expo 檢查、主專案 ESLint、Android Release Kotlin／Java、完整 iOS Release 簽名建置通過。iOS 獨立模擬器元件版略過 ML Kit，檢查中英日韓與兩種尺寸。iPhone 17 已安裝 1.0.7（93），鎖屏時無法自動開啟。Android 未接機，未產出 APK／AAB／IPA。遠端長測遇主機暫停而超時，另跑 90 秒模擬傳輸通過，含 5 次重連與 12 次停滯，未驗收雙機網路。
+
+2026-12-24 OVL-004、OVL-007、EDT-001，相關 SYS-002。姿勢卡依清單實際寬度決定是否顯示回到所選，分類路徑最多三行。窄螢幕與大字體優先顯示設定文字。編輯器依工具列實際寬度決定標題與圖示。588 項 Jest、62 項 Expo、雙平台 TypeScript、主專案 ESLint、Android Release Kotlin／Java、iOS 1.0.7（94）簽名建置通過。SE 大字體與 iPhone 17 一般字體用獨立模擬器元件檢查，橫向寬度變更以測試驗證。實機未連線，未安裝，未產出 APK、AAB、IPA。
+
+2026-12-24 CAM-011、EDT-002、OVL-004、OVL-007、CMP-014，相關 CAM-003、CAM-009、CAM-012、EDT-003、SYS-002。雙平台 RemoteCameraViewer 預覽逾 2.5 秒未更新暫停手動拍攝與開始錄影，保留停止錄影及取消倒數，推薦選單不再放行快門。ColorSlider 遇多指、停用或切換濾鏡時取消拖曳。新增 components/Silhouette/PoseThumbnail.tsx，放大其他姿勢縮圖，切換收藏時重用圖案。store/poseLibrary.ts 重選同項可重試讀取，store/filterLibrary.ts 分開讀寫收藏、最近使用和強度，讀取失敗後合併本機變更。593 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查與 Android Release Kotlin／Java 編譯通過。模擬傳輸與圖片載入，Android 3050 秒重連 16 次、停滯保護 63 次，iOS 270 秒重連 4 次、停滯保護 6 次。SE 與 iPhone 17 模擬器檢視獨立元件。iOS 1.0.7（95）簽名建置、iPhone 17 安裝及啟動確認。Android 未連線，未驗收雙機 Wi-Fi，未產出 APK、AAB、IPA。
+
+2026-12-24 OVL-005，相關 OVL-001、OVL-002、OVL-003、OVL-004、CAM-011。雙平台新增 components/Silhouette/FlowOutline.tsx。Silhouette.tsx 與 RemoteOutlineGesture.tsx 的本機及遠端取景輪廓使用彩色流光、深色描邊及透明底。5.2 秒循環，減少動態效果時靜止。保留原有透明度、圖鑑縮圖、獨立美食構圖和拍攝輸出。595 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。iPhone 17 模擬器獨立元件以明暗背景驗證單人、情侶坐姿與物品線稿。未實機驗收，未產出 APK、AAB、IPA。
+
+2026-12-24 OVL-005，相關 OVL-004、CAM-011、SYS-002。雙平台新增 components/CameraControls/OutlineOptions.tsx 與 store/outlineMotion.ts。圖鑑並列姿勢輪廓、透明度和流光動畫。關閉動畫保留彩色描邊，偏好儲存於本機並套用至本機及遠端取景。系統減少動態效果優先，不覆蓋偏好。596 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。獨立元件在 iPhone 17 繁中及 SE 英文模擬器檢查。未安裝實機，未產出 APK、AAB 或 IPA。
+
+2026-12-24 OVL-004、OVL-007，相關 OVL-005、SYS-002。雙平台 PoseCatalogList.tsx 在目前分類包含所選姿勢且有多張卡時，原提示列顯示序號及上一個、下一個按鈕，到兩端停用。重新開啟定位已選卡，手動滑動後不重置位置。切換與點卡沿用同一最近使用紀錄。597 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。iPhone 17 繁中與 SE 英文獨立元件模擬確認第 17／20 張置中。未實機驗收或產出 APK、AAB、IPA。
+
+2026-12-24 OVL-004、OVL-007、CAM-004，相關 OVL-005、SYS-001、SYS-002。雙平台 CameraControls/posePanelLayout.ts 依空間配置姿勢圖鑑，標題可收合輪廓設定。橫拍卡左圖右文，改變方向時重新定位。分類列記住各層滑動位置，顯示可用收藏及最近數量。空清單可回到分類，收藏頁可復原剛移除的姿勢至原位。ZoomStrip 合併同一顯示倍率，完整可見時不捲動。605 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。圖鑑元件模擬 24 分鐘 1,286 輪，包含 2,572 次選取、2,572 次收藏變更。iPhone 17、SE 模擬器檢查獨立元件，橫拍以 463 × 239 點面板模擬。iOS 1.0.7（97）簽名建置、Android Release 原生編譯及 JS 打包通過。Android Lint 分析 worklets、reanimated 時出現 Kotlin 內部錯誤，本次命令排除上述兩個分析任務後 App 報告 0 錯誤、40 警告。未安裝實機，未產出 APK、AAB 或 IPA。
+
+2026-12-24 PRO-001，相關 CAM-010、OUT-001、PRO-002。iOS 1.0.7（98）在 src/store/premiumTrial.ts、src/hooks/usePremiumTrial.ts 與 BFCamPoseDetectorModule.swift 以裝置限定的 Keychain 和 App 本機快取合併最多 20 個照片識別碼摘要。首次開啟移轉 v1，確認寫入後才移除舊鍵。重複輸出不重扣，讀寫異常走既有重試。Android Release 維持既有裝置餘額 API。兩者均未修改訂閱。獨立 SE 模擬器測試 App 使用相同 Swift 程式，寫入 4 筆後移除重裝仍有 4 筆；iOS 新增 4 項 Jest 驗證移轉、額度用盡、雙份紀錄及錯誤恢復。Android 後端 2 項模擬重裝測試通過。iOS（98）簽名建置通過，未安裝實機，未產出 APK、AAB、IPA。限制為更新後首次啟動前已刪除的舊資料不可回復，且 Apple 不保證卸載後保留 Keychain。
+
+2026-12-24 PRO-001，相關 PRO-002、CAM-010、OUT-001、SYS-001。iOS 1.0.7（99）新增 services/iosTrial.ts，使用與 Android 相同的 Worker /v1/usage。BFCamPoseDetectorModule.swift 在本機 Keychain 保存獨立隨機 UUID。只送平台專用裝置摘要和最多 20 個照片識別碼摘要。啟動時匯入既有紀錄，取後端及本機較少餘額。輸出成功先記本機再同步。連線失敗不重發額度，可手動重試或返回前景重試，付費資格及封閉測試免扣。兩平台方案頁增加同步說明，更新 docs/privacy、docs/terms 與後端 README。共用服務不代表跨機共用額度。615 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint 及翻譯檢查通過。獨立 iOS 模擬器 App 重裝後保留同一裝置摘要及 4 筆用量。正式 API 僅驗證隨機識別碼空查詢，扣次以 iOS 請求對本機 Worker 與記憶體資料庫驗證重送、重裝及耗盡。iOS（99）簽名建置、Android Release 原生編譯及 JS 打包通過。未安裝實機，未發布網站或商店，未產出 APK、AAB 或 IPA。
+
+2026-12-24 OUT-001、PRO-001，相關 PRO-002、EDT-001、SYS-001、SYS-002。雙平台 hooks/usePremiumTrial.ts 在成功保存本機用量後即釋放輸出流程，背景傳送完整用量。忽略較舊回覆，核對失敗時重試或返回前景再同步。初次啟動仍需核對，未變更免費額度上限。新增 components/TrialBalanceCard.tsx 並在 PremiumTrialPanel 頂部區分讀取、剩餘、用完與核對失敗，重試不重新輸出。Android 方案頁增加固定關閉鈕。619 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。含延遲回覆、儲存失敗與重試狀態。iPhone 17 與 SE 模擬器檢視獨立繁中及英文額度卡。iOS 1.0.7（100）簽名建置及 Android Release Kotlin／Java 與 JS 打包通過。未安裝實機，未產出 APK、AAB、IPA。
+
+2026-12-24 EDT-013、CAM-001、CAM-011，相關 EDT-001、EDT-002、EDT-004、EDT-009、EDT-010、EDT-012、SYS-001、SYS-002。雙平台在照片上提供 48 點觸控區，可拖曳分割線並在中央附近 4 點內吸附。開啟時短暫顯示左右標籤，拖曳時再顯示。下方百分比可置中，讀屏每次調整 5 個百分點。按住看原圖時標示狀態，退至背景解除。相機與遙控端使用 FocusFrame.tsx 的透明四角框，只限制框的位置，保留實際測光點。忽略過期對焦結果。iOS 長按鎖定和單點解除共用最新請求，控制錯誤自動消失。補齊英文、日文、韓文的拉長及對焦提示。程式檢查通過雙平台 TypeScript、ESLint、翻譯核對、625 項 Jest、63 項 Expo。32 項相機、遙控與比較回歸另連跑 12 次均通過。兩組重疊執行的元件測試分別完成 22 分 30 秒 1,669 輪與 15 分鐘 1,104 輪。另以模擬 iOS 相機回應檢查鎖定、解鎖、逾時和切換鏡頭。兩種 iPhone 模擬器以測試圖檢查編輯器，另檢視亮暗背景的對焦框。建置通過 iPhone 1.0.7（101）Release 與簽名驗證、Android Release Kotlin、Java 和 JS 打包。本輪未產出 APK、AAB 或 IPA，未送審。實機觸控、相機對焦與雙機連線待驗收。
+
+2026-12-24 EDT-006，相關 EDT-005、EDT-009、SYS-001。兩平台共用的 skinSmoothing.ts 降低中心像素權重，加強低反差膚質的亮度平滑，細紋避免重複提亮。保留高反差保護和五官遮罩。手動磨皮標示調整後須在皮膚塗抹，強度只套用新筆畫。scripts/check-skin-smoothing.cjs 用 CanvasKit 執行實際 SkSL，合成紋理綠色通道標準差降幅手動 80% 約 30% → 56%、自然模式參數約 9% → 36%，未計羽化或後續色彩處理。高反差邊界檢查、雙平台 TypeScript、相關 Jest 20 項、Expo 63 項、翻譯和指定檔案 ESLint 通過。未建置安裝包，實機人像與存檔效果待驗收。

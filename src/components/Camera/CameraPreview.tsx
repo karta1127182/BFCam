@@ -1,3 +1,4 @@
+import {FocusFrame, validFocusPoint} from './FocusFrame';
 import {torchStrength} from '../../utils/faceFill';
 import {Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -128,7 +129,14 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     isActive, configuration, restartRequest,
     onStarted: reportStarted, onStopped, onError: reportError,
   });
-  useEffect(() => () => {if (focusTimer.current) clearTimeout(focusTimer.current);}, []);
+  const focusRequest = useRef(0);
+  useEffect(() => {
+    setFocusPoint(null);
+    return () => {
+      focusRequest.current += 1;
+      if (focusTimer.current) clearTimeout(focusTimer.current);
+    };
+  }, [cameraStarted, device.id, isActive, scanning]);
   // Serialize torch writes. CameraX may still be setting the strength when
   // the user turns the lamp off or changes lenses.
   const lampQueue = useRef(Promise.resolve());
@@ -172,13 +180,16 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
   }, [scanFocus, scanning, cameraStarted, isActive, activeCameraRef, device.supportsFocusMetering, previewSize]);
   const focusAt = useCallback((x: number, y: number) => {
     if (!cameraStarted || !isActive) return;
-    if (!device.supportsFocusMetering || previewSize.width <= 0 || previewSize.height <= 0) return;
+    if (!validFocusPoint(x, y) || !device.supportsFocusMetering || previewSize.width <= 0 || previewSize.height <= 0) return;
     const point = {x: x * previewSize.width, y: y * previewSize.height};
     onMetering?.(x, y);
-    setFocusPoint(point);
+    const request = ++focusRequest.current;
+    setFocusPoint({x, y});
     if (focusTimer.current) clearTimeout(focusTimer.current);
     focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
-    activeCameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: 'continuous', autoResetAfter: 3}).catch(() => setFocusPoint(null));
+    activeCameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: 'continuous', autoResetAfter: 3}).catch(() => {
+      if (request === focusRequest.current) setFocusPoint(null);
+    });
   }, [onMetering, activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive, previewSize]);
   useEffect(() => {
     if (!remoteFocusRef) return;
@@ -223,14 +234,13 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
         {wantsIOSFilter && iosFilterFailed && <View pointerEvents="none" style={styles.filterNotice}>
           <Text accessibilityLiveRegion="polite" style={styles.filterNoticeText}>濾鏡將於拍照後套用</Text>
         </View>}
-        {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x - 24, top: focusPoint.y - 24}]} />}
+        {focusPoint && <FocusFrame {...focusPoint} {...previewSize} />}
       </View>
     </GestureDetector>
   );
 }
 const styles = StyleSheet.create({
   fill: {flex: 1},
-  focusRing: {position: 'absolute', width: 48, height: 48, borderRadius: 8, borderWidth: 2, borderColor: '#ffe49a', backgroundColor: 'rgba(255,228,154,.05)'},
   filterNotice: {position: 'absolute', top: 8, left: 8, right: 8, alignItems: 'center'},
   filterNoticeText: {paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.overlay, color: colors.text, borderRadius: 8},
 });

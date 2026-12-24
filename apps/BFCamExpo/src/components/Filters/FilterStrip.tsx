@@ -9,6 +9,10 @@ import {colors, radii} from '../../theme';
 
 const swatchWidth = 72;
 const swatchHeight = 48;
+const editorCardWidth = 84;
+const editorGap = 8;
+const editorInset = 12;
+const editorStride = editorCardWidth + editorGap;
 const cameraItemWidth = 80;
 const cameraThumbnailSize = 54;
 const sampleColors = [[194, 86, 63], [233, 176, 126], [86, 137, 91], [76, 137, 187], [230, 230, 226], [46, 49, 55]];
@@ -72,6 +76,25 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
   const maxScrollOffset = Math.max(0, options.length * cameraItemWidth + sidePadding * 2 - viewportWidth);
   const selectedOffset = Math.min(selectedPosition * cameraItemWidth, maxScrollOffset);
   const previousCategory = useRef(category);
+  const editorOffset = useRef(0);
+
+  // Keep the applied filter visible on entry, rotation and undo. Leave the
+  // scroll position alone when the selected thumbnail is already on screen.
+  useEffect(() => {
+    if (cameraCarousel || viewportWidth <= 0 || !options.length) return;
+    if (previousCategory.current !== category) {
+      previousCategory.current = category;
+      editorOffset.current = 0;
+    }
+    if (options[selectedPosition] !== filters[selectedIndex]) return;
+    const left = editorInset + selectedPosition * editorStride;
+    const right = left + editorCardWidth;
+    if (left >= editorOffset.current && right <= editorOffset.current + viewportWidth) return;
+    const max = Math.max(0, editorInset * 2 + options.length * editorStride - editorGap - viewportWidth);
+    const offset = Math.max(0, Math.min(max, left + (editorCardWidth - viewportWidth) / 2));
+    editorOffset.current = offset;
+    list.current?.scrollToOffset({offset, animated: false});
+  }, [cameraCarousel, category, options, selectedIndex, selectedPosition, viewportWidth]);
 
   const clearSettleTimer = useCallback(() => {
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
@@ -160,7 +183,12 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
         scheduleSelection();
       },
       onMomentumScrollEnd: event => finishScroll(event.nativeEvent.contentOffset.x),
-    } : {})}
+    } : {
+      onLayout: event => setViewportWidth(event.nativeEvent.layout.width),
+      onScroll: event => {editorOffset.current = event.nativeEvent.contentOffset.x;},
+      scrollEventThrottle: 64,
+      getItemLayout: (_, index) => ({length: editorCardWidth, offset: editorInset + index * editorStride, index}),
+    })}
     renderItem={({item}) => {
       const index = filters.indexOf(item);
       const selected = index === selectedIndex;
@@ -203,13 +231,13 @@ const styles = StyleSheet.create({
   empty: {minHeight: 78, justifyContent: 'center', alignItems: 'center'},
   emptyText: {fontSize: 13, color: colors.textSecondary},
   list: {flexGrow: 0},
-  strip: {flexGrow: 1, justifyContent: 'space-evenly', gap: 8, paddingHorizontal: 12, paddingVertical: 4},
+  strip: {flexGrow: 1, justifyContent: 'space-evenly', gap: editorGap, paddingHorizontal: editorInset, paddingVertical: 4},
   carousel: {paddingVertical: 4},
   cameraCard: {width: cameraItemWidth, alignItems: 'center', gap: 3, paddingVertical: 2},
   cameraFrame: {borderRadius: radii.medium, padding: 3, borderWidth: 2, borderColor: colors.borderStrong},
   cameraFrameSelected: {borderColor: colors.primary, backgroundColor: colors.primaryMuted},
   cameraSwatch: {width: cameraThumbnailSize, height: cameraThumbnailSize, borderRadius: radii.small},
-  card: {width: 84, alignItems: 'center', gap: 4, paddingVertical: 5, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface},
+  card: {width: editorCardWidth, alignItems: 'center', gap: 4, paddingVertical: 5, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface},
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
   swatch: {width: swatchWidth, height: swatchHeight, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden', borderRadius: 6},
   color: {width: '33.333%', height: '50%'},

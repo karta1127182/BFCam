@@ -2069,3 +2069,99 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 沒有符合的姿勢，請返回上一層切換條件。|No poses match. Go back one level to change your selection.|一致するポーズがありません。前の階層に戻って条件を変えてください。|일치하는 자세가 없습니다. 이전 단계로 돌아가 조건을 변경하세요.
 返回上一層|Back one level|前の階層に戻る|이전 단계로 돌아가기
 姿勢篩選|Pose filters|姿勢の絞り込み|자세 필터
+分類|Categories|分類|분류
+返回姿勢分類|Back to pose categories|ポーズ分類に戻る|포즈 분류로 돌아가기
+回到所選|Find selected|選択中へ|선택 항목 찾기
+回到所選姿勢|Jump to selected pose|選択中のポーズに戻る|선택한 포즈로 돌아가기
+自動拍攝已取消。|Automatic capture canceled.|自動撮影をキャンセルしました。|자동 촬영이 취소되었습니다.
+男生樓梯錯步|Men · Staggered stance on stairs|男性・階段で段違いに立つ|남성 · 계단에 발을 엇갈려 서기
+女生樓梯扶欄|Women · Stair rail pose|女性・階段で手すりに手を添える|여성 · 계단 난간 잡기
+麥克風開|Microphone on|マイクオン|마이크 켜짐
+麥克風關|Microphone off|マイクオフ|마이크 꺼짐
+影片儲存失敗，請確認相簿權限後重試。|Could not save the video. Check Photos permissions and try again.|動画を保存できませんでした。写真へのアクセス権限を確認して再試行してください。|동영상을 저장하지 못했습니다. 사진 접근 권한을 확인한 후 다시 시도하세요.
+請至系統設定允許麥克風權限。|Allow microphone access in Settings.|設定でマイクへのアクセスを許可してください。|설정에서 마이크 접근을 허용하세요.
+雙指縮放與移動|Use two fingers to zoom and pan|2本指で拡大縮小と移動|두 손가락으로 확대·축소 및 이동
+影片已儲存至 BFCam 相簿。|Video saved to the BFCam album.|動画をBFCamアルバムに保存しました。|동영상을 BFCam 앨범에 저장했습니다.
+影片已儲存至照片圖庫。|Video saved to Photos.|動画を写真ライブラリに保存しました。|동영상을 사진 보관함에 저장했습니다.
+錄影引導|Recording guides|録画ガイド|동영상 가이드
+麥克風|Microphone|マイク|마이크
+選擇照片|Choose a photo|写真を選択|사진 선택
+重試|Try again|再試行|다시 시도
+關閉方案|Close plans|プランを閉じる|요금제 닫기
+載入更多照片|Load more photos|さらに写真を読み込む|사진 더 불러오기
+正在匯入照片…|Importing photo…|写真を読み込み中…|사진 가져오는 중…
+拍攝工具|Camera tools|撮影ツール|촬영 도구
+收合工具|Hide tools|ツールを閉じる|도구 접기
+閃光燈|Flash|フラッシュ|플래시
+讀取場景|Scan scene|シーンを読み取る|장면 분석
+正在讀取場景…|Scanning scene…|シーンを読み取り中…|장면 분석 중…
+選擇構圖|Choose framing|構図を選ぶ|구도 선택
+選擇姿勢|Choose a pose|ポーズを選ぶ|자세 선택
+對齊關節|Align joints|関節を合わせる|관절 맞추기
+調整取景|Adjust framing|構図を調整|구도 조정
+只看推薦姿勢|Show suggested poses|おすすめポーズを表示|추천 자세 보기
+查看其他姿勢|Show other poses|ほかのポーズを表示|다른 자세 보기
+支援構圖自動快門|Composition auto shutter|構図オートシャッター対応|구도 자동 촬영 지원
+再微調一下構圖。|Fine-tune the framing a little.|構図を少し微調整してください。|구도를 조금만 조정해 주세요.
+照著輪廓微調一下姿勢。|Use the outline to fine-tune your pose.|シルエットに合わせてポーズを少し調整してください。|실루엣에 맞춰 자세를 조금 조정해 주세요.
+支援關節自動快門|Joint-based auto shutter|関節認識の自動シャッター対応|관절 인식 자동 셔터 지원
+手動快門|Manual shutter|手動シャッター|수동 셔터
+此姿勢請對照輪廓，手動拍照。|Use the outline and take the photo manually.|輪郭に合わせて手動で撮影してください。|윤곽에 맞춘 뒤 직접 촬영하세요.
+請讓參考關節清楚入鏡。|Keep the reference joints visible in frame.|参照する関節が見えるようにしてください。|기준 관절이 화면에 잘 보이게 하세요.
+請依參考關節調整姿勢。|Adjust your pose to match the reference joints.|参照関節に合わせてポーズを調整してください。|기준 관절에 맞게 자세를 조정하세요.
+關節已對齊，請保持姿勢。|Joints aligned. Hold your pose.|関節が合いました。ポーズを維持してください。|관절이 정렬되었습니다. 자세를 유지하세요.
+請保持姿勢。|Hold your pose.|ポーズを維持してください。|자세를 유지하세요.
+請依輪廓擺好姿勢。|Match your pose to the outline.|輪郭に合わせてポーズを取ってください。|윤곽에 맞춰 자세를 잡으세요.
+此鏡頭使用照片分析，請先關閉閃光燈。|Turn off flash to analyze with this lens.|このレンズで分析するにはフラッシュをオフにしてください。|이 렌즈로 분석하려면 플래시를 끄세요.
+骨架預覽 · 手動快門|Skeleton preview · manual shutter|骨格プレビュー・手動シャッター|골격 미리보기 · 수동 셔터
+構圖分數|Composition score|構図スコア|구도 점수
+正在辨識人體關節…|Detecting body joints…|人体の関節を検出中…|신체 관절 인식 중…
+關節辨識|Joint detection|関節認識|관절 인식
+依可見關節評估|Based on visible joints|見えている関節に基づく評価|보이는 관절을 기준으로 평가
+調整輪廓中，自動快門暫停。|Auto shutter paused while adjusting the outline.|輪郭の調整中は自動シャッターを一時停止します。|윤곽 조정 중에는 자동 셔터가 일시 중지됩니다.
+等待輪廓就緒。|Waiting for the outline.|輪郭の表示を待っています。|윤곽선이 준비되기를 기다리는 중입니다.
+已達標，即將自動拍攝。|Ready. Taking a photo shortly.|条件を満たしました。まもなく自動撮影します。|조건을 충족해 곧 자동 촬영합니다.
+構圖分數尚未達標。|Composition score is below the shutter threshold.|構図スコアが撮影条件に達していません。|구도 점수가 촬영 기준에 미치지 못합니다.
+需要多辨識幾個關節，請微調站位。|Adjust your position so a few more joints are visible.|もう少し関節が見えるように位置を調整してください。|관절이 조금 더 보이도록 위치를 조정하세요.
+請讓臉部入鏡以計算構圖分數。|Keep your face in frame to calculate the composition score.|構図スコアを計算するために顔をフレームに入れてください。|구도 점수 계산을 위해 얼굴이 화면에 들어오게 하세요.
+自動快門請保持單人入鏡。|Keep one person in frame for auto shutter.|自動シャッターは画面に1人だけ入れてください。|자동 셔터를 사용하려면 한 사람만 화면에 들어오게 하세요.
+自動快門門檻|Auto shutter target|自動シャッターの目標|자동 셔터 기준
+自動快門已關閉。|Auto shutter is off.|自動シャッターはオフです。|자동 셔터가 꺼져 있습니다.
+自動快門倒數中。|Auto shutter countdown.|自動シャッターのカウントダウン中です。|자동 셔터 카운트다운 중입니다.
+自動拍攝已取消，重新對齊可再啟動。|Auto capture canceled. Align again to restart.|自動撮影をキャンセルしました。もう一度合わせると再開します。|자동 촬영이 취소되었습니다. 다시 정렬하면 시작됩니다.
+請兩人依各自的輪廓調整站位和姿勢。|Both people should match their outlines.|2人ともそれぞれの輪郭に合わせてください。|두 사람 모두 각자의 윤곽에 맞추세요.
+只用構圖線|Use guides only|構図ガイドのみ使う|구도 가이드만 사용
+透明度|Opacity|不透明度|불투명도
+流光動畫|Color flow|流れる光|흐르는 빛
+系統已關閉|Reduce Motion|システムでオフ|동작 줄이기
+上一個姿勢|Previous pose|前のポーズ|이전 포즈
+下一個姿勢|Next pose|次のポーズ|다음 포즈
+已移除收藏|Removed from favorites|お気に入りから削除しました|즐겨찾기에서 삭제됨
+復原取消收藏|Restore favorite|お気に入りに戻す|즐겨찾기 복원
+輪廓設定|Outline settings|輪郭設定|윤곽 설정
+免費體驗需連線核對額度。只同步裝置與照片識別碼的摘要，不上傳照片。|Free use requires an online balance check. Only hashed device and photo IDs are sent, never photos.|無料体験の残数確認には通信が必要です。送信するのは端末と写真の識別子のハッシュのみで、写真は送信しません。|무료 체험 잔여 횟수 확인에는 인터넷 연결이 필요합니다. 기기 및 사진 ID의 해시만 전송하며 사진은 업로드하지 않습니다.
+暫時無法核對體驗額度|Unable to check your balance|残り枚数を確認できません|남은 횟수를 확인할 수 없습니다
+免費體驗額度已用完|No free exports left|無料体験の残り枚数はありません|무료 체험 횟수를 모두 사용했습니다
+免費體驗剩餘|Free exports left|無料体験の残り枚数|남은 무료 체험 횟수
+請確認網路連線後重試。重新核對不會再次儲存照片或重複扣次。|Check your connection and try again. Rechecking won’t save another copy or count a photo twice.|通信環境を確認して再試行してください。再確認しても写真の重複保存や二重カウントはありません。|네트워크 연결을 확인하고 다시 시도하세요. 다시 확인해도 사진이 중복 저장되거나 횟수가 이중 차감되지 않습니다.
+編輯後|Edited|編集後|편집 후
+分割線置中|Center divider|境界を中央に戻す|구분선 가운데로
+拉長|Stretch|引き伸ばし|늘리기
+拉長範圍上緣|Top of stretch area|引き伸ばす範囲の上端|늘릴 영역 위쪽
+拉長範圍下緣|Bottom of stretch area|引き伸ばす範囲の下端|늘릴 영역 아래쪽
+上緣|Top|上端|위쪽
+下緣|Bottom|下端|아래쪽
+拉長幅度|Stretch amount|伸ばす量|늘리기 강도
+重設拉長幅度|Reset stretch amount|伸ばす量をリセット|늘리기 강도 초기화
+保留框外比例，上下邊緣會微裁|Areas outside keep their proportions. The top and bottom are cropped slightly.|範囲外の比率を保ち、上下を少し切り取ります。|영역 밖의 비율은 유지되며 위아래가 조금 잘립니다.
+AE/AF 鎖定 · 點一下解除|AE/AF locked · Tap to unlock|AE/AFロック中 · タップで解除|AE/AF 잠금 · 탭하여 해제
+對焦中…|Focusing…|ピント調整中…|초점 조절 중…
+目前無法使用點按對焦。|Tap to focus is unavailable.|タップでのピント調整はできません。|탭하여 초점을 맞출 수 없습니다.
+未能完成對焦，請再點一次。|Couldn't focus. Tap again.|ピントが合いません。もう一度タップしてください。|초점을 맞추지 못했습니다. 다시 탭하세요.
+對焦中斷，請再點一次。|Focus interrupted. Tap again.|ピント調整が中断されました。もう一度タップしてください。|초점 조절이 중단되었습니다. 다시 탭하세요.
+無法鎖定對焦與曝光。|Couldn't lock focus and exposure.|ピントと露出をロックできません。|초점과 노출을 잠글 수 없습니다.
+目前無法調整曝光。|Exposure adjustment unavailable.|露出を調整できません。|노출을 조절할 수 없습니다.
+倍率調整失敗，請再試一次。|Couldn't zoom. Try again.|ズームできません。もう一度お試しください。|줌 조절에 실패했습니다. 다시 시도하세요.
+顯示原圖|Showing original|元画像を表示中|원본 표시 중
+返回編輯預覽|Return to edited preview|編集後のプレビューに戻る|편집 미리보기로 돌아가기
+磨皮強度 · 調整後塗抹肌膚|Smoothing · Set strength, then brush skin|強さを調整して肌に塗る|강도 조절 후 피부에 칠하세요

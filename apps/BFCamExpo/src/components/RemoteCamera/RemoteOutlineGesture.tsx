@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {PanResponder, View, type GestureResponderEvent} from 'react-native';
-import {PoseDrawing} from '../Silhouette/Silhouette';
+import {LiveOutline} from '../Silhouette/Silhouette';
 import type {RemoteOutline} from './RemoteCameraViewer';
 
 type Placement = {x: number; y: number; scale: number};
@@ -90,5 +90,5 @@ export function RemoteOutlineGesture(props: Props) {
     height: artHeight,
     opacity: outline.opacity,
     transform: [{rotate: outline.rotation + 'deg'}, {scaleX: outline.mirrored ? -1 : 1}],
-  }}><PoseDrawing variant={outline.variant} /></View>;
+  }}><LiveOutline variant={outline.variant} width={artWidth} height={artHeight} /></View>;
 }

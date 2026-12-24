@@ -3,50 +3,62 @@ import {StyleSheet} from 'react-native';
 import {Check, Star} from 'lucide-react-native';
 import {Pressable, Text, View} from '../../i18n/components';
 import {colors} from '../../theme';
-import {PoseDrawing} from '../Silhouette/Silhouette';
+import {PoseThumbnail} from '../Silhouette/PoseThumbnail';
+
+export const poseCardWidth = (compact: boolean) => compact ? 196 : 124;
 
 type Props = {
   name: string;
-  variant: React.ComponentProps<typeof PoseDrawing>['variant'];
+  variant: React.ComponentProps<typeof PoseThumbnail>['variant'];
   compact?: boolean;
+  artworkHeight?: number;
   selected: boolean;
   favorite: boolean;
   onSelect: () => void;
   onToggleFavorite: () => void;
 };
 
-export function PoseCatalogCard({name, variant, compact, selected, favorite, onSelect, onToggleFavorite}: Props) {
+export function PoseCatalogCard({name, variant, compact, artworkHeight = compact ? 78 : 110, selected, favorite, onSelect, onToggleFavorite}: Props) {
   return (
     <View style={[styles.card, compact && styles.compact, selected && styles.selected]}>
       <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityState={{selected}}
-        onPress={onSelect} onLongPress={onToggleFavorite} style={({pressed}) => [styles.select, pressed && styles.pressed]}>
-        <View style={styles.artwork} pointerEvents="none">
-          <PoseDrawing variant={variant} />
+        accessibilityHint={favorite ? '長按取消收藏' : '長按加入收藏'}
+        onPress={onSelect} onLongPress={onToggleFavorite} style={({pressed}) => [styles.select, compact && styles.sideBySide, pressed && styles.pressed]}>
+        <View style={[styles.artwork, compact && styles.sideArt, {height: artworkHeight}]} pointerEvents="none">
+          <PoseThumbnail variant={variant} selected={selected} />
         </View>
-        <View style={styles.caption}>
-          <Text style={styles.name} numberOfLines={2}>{name}</Text>
-          {selected && <Check size={14} color={colors.primarySoft} strokeWidth={2.6} />}
+        <View style={[styles.caption, compact && styles.sideCaption]}>
+          <Text style={[styles.name, compact && styles.sideName, selected && styles.selectedName]} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={.88}>{name}</Text>
+          {selected && <View style={compact && styles.sideCheck}><Check size={15} color={colors.background} strokeWidth={2.6} /></View>}
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={favorite ? '取消收藏' : '加入收藏'}
-        accessibilityState={{selected: favorite}} onPress={onToggleFavorite} hitSlop={4} style={styles.favorite}>
-        <Star size={17} color={favorite ? colors.primarySoft : colors.textSecondary}
-          fill={favorite ? colors.primarySoft : 'transparent'} />
+        accessibilityHint={name} accessibilityState={{selected: favorite}} onPress={onToggleFavorite} hitSlop={5} style={({pressed}) => [styles.favorite, compact && styles.sideStar, favorite && styles.saved, pressed && styles.pressed]}>
+        <Star size={17} color={favorite ? colors.background : colors.textSecondary}
+          fill={favorite ? colors.background : 'transparent'} />
       </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {width: 124, backgroundColor: '#20262B', borderWidth: 1, borderColor: '#353D44', borderRadius: 16},
-  compact: {width: 112},
-  selected: {backgroundColor: '#332D24', borderColor: '#C4A36B'},
+  card: {width: poseCardWidth(false), backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16},
+  compact: {width: poseCardWidth(true)},
+  selected: {backgroundColor: colors.primary, borderColor: colors.primary},
   select: {padding: 5},
   pressed: {opacity: 0.75},
-  artwork: {height: 110, borderRadius: 11, paddingTop: 12, paddingHorizontal: 13, paddingBottom: 4,
-    backgroundColor: '#303840', overflow: 'hidden'},
+  artwork: {borderRadius: 11, paddingTop: 12, paddingHorizontal: 13, paddingBottom: 4,
+    backgroundColor: '#10141C', overflow: 'hidden'},
   caption: {minHeight: 43, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 5},
-  name: {flex: 1, fontSize: 12, lineHeight: 16, color: colors.text, fontWeight: '600'},
-  favorite: {position: 'absolute', top: 8, right: 8, width: 36, height: 36, alignItems: 'center',
+  sideBySide: {flexDirection: 'row', gap: 4},
+  sideArt: {width: 80, paddingTop: 3, paddingHorizontal: 3, paddingBottom: 3},
+  sideCaption: {flex: 1, paddingTop: 33, paddingHorizontal: 3},
+  sideName: {fontSize: 12, lineHeight: 15},
+  sideCheck: {position: 'absolute', left: 4, top: 8},
+  sideStar: {right: 4, top: 3},
+  selectedName: {color: colors.background, fontWeight: '800'},
+  name: {flex: 1, fontSize: 13, lineHeight: 17, color: colors.text, fontWeight: '600'},
+  saved: {backgroundColor: colors.primary},
+  favorite: {position: 'absolute', top: 8, right: 8, width: 34, height: 34, alignItems: 'center',
     justifyContent: 'center', borderRadius: 18, backgroundColor: 'rgba(19,22,25,0.88)'},
 });

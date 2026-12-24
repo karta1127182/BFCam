@@ -203,8 +203,8 @@ const humanVariants = new Set<SilhouetteDefinition['variant']>([
 
 const wallPoseColor = '#FF372F';
 
-function SheetDrawing({item, grid, rows = grid}: {
-  item: {cell: number; source: number; origin?: number; clip?: number}; grid: number; rows?: number;
+function SheetDrawing({item, grid, rows = grid, tint = wallPoseColor}: {
+  item: {cell: number; source: number; origin?: number; clip?: number}; grid: number; rows?: number; tint?: string;
 }) {
   const left = item.origin === undefined ? item.cell % grid : item.origin / 384;
   const fraction = item.clip === undefined ? 1 : item.clip / 384;
@@ -212,44 +212,68 @@ function SheetDrawing({item, grid, rows = grid}: {
   return <Frame style={styles.sheetFrame} onLayout={({nativeEvent: {layout}}) => setSide(Math.min(layout.width, layout.height))}>
     {side > 0 && <Frame style={[styles.sheetTile, {width: side * fraction, height: side, left: (fraction - 1) * side / 2}]}>
       <Image source={item.source} fadeDuration={0} resizeMode="contain" style={{
-        width: side * grid, height: side * rows, tintColor: wallPoseColor,
+        width: side * grid, height: side * rows, tintColor: tint,
         left: -left * side, top: -Math.floor(item.cell / grid) * side,
       }} />
     </Frame>}
   </Frame>;
 }
 
-export function PoseDrawing({variant}: {variant: SilhouetteDefinition['variant']}) {
+export function LiveOutline({variant, width, height}: {
+  variant: SilhouetteDefinition['variant']; width: number; height: number;
+}) {
+  const {FlowOutline} = require('./FlowOutline') as typeof import('./FlowOutline');
+  if (variant === 'person-with-dog' || variant === 'person-with-cat') {
+    return <LiveOutline width={width} height={height}
+      variant={variant === 'person-with-cat' ? 'ref-pet-cat-face-to-face' : 'ref-pet-dog-sit-together'} />;
+  }
+  const couple = coupleHalf(variant);
+  const squat = squatOutline(variant);
+  const tile = couple && !('single' in couple)
+    ? {...couple, grid: 'columns' in couple ? couple.columns : 2, rows: 2}
+    : squat ? {...squat, grid: 3, rows: 3} : undefined;
+  const studio = studioSubjectArt.get(variant);
+  const source = studio ?? tile?.source ?? redrawnPoseArtwork(variant) ??
+    (isReferencePose(variant) ? getReferencePose(variant)?.source : undefined);
+  const vector = !source && !isReferencePose(variant) ? variant : undefined;
+  return <FlowOutline key={variant} width={width} height={height} source={source} tile={studio ? undefined : tile}
+    path={vector && silhouettePaths[vector]} viewBox={vector && silhouetteViewBoxes[vector]}
+    guide={vector && vector !== 'male-lean' ? poseGuidePath(vector) : null}
+    fallback={<PoseDrawing variant={variant} />} />;
+}
+
+export function PoseDrawing({thumbnailTint, variant}: {thumbnailTint?: string; variant: SilhouetteDefinition['variant']}) {
   const redOutline = Platform.OS === 'ios';
+  const lineColor = thumbnailTint ?? wallPoseColor;
   const couple = coupleHalf(variant);
   const art = studioSubjectArt.get(variant);
-  if (art) return <Image source={art} fadeDuration={0} resizeMode="contain" style={[styles.referencePose, {tintColor: wallPoseColor}]} />;
-  if (couple && !('single' in couple)) return <SheetDrawing item={couple} grid={'columns' in couple ? couple.columns : 2} rows={2} />;
+  if (art) return <Image source={art} fadeDuration={0} resizeMode="contain" style={[styles.referencePose, {tintColor: lineColor}]} />;
+  if (couple && !('single' in couple)) return <SheetDrawing tint={thumbnailTint} item={couple} grid={'columns' in couple ? couple.columns : 2} rows={2} />;
   const squat = squatOutline(variant);
-  if (squat) return <SheetDrawing item={squat} grid={3} />;
+  if (squat) return <SheetDrawing tint={thumbnailTint} item={squat} grid={3} />;
   const redrawn = redrawnPoseArtwork(variant);
   if (redrawn) {
-    return <Image key={variant} source={redrawn} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={styles.referencePose} />;
+    return <Image key={variant} source={redrawn} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={[styles.referencePose, thumbnailTint && {tintColor: thumbnailTint}]} />;
   }
   if (isReferencePose(variant)) {
     const referencePose = getReferencePose(variant)!;
-    return <Image key={variant} source={referencePose.source} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={[styles.referencePose, (redOutline || referencePose.redOnly || variant === 'ref-mixed-11') && {tintColor: wallPoseColor}]} />;
+    return <Image key={variant} source={referencePose.source} resizeMode="contain" resizeMethod="resize" fadeDuration={0} style={[styles.referencePose, (thumbnailTint || redOutline || referencePose.redOnly || variant === 'ref-mixed-11') && {tintColor: lineColor}]} />;
   }
   if (variant === 'male-lean') {
     return <Svg viewBox={silhouetteViewBoxes[variant] ?? '0 0 100 240'} width="100%" height="100%">
-      <Path d={silhouettePaths[variant]} {...silhouetteStroke} fill="none" stroke={wallPoseColor} strokeWidth={2} />
+      <Path d={silhouettePaths[variant]} {...silhouetteStroke} fill="none" stroke={lineColor} strokeWidth={2} />
     </Svg>;
   }
 
   if (redOutline && (variant === 'person-with-dog' || variant === 'person-with-cat')) {
-    return <PoseDrawing variant={variant === 'person-with-cat' ? 'ref-pet-cat-face-to-face' : 'ref-pet-dog-sit-together'} />;
+    return <PoseDrawing thumbnailTint={thumbnailTint} variant={variant === 'person-with-cat' ? 'ref-pet-cat-face-to-face' : 'ref-pet-dog-sit-together'} />;
   }
   if (variant === 'person-with-dog' || variant === 'person-with-cat') return <View style={styles.composite}>
-    <View style={styles.compositePerson}><PoseDrawing variant="full-body" /></View>
-    <View style={styles.compositePet}><PoseDrawing variant={variant === 'person-with-cat' ? 'cat' : 'dog'} /></View>
+    <View style={styles.compositePerson}><PoseDrawing thumbnailTint={thumbnailTint} variant="full-body" /></View>
+    <View style={styles.compositePet}><PoseDrawing thumbnailTint={thumbnailTint} variant={variant === 'person-with-cat' ? 'cat' : 'dog'} /></View>
   </View>;
 
-  const stroke = redOutline ? wallPoseColor : silhouetteStroke.stroke;
+  const stroke = thumbnailTint ?? (redOutline ? wallPoseColor : silhouetteStroke.stroke);
   const fill = redOutline ? 'rgba(255,55,47,0.10)' : silhouetteStroke.fill;
   return <Svg viewBox={silhouetteViewBoxes[variant] ?? '0 0 100 240'} width="100%" height="100%">
     <Path d={silhouettePaths[variant]} fill="none" stroke={redOutline ? 'rgba(32,8,8,0.72)' : 'rgba(4,35,18,0.72)'} strokeWidth={4.8} strokeLinejoin="round" />
@@ -352,7 +376,7 @@ export function Silhouette({drawing, definition, containerWidth, containerHeight
           },
           animatedStyle,
         ]}>
-        {drawing ?? <PoseDrawing variant={definition.variant} />}
+        {drawing ?? <LiveOutline variant={definition.variant} width={width} height={height} />}
       </Animated.View>
     </GestureDetector>
   );

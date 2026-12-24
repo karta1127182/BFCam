@@ -47,3 +47,29 @@ for (const [platform, library] of [['Android', androidLibrary], ['iOS', iosLibra
     expect(JSON.parse(writes[writes.length - 1][1]).slice(0, 2)).toEqual(['暖色', '冷色']);
   });
 }
+
+for (const path of ['../src/store/filterLibrary', '../apps/BFCamExpo/src/store/filterLibrary']) {
+  it(path + ' recovers failed reads independently and retries an unsaved strength', async () => {
+    await jest.isolateModulesAsync(async () => {
+      const storage = require('@react-native-async-storage/async-storage');
+      const lib: typeof androidLibrary = require(path);
+      storage.getItem.mockImplementation(async (key: string) => {
+        if (key.includes('favorite')) throw new Error('unavailable');
+        return key.includes('strengths') ? '{"自然":0.4}' : null;
+      });
+      storage.setItem.mockClear();
+      await lib.loadFilterLibrary();
+      await lib.toggleFilterFavorite('冷色');
+      await lib.toggleFilterFavorite('暖色');
+      await lib.toggleFilterFavorite('暖色');
+      expect(storage.setItem).not.toHaveBeenCalled();
+      storage.setItem.mockRejectedValueOnce(new Error('write failed'));
+      await lib.rememberStrength(2, 0);
+      storage.setItem.mockClear();
+      storage.getItem.mockResolvedValue('["自然","暖色"]');
+      await lib.loadFilterLibrary();
+      expect(storage.setItem).toHaveBeenCalledWith('@bfcam/filter-strengths/v1', '{"自然":0.4,"暖色":0}');
+      expect(storage.setItem).toHaveBeenCalledWith('@bfcam/favorite-filters/v1', '["冷色","自然"]');
+    });
+  });
+}

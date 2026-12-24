@@ -85,11 +85,42 @@ test('Android retries a failed sync using already saved usage', async () => {
     .mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValueOnce({remaining: 19, unlimited: false});
   await act(async () => { renderer = create(<Probe />); });
-  await act(async () => { await expect(current.recordExport('saved')).rejects.toThrow(); });
+  await act(async () => { await current.recordExport('saved'); });
   expect(saveTrialUsage).toHaveBeenCalledWith({photoIds: ['saved']});
   expect(current.status).toBe('error');
   await act(async () => { await current.reload(); });
   expect(syncAndroidTrial).toHaveBeenLastCalledWith(['saved']);
   expect(current.remaining).toBe(19);
   expect(current.status).toBe('ready');
+});
+
+test('Android finishes the local export before the network and ignores a late failed sync', async () => {
+  jest.requireMock('../src/services/androidTrial').androidTrialEnabled = true;
+  jest.mocked(loadTrialUsage).mockResolvedValue({photoIds: []});
+  let fail!: (error: Error) => void;
+  const delayed = new Promise<never>((_, reject) => {fail = reject;});
+  jest.mocked(syncAndroidTrial)
+    .mockResolvedValueOnce({remaining: 12, unlimited: false})
+    .mockReturnValueOnce(delayed)
+    .mockResolvedValueOnce({remaining: 10, unlimited: false});
+  await act(async () => {renderer = create(<Probe />);});
+  await act(async () => {await current.recordExport('first');});
+  expect(current.remaining).toBe(11);
+  expect(saveTrialUsage).toHaveBeenCalledWith({photoIds: ['first']});
+  await act(async () => {await current.recordExport('second');});
+  expect(syncAndroidTrial).toHaveBeenLastCalledWith(['first', 'second']);
+  await act(async () => {fail(new Error('delayed timeout'));});
+  expect(current.remaining).toBe(10);
+  expect(current.status).toBe('ready');
+});
+
+test('Android still reports local write failures and retries the unsaved debit', async () => {
+  jest.mocked(loadTrialUsage).mockResolvedValueOnce({photoIds: []}).mockResolvedValueOnce({photoIds: ['one']});
+  jest.mocked(saveTrialUsage).mockRejectedValueOnce(new Error('storage full'));
+  await act(async () => {renderer = create(<Probe />);});
+  await act(async () => {await expect(current.recordExport('one')).rejects.toThrow();});
+  expect(current.status).toBe('error');
+  await act(async () => {await current.reload();});
+  expect(saveTrialUsage).toHaveBeenCalledTimes(2);
+  expect(current.remaining).toBe(19);
 });

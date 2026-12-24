@@ -167,9 +167,9 @@ export function CameraScreen() {
   const isIOS = Platform.OS === 'ios';
   const premium = usePremiumTrial();
   const {requireAccess, recordExport} = premium;
-  const showTrialRemaining = !closedTesting && !premium.billing.access.active && premium.status === 'ready';
+  const showTrialRemaining = !closedTesting && !premium.unlimited && !premium.billing.access.active && premium.status === 'ready';
   const photoAccess = useRef({photoId: '', usedSmartComposition: false});
-  const premiumPanel = <PremiumTrialPanel bannerVisible={false} remaining={premium.remaining} status={premium.status} billing={premium.billing} visible={premium.plansVisible} onOpen={() => premium.setPlansVisible(true)} onClose={() => premium.setPlansVisible(false)} onRetry={premium.reload} />;
+  const premiumPanel = <PremiumTrialPanel unlimited={premium.unlimited} bannerVisible={false} remaining={premium.remaining} status={premium.status} billing={premium.billing} visible={premium.plansVisible} onOpen={() => premium.setPlansVisible(true)} onClose={() => premium.setPlansVisible(false)} onRetry={premium.reload} />;
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const landscape = window.width > window.height;

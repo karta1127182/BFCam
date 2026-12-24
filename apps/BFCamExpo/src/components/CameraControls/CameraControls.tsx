@@ -1,20 +1,22 @@
+import {posePanelLayout} from './posePanelLayout';
+import {OutlineOptions} from './OutlineOptions';
 import {compositionThumbnail} from '../../utils/posePlacement';
 import type {FaceFill} from '../../utils/faceFill';
 import {rememberStrength} from '../../store/filterLibrary';
 import {ZoomStrip, floatingZoomBottom, bottomAboveZoom} from './ZoomStrip';
 import {ColorSlider} from '../Filters/ColorSlider';
 import {PoseCatalogNavigation, type PoseCatalogStep} from './PoseCatalogNavigation';
-import {PoseCatalogCard} from './PoseCatalogCard';
+import {PoseCatalogList} from './PoseCatalogList';
 import {CameraPanelHeader} from './CameraPanelHeader';
 import {CameraPanelTransition, useCameraPanelLayout} from './CameraPanelTransition';
 import {ScenarioPanel} from './ScenarioPanel';
 import {CameraFormOption} from './CameraFormOption';
 import {CameraControlLabel} from './CameraControlLabel';
 import {Pressable, Text, View} from '../../i18n/components';
-import React, {useEffect, useRef, useState} from 'react';
-import {Animated, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {Animated, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Aperture, BookOpen, Layers, Timer, ChevronDown, ChevronUp, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, Sun, SwitchCamera, Video, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
+import {Aperture, BookOpen, Timer, ChevronDown, ChevronUp, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, Sun, SwitchCamera, Video, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
 import type {GuidedScene} from '../../scenarios/guidedCapture';
@@ -22,13 +24,10 @@ import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {PoseDrawing} from '../Silhouette/Silhouette';
 import {
   poseCatalog,
-  selectablePoseCatalog,
   hasPoseGroups,
   accessoryGroups, isAccessoryGroup, silhouettePoseGroups,
-  matchesSilhouettePoseGroup,
   type SilhouettePoseGroup,
   silhouetteCategories,
-  matchesSilhouetteCategory,
   type SilhouetteCategory,
 } from '../../silhouettes/catalog';
 import {filterCategories as categories, filters} from '../../filters';
@@ -40,15 +39,14 @@ import {
 import type {SilhouetteDefinition} from '../../types/composition';
 import type {CompositionTemplate} from '../../types/composition';
 import {colors} from '../../theme';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {poseScenes, poseSceneIds, type PoseSceneId} from '../../silhouettes/poseScenes';
+import {usePoseLibrary} from '../../store/poseLibrary';
+import {browsePoses, scenesFor} from '../../silhouettes/poseBrowser';
+import {poseScenes, type PoseSceneId} from '../../silhouettes/poseScenes';
 import {FoodCompositionPicker} from '../FoodComposition/FoodCompositionPicker';
 import type {FoodAngle, FoodComposition} from '../../utils/foodComposition';
 import {PoseCoaching} from '../PoseCoaching/PoseCoaching';
 import type {NormalizedPose} from '../../utils/poseDetection';
 
-const FAVORITE_POSES_KEY = '@bfcam/favorite-poses/v1';
-const RECENT_POSES_KEY = '@bfcam/recent-poses/v1';
 
 type Props = {
   remoteControl?: boolean;
@@ -245,14 +243,22 @@ export function CameraControls(
     silhouetteCategory,
     setSilhouetteCategory,
   ] = useState<'全部' | '收藏' | '最近' | SilhouetteCategory>('全部');
-  const [favoritePoseIds, setFavoritePoseIds] = useState<string[]>([]);
+  const {favoritePoseIds, recentPoseIds} = usePoseLibrary();
+  const poseScroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [optionsOverride, setShowOptions] = useState<boolean>();
+  const poseLayout = posePanelLayout(windowHeight, !!landscapePhoto, optionsOverride);
+  const optionsExpanded = poseLayout.showOptions;
+  const outlineSettings = panel === 'pose' ? {
+    expanded: optionsExpanded,
+    toggle: () => {
+      if (!optionsExpanded) poseScroll.current?.scrollTo({y: 0, animated: false});
+      setShowOptions(!optionsExpanded);
+    },
+  } : undefined;
   const [poseCatalogStep, setPoseCatalogStep] = useState<PoseCatalogStep>('category');
   const [poseScene, setPoseScene] = useState<PoseSceneId | null>(null);
   const [poseGroup, setPoseGroup] = useState<SilhouettePoseGroup | null>(null);
   const [compositionCategory, setCompositionCategory] = useState<CompositionCategoryId>('all');
-  const [recentPoseIds, setRecentPoseIds] = useState<string[]>([]);
-  useEffect(() => {Promise.all([AsyncStorage.getItem(FAVORITE_POSES_KEY), AsyncStorage.getItem(RECENT_POSES_KEY)]).then(([favorites, recent]) => {try {if (favorites) setFavoritePoseIds(JSON.parse(favorites));} catch {} try {if (recent) setRecentPoseIds(JSON.parse(recent));} catch {}}).catch(() => undefined);}, []);
-
   const [
     filterCategory,
     setFilterCategory,
@@ -261,28 +267,16 @@ export function CameraControls(
   const insets =
     useSafeAreaInsets();
 
-  const categorySilhouettes =
-    silhouetteCategory === '全部'
-      ? selectablePoseCatalog
-      : silhouetteCategory === '收藏'
-      ? favoritePoseIds.map(id => poseCatalog.find(item => item.id === id)).filter((pose): pose is typeof poseCatalog[number] => Boolean(pose))
-      : silhouetteCategory === '最近'
-      ? recentPoseIds.map(id => poseCatalog.find(item => item.id === id)).filter((pose): pose is typeof poseCatalog[number] => Boolean(pose))
-      : selectablePoseCatalog.filter(
-          item =>
-            matchesSilhouetteCategory(item, silhouetteCategory),
-        );
-  const visibleSilhouettes = categorySilhouettes.filter(item =>
-    (!poseGroup || matchesSilhouettePoseGroup(item, poseGroup)) &&
-    (!poseScene || poseSceneIds(item).includes(poseScene)));
+  const collectionIds = silhouetteCategory === '收藏' ? favoritePoseIds
+    : silhouetteCategory === '最近' ? recentPoseIds : undefined;
+  const visibleSilhouettes = useMemo(() => panel === 'pose'
+    ? browsePoses(silhouetteCategory, poseGroup, poseScene, collectionIds)
+    : [], [panel, silhouetteCategory, poseGroup, poseScene, collectionIds]);
+
   const groups = hasPoseGroups(silhouetteCategory)
     ? silhouettePoseGroups[silhouetteCategory] : [];
   const poseCategories = ['全部', '收藏', '最近',
     ...silhouetteCategories.filter(category => category !== '全部')] as const;
-  const scenesFor = (category: typeof silhouetteCategory, group: typeof poseGroup) =>
-    category === '收藏' || category === '最近' ? [] : poseScenes.filter(scene =>
-      selectablePoseCatalog.some(item => matchesSilhouetteCategory(item, category) &&
-        (!group || matchesSilhouettePoseGroup(item, group)) && poseSceneIds(item).includes(scene.id)));
   const availablePoseScenes = panel === 'pose' && (poseCatalogStep === 'scene' || poseCatalogStep === 'results')
     ? scenesFor(silhouetteCategory, poseGroup) : [];
   const choosePoseCategory = (category: typeof silhouetteCategory) => {
@@ -325,9 +319,18 @@ export function CameraControls(
       }
     }
   };
+  const resetPoseCatalog = () => {
+    setPoseScene(null);
+    setPoseGroup(null);
+    setSilhouetteCategory('全部');
+    setPoseCatalogStep('category');
+  };
+  const favoriteCount = useMemo(() => browsePoses('收藏', null, null, favoritePoseIds).length, [favoritePoseIds]);
+  const recentCount = useMemo(() => browsePoses('最近', null, null, recentPoseIds).length, [recentPoseIds]);
   const poseCatalogOptions = {
     category: poseCategories.map(category => ({
       label: category, accessibilityLabel: `${category}輪廓`, selected: silhouetteCategory === category,
+      count: category === '收藏' ? favoriteCount : category === '最近' ? recentCount : undefined,
       onPress: () => choosePoseCategory(category),
     })),
     group: [null, ...groups].map(group => ({
@@ -524,9 +527,9 @@ export function CameraControls(
           </Pressable>
         </View>}
         {panel && (landscapePhoto || toolsExpanded || (isIOS && panel === 'filters')) && <>
-          {!landscapePhoto && <CameraPanelHeader icon={panelIcons[panel]} title={panelTitles[panel]} onClose={closePanel}
+          {!landscapePhoto && <CameraPanelHeader outlineSettings={outlineSettings} icon={panelIcons[panel]} title={panelTitles[panel]} onClose={closePanel}
             detail={panel === 'filters' ? (filterPreview ? '取景縮圖' : '色票預覽') : undefined} />}
-          <AdjustmentPanel {...(!landscapePhoto && {nestedScrollEnabled: true, style: {maxHeight: Math.max(120, windowHeight * .42 - 48)}})}>
+          <AdjustmentPanel {...(!landscapePhoto && {ref: poseScroll, nestedScrollEnabled: true, style: {maxHeight: panel === 'pose' ? poseLayout.maxHeight : Math.max(120, windowHeight * .42 - 48)}})}>
             <CameraPanelTransition key={panel}>
         {panel === 'coaching' && <ScrollView style={{maxHeight: 260}}>
           {(() => {const current = poseCatalog.find(item => item.id === props.template.silhouette.variant);
@@ -607,7 +610,7 @@ export function CameraControls(
             {props.filterIndex !== 0 && (
               <View style={styles.filterStrengthRow}>
                 <Text style={styles.label}>{filters[props.filterIndex].name} · {Math.round(displayStrength * 100)}%</Text>
-                <ColorSlider
+                <ColorSlider key={props.filterIndex}
                   label="濾鏡強度"
                   previewPerFrame
                   value={displayStrength}
@@ -726,43 +729,17 @@ export function CameraControls(
         {/* 輪廓 */}
         {panel === 'pose' && (
           <View>
-            <View style={styles.optionPair}>
-            <CameraFormOption compact label="姿勢輪廓" icon={PersonStanding} onPress={props.onToggleSilhouette}
-              checked={props.silhouetteVisible} value={props.silhouetteVisible ? '開' : '關'} />
-            <CameraFormOption compact label="透明度" icon={Layers} onPress={props.onCycleOpacity}
-              value={`${Math.round(props.overlayOpacity * 100)}%`} />
-            </View>
+            {optionsExpanded && <OutlineOptions silhouetteVisible={props.silhouetteVisible} overlayOpacity={props.overlayOpacity}
+              onToggleSilhouette={props.onToggleSilhouette} onCycleOpacity={props.onCycleOpacity} />}
             <PoseCatalogNavigation step={poseCatalogStep} options={poseCatalogOptions[poseCatalogStep]}
               summary={[silhouetteCategory, isAccessoryGroup(poseGroup) ? '配件' : null, poseGroup, poseScenes.find(scene => scene.id === poseScene)?.label].filter(Boolean).join(' · ')}
-              onBack={backInPoseCatalog} />
+              onBack={backInPoseCatalog} onReset={resetPoseCatalog} />
             {silhouetteCategory === '美食' && <FoodCompositionPicker value={props.foodComposition} detectedAngle={props.detectedFoodAngle} onChange={props.onFoodComposition} />}
-            {silhouetteCategory !== '美食' && visibleSilhouettes.length > 0 &&
-              <Text style={styles.poseResultCount}>{visibleSilhouettes.length} 款姿勢 · 左右滑動選擇</Text>}
-            {silhouetteCategory !== '美食' && !visibleSilhouettes.length && <Text accessibilityLiveRegion="polite" style={styles.filterNotice}>沒有符合的姿勢，請返回上一層切換條件。</Text>}
-            {silhouetteCategory !== '美食' && <FlatList
+            {silhouetteCategory !== '美食' && <PoseCatalogList
               key={`${silhouetteCategory}:${poseGroup ?? 'all'}:${poseScene ?? 'all'}`}
-              horizontal data={visibleSilhouettes} keyExtractor={pose => pose.id}
-              showsHorizontalScrollIndicator={false} contentContainerStyle={styles.poseCards}
-              extraData={{selected: props.template.silhouette.variant, favoritePoseIds}}
-              initialNumToRender={6} maxToRenderPerBatch={6} windowSize={3}
-              renderItem={({item: pose}) => (
-                <PoseCatalogCard name={pose.name} variant={pose.id} compact={landscapePhoto}
-                  selected={props.template.silhouette.variant === pose.id}
-                  favorite={favoritePoseIds.includes(pose.id)}
-                  onSelect={() => {
-                    choosePose(pose.id);
-                    const next = [pose.id, ...recentPoseIds.filter(id => id !== pose.id)].slice(0, 12);
-                    setRecentPoseIds(next);
-                    void AsyncStorage.setItem(RECENT_POSES_KEY, JSON.stringify(next)).catch(() => undefined);
-                  }}
-                  onToggleFavorite={() => {
-                    const next = favoritePoseIds.includes(pose.id)
-                      ? favoritePoseIds.filter(id => id !== pose.id) : [pose.id, ...favoritePoseIds];
-                    setFavoritePoseIds(next);
-                    void AsyncStorage.setItem(FAVORITE_POSES_KEY, JSON.stringify(next)).catch(() => undefined);
-                  }} />
-              )}
-            />}
+              artworkHeight={poseLayout.artworkHeight} onBrowse={resetPoseCatalog}
+              poses={visibleSilhouettes} category={silhouetteCategory} compact={!!landscapePhoto}
+              selected={props.template.silhouette.variant} favorites={favoritePoseIds} onSelect={choosePose} />}
           </View>
         )}
 
@@ -969,14 +946,14 @@ export function CameraControls(
 
       {landscapePhoto && landscapeToolsVisible && !adjustingOutline && <View pointerEvents="box-none"
         style={[styles.landscapeToolsPosition, props.landscapePanelFrame, panel && styles.landscapeToolsSurface]}>
-        {panel ? <CameraPanelHeader icon={panelIcons[panel]} title={panelTitles[panel]}
+        {panel ? <CameraPanelHeader outlineSettings={outlineSettings} icon={panelIcons[panel]} title={panelTitles[panel]}
           closeLabel="關閉調整面板" onClose={closePanel}
           detail={panel === 'filters' ? (filterPreview ? '取景縮圖' : '色票預覽') : undefined} />
           : <Pressable accessibilityRole="button" accessibilityLabel="關閉調整面板"
             onPress={closePanel} style={styles.landscapeClose}>
             <X size={18} color={colors.textSecondary} />
           </Pressable>}
-        <ScrollView key={panel ?? 'camera'} style={styles.landscapeTools} contentContainerStyle={styles.landscapeToolsContent}
+        <ScrollView ref={poseScroll} key={panel ?? 'camera'} style={styles.landscapeTools} contentContainerStyle={styles.landscapeToolsContent}
           nestedScrollEnabled keyboardShouldPersistTaps="handled">
           {adjustmentTools}
         </ScrollView>
@@ -1228,8 +1205,6 @@ const styles =
       padding: 14,
     },
 
-    poseCards: {gap: 10, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 14},
-    poseResultCount: {paddingHorizontal: 14, paddingTop: 8, color: colors.textSecondary, fontSize: 12},
     categoryTabs: {
       flexDirection: 'row',
 

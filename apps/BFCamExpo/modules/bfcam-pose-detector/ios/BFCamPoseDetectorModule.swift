@@ -85,6 +85,11 @@ public class BFCamPoseDetectorModule: Module {
     #else
     Constants(["closedTesting": false])
     #endif
+    AsyncFunction("trialDeviceId") { () throws -> String in try BFCamTrialLedger.deviceId() }
+    Function("trialPhotoDigest") { (id: String) -> String in BFCamTrialLedger.digest(id) }
+    AsyncFunction("mergeTrialLedger") { (ids: [String]) throws -> [String] in
+      try BFCamTrialLedger.merge(ids)
+    }
     AsyncFunction("scheduleTrialReminder") { (due: Double, expiry: Double, body: String, title: String, promise: Promise) in
       BFCamTrialReminder.schedule(due, expiry: expiry, body: body, title: title, promise: promise)
     }
@@ -317,5 +322,93 @@ public class BFCamPoseDetectorModule: Module {
         ])
       }
     }
+  }
+}
+
+import Foundation
+import CryptoKit
+import Security
+
+// One device-local entry. Never store images, file paths or album identifiers here.
+enum BFCamTrialLedger {
+  private static let lock = NSLock()
+  private static let key: [String: Any] = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "com.bfcam.expo") + ".trial.v2",
+    kSecAttrAccount as String: "exported-photos",
+    kSecAttrSynchronizable as String: false
+  ]
+
+  static func digest(_ id: String) -> String {
+    SHA256.hash(data: Data(("bfcam.ios.trial.v2:" + id).utf8))
+      .map { String(format: "%02x", $0) }.joined()
+  }
+
+  private static func check(_ status: OSStatus) throws {
+    guard status == errSecSuccess else {
+      throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+    }
+  }
+
+  // The device key is independent of the photo ledger and never syncs via iCloud.
+  // Only a missing item can create an identity. Locked or corrupt entries must fail closed.
+  static func deviceId() throws -> String {
+    lock.lock()
+    defer { lock.unlock() }
+    var item = key
+    item[kSecAttrAccount as String] = "device"
+    var query = item
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    let identifier: String
+    if status == errSecItemNotFound {
+      identifier = UUID().uuidString
+      item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      item[kSecValueData as String] = Data(identifier.utf8)
+      try check(SecItemAdd(item as CFDictionary, nil))
+    } else {
+      try check(status)
+      guard let data = result as? Data, let string = String(data: data, encoding: .utf8),
+            UUID(uuidString: string) != nil else { throw CocoaError(.fileReadCorruptFile) }
+      identifier = string
+    }
+    return SHA256.hash(data: Data(("bfcam.ios.device.v1:" + identifier).utf8))
+      .map { String(format: "%02x", $0) }.joined()
+  }
+
+  static func merge(_ incoming: [String]) throws -> [String] {
+    lock.lock()
+    defer { lock.unlock() }
+    var query = key
+    query[kSecReturnData as String] = true
+    query[kSecMatchLimit as String] = kSecMatchLimitOne
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    let stored: [String]
+    if status == errSecItemNotFound {
+      stored = []
+    } else {
+      try check(status)
+      guard let data = result as? Data else { throw CocoaError(.fileReadCorruptFile) }
+      stored = try JSONDecoder().decode([String].self, from: data)
+    }
+    guard stored.count <= 20, Set(stored).count == stored.count,
+          (stored + incoming).allSatisfy({ $0.utf8.count == 64 && $0.allSatisfy({ $0.isHexDigit }) })
+    else { throw CocoaError(.fileReadCorruptFile) }
+    var ids = stored
+    for id in incoming where ids.count < 20 && !ids.contains(id) { ids.append(id) }
+    guard ids != stored else { return ids }
+    let data = try JSONEncoder().encode(ids)
+    if status == errSecItemNotFound {
+      var item = key
+      item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      item[kSecValueData as String] = data
+      try check(SecItemAdd(item as CFDictionary, nil))
+    } else {
+      try check(SecItemUpdate(key as CFDictionary, [kSecValueData as String: data] as CFDictionary))
+    }
+    return ids
   }
 }

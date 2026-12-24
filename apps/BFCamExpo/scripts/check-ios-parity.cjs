@@ -559,3 +559,13 @@ test('iOS rejects late or duplicate scores and drops the display on a camera cha
   t.mock.timers.tick(2000);
   assert.deepEqual(scores, [86, null]);
 });
+
+test('comparison, stretching and focusing prompts are localized', () => {
+  for (const language of ['en', 'ja', 'ko']) {
+    for (const key of ['編輯後', '分割線置中', '返回編輯預覽', '顯示原圖', '拉長', '上緣', '下緣',
+      '拉長幅度', '重設拉長幅度', '拉長範圍上緣', '拉長範圍下緣', '保留框外比例，上下邊緣會微裁',
+      '對焦中…', 'AE/AF 鎖定 · 點一下解除', '無法鎖定對焦與曝光。']) {
+      assert.notEqual(translate(key, language), key, language + ' ' + key);
+    }
+  }
+});

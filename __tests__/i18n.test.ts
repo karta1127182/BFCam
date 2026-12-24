@@ -2,9 +2,13 @@ import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import iosCatalog from '../apps/BFCamExpo/src/i18n/translations.json';
 import { getLanguage, resolveLanguage, translate } from '../src/i18n';
-import { NativeModules } from 'react-native';
+import { I18nManager, NativeModules, Platform, Settings } from 'react-native';
 import catalog from '../src/i18n/translations.json';
 import source from '../src/i18n/source-strings.json';
+
+jest.mock('react-native/Libraries/Settings/Settings', () => ({
+  __esModule: true, default: {get: jest.fn()},
+}));
 
 describe('app localization', () => {
   it('rebuilds the complete runtime dictionary from translation sources', () => {
@@ -13,7 +17,8 @@ describe('app localization', () => {
     });
   });
   it('keeps shared camera labels consistent across platforms', () => {
-    for (const key of ['智慧構圖', '錄影解析度', '相簿', '補燈亮度'] as const) {
+    for (const key of ['智慧構圖', '錄影解析度', '相簿', '補燈亮度', '回到所選', '透明度', '另存副本', '返回姿勢分類'] as const) {
+      expect(catalog[key]).toHaveLength(3);
       expect(iosCatalog[key]).toEqual(catalog[key]);
     }
   });
@@ -29,6 +34,28 @@ describe('app localization', () => {
   ])('resolves %s', (locale, expected) =>
     expect(resolveLanguage(locale)).toBe(expected),
   );
+  it('uses the iOS preferred language even with a different region', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'ios');
+    const settings = jest.spyOn(Settings, 'get').mockImplementation(key => key === 'AppleLanguages' ? ['ja-TW'] : 'en_US');
+    try {
+      expect(getLanguage()).toBe('ja');
+    } finally {
+      settings.mockRestore();
+      os.restore();
+    }
+  });
+  it('reads the public Android locale when the bridge is absent', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    const constants = jest.spyOn(I18nManager, 'getConstants').mockReturnValue({
+      isRTL: false, doLeftAndRightSwapInRTL: false, localeIdentifier: 'ko_KR',
+    });
+    try {
+      expect(getLanguage()).toBe('ko');
+    } finally {
+      constants.mockRestore();
+      os.restore();
+    }
+  });
   it('reads the Android device locale', () => {
     const previous = NativeModules.I18nManager;
     NativeModules.I18nManager = {

@@ -22,29 +22,81 @@ function names(value: unknown) {
   return [...new Set(value.filter((item): item is string => typeof item === 'string' && known.has(item)))];
 }
 
-async function read(key: string): Promise<unknown> {
+function parse(raw: string | null): unknown {
   try {
-    const value = await AsyncStorage.getItem(key);
-    return value ? JSON.parse(value) : null;
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-let loading: Promise<void> | undefined;
-export function loadFilterLibrary() {
-  loading ??= Promise.all([read(keys.favorites), read(keys.recent), read(keys.strengths)])
-    .then(([favorites, recent, stored]) => {
-      const strengths: Record<string, number> = {};
-      if (stored && typeof stored === 'object') {
-        for (const [name, value] of Object.entries(stored)) {
-          if (known.has(name) && typeof value === 'number' && value >= 0 && value <= 1) strengths[name] = value;
-        }
+function storedStrengths(value: unknown) {
+  const result: Record<string, number> = {};
+  if (value && typeof value === 'object') {
+    for (const [name, strength] of Object.entries(value)) {
+      if (known.has(name) && typeof strength === 'number' && strength >= 0 && strength <= 1) {
+        result[name] = strength;
       }
-      library = {favorites: names(favorites), recent: names(recent).slice(0, 12), strengths};
-      listeners.forEach(listener => listener());
+    }
+  }
+  return result;
+}
+
+// Failed reads leave only that collection unsaved. Merge local edits on recovery.
+function collection<K extends keyof Library>(field: K, decode: (raw: unknown) => Library[K],
+  merge: (local: Library[K], stored: Library[K]) => Library[K]) {
+  let loaded = false;
+  let loading: Promise<void> | undefined;
+  let dirty = false;
+  let pending = Promise.resolve();
+  const publish = (value: Library[K]) => {
+    library = {...library, [field]: value};
+    listeners.forEach(listener => listener());
+  };
+  const save = () => {
+    const value = library[field];
+    pending = pending.then(async () => {
+      try {
+        await AsyncStorage.setItem(keys[field], JSON.stringify(value));
+        if (library[field] === value) dirty = false;
+      } catch {
+        // Keep dirty so the next mount can retry.
+      }
     });
-  return loading;
+    return pending;
+  };
+  const load = () => {
+    if (loaded) return dirty ? save() : pending;
+    loading ??= AsyncStorage.getItem(keys[field]).then(raw => {
+      loaded = true;
+      const stored = decode(parse(raw));
+      publish(dirty ? merge(library[field], stored) : stored);
+      if (dirty) return save();
+    }, () => {loading = undefined;});
+    return loading;
+  };
+  const update = async (change: (previous: Library[K], ready: boolean) => Library[K]) => {
+    if (!loaded) await load();
+    dirty = true;
+    publish(change(library[field], loaded));
+    if (loaded) await save();
+  };
+  return {load, update};
+}
+
+const mergeNames = (local: string[], stored: string[]) => [...new Set([...local, ...stored])];
+const removedBeforeLoad = new Set<string>();
+const favorites = collection('favorites', names, (local, stored) => {
+  const merged = mergeNames(local, stored.filter(name => !removedBeforeLoad.has(name)));
+  removedBeforeLoad.clear();
+  return merged;
+});
+const recent = collection('recent', raw => names(raw).slice(0, 12),
+  (local, stored) => mergeNames(local, stored).slice(0, 12));
+const strengths = collection('strengths', storedStrengths, (local, stored) => ({...stored, ...local}));
+
+export async function loadFilterLibrary() {
+  await Promise.all([favorites.load(), recent.load(), strengths.load()]);
 }
 
 export function useFilterLibrary() {
@@ -52,29 +104,23 @@ export function useFilterLibrary() {
   return useSyncExternalStore(subscribe, snapshot);
 }
 
-// Serialize changes behind the initial read so fast taps preserve existing favorites.
-let pending = Promise.resolve();
-function update<K extends keyof Library>(field: K, change: (previous: Library[K]) => Library[K]) {
-  return loadFilterLibrary().then(() => {
-    const value = change(library[field]);
-    library = {...library, [field]: value};
-    listeners.forEach(listener => listener());
-    pending = pending.then(() => AsyncStorage.setItem(keys[field], JSON.stringify(value))).catch(() => undefined);
-    return pending;
+export function toggleFilterFavorite(name: string) {
+  return favorites.update((items, ready) => {
+    if (items.includes(name)) {
+      if (!ready) removedBeforeLoad.add(name);
+      return items.filter(item => item !== name);
+    }
+    return [name, ...items];
   });
 }
 
-export function toggleFilterFavorite(name: string) {
-  return update('favorites', items => items.includes(name) ? items.filter(item => item !== name) : [name, ...items]);
-}
-
 export function rememberFilter(name: string) {
-  return update('recent', items => [name, ...items.filter(item => item !== name)].slice(0, 12));
+  return recent.update(items => [name, ...items.filter(item => item !== name)].slice(0, 12));
 }
 
 export function rememberStrength(index: number, value: number) {
   if (index > 0 && filters[index] && value >= 0 && value <= 1) {
-    return update('strengths', values => ({...values, [filters[index].name]: value}));
+    return strengths.update(values => ({...values, [filters[index].name]: value}));
   }
 }
 

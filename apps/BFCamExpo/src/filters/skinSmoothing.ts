@@ -18,14 +18,14 @@ float sampleWeight(half3 sampleColor, half3 centerColor, float spatialWeight) {
   half3 delta = sampleColor - centerColor;
   float luminanceStep = abs(luminance(delta));
   float sameSide = 1.0 - smoothstep(0.12, 0.30, luminanceStep);
-  return sameSide * spatialWeight / (1.0 + dot(delta, delta) * 96.0);
+  return sameSide * spatialWeight / (1.0 + dot(delta, delta) * 44.0);
 }
 
 half4 main(float2 p) {
   half4 center = image.eval(p);
   float r = max(radius, 0.5) * (toneEvening > 0.0 ? 1.0 : 1.25);
-  half3 sum = center.rgb * 3.0;
-  float total = 3.0;
+  half3 sum = center.rgb * 1.5;
+  float total = 1.5;
 
   half4 s0 = image.eval(p + float2( r, 0.0));
   half4 s1 = image.eval(p + float2(-r, 0.0));
@@ -68,9 +68,9 @@ half4 main(float2 p) {
   float edgeY = max(abs(luminance(s10.rgb) - centerLuma), abs(luminance(s11.rgb) - centerLuma));
   float detailProtection = 1.0 - smoothstep(0.12, 0.30, max(edgeX, edgeY));
   float strength = clamp(amount, 0.0, 1.0) * detailProtection;
-  // Preserve luminance texture while gently evening out nearby color variation.
+  // Automatic levels use small amounts. Ease them in without boosting skin tone or highlights.
   float colorStrength = max(amount, toneEvening) * detailProtection;
-  float luminanceMix = toneEvening > 0.0 ? 0.12 : 0.48;
+  float luminanceMix = toneEvening > 0.0 ? 0.84 * (2.0 - amount) : 0.94;
   half3 correction = chromaDelta * colorStrength + half3(luminanceDelta * strength * luminanceMix);
   // Reduce excess local red while keeping the luminance contribution neutral.
   float redExcess = (center.r - center.g) - (smoothed.r - smoothed.g);
@@ -93,7 +93,9 @@ half4 main(float2 p) {
   float crease = smoothstep(0.031, 0.087, creaseDepth) * (1.0 - smoothstep(0.145, 0.25, creaseDepth));
   float creaseStrength = toneEvening > 0.0 ? min(0.45, amount) : amount;
   float creaseLift = min(0.14, max(0.0, creaseDepth)) * crease * creaseStrength * detailProtection;
-  correction += half3(creaseLift);
+  // The texture pass already lifts some dark lines. Avoid filling the same crease twice.
+  float textureLift = max(0.0, luminanceDelta * strength * luminanceMix);
+  correction += half3(max(0.0, creaseLift - textureLift));
   // Lift skin midtones while retaining deep shadows, highlights and edge contrast.
   float midtones = smoothstep(0.10, 0.30, centerLuma) * (1.0 - smoothstep(0.62, 0.91, centerLuma));
   float lift = midtones * toneEvening * 0.026 * detailProtection;

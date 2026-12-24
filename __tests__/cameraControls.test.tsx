@@ -1,13 +1,18 @@
+import {PoseCatalogNavigation} from '../src/components/CameraControls/PoseCatalogNavigation';
+import {OutlineOptions} from '../src/components/CameraControls/OutlineOptions';
 import React from 'react';
 import {RuntimeShader, type SkImage} from '@shopify/react-native-skia';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
-import {AccessibilityInfo, Animated, BackHandler, FlatList, Platform, StyleSheet} from 'react-native';
+import {AccessibilityInfo, Animated, BackHandler, FlatList, Platform, ScrollView, StyleSheet} from 'react-native';
 import {ChevronDown, ChevronUp} from 'lucide-react-native';
 import {Pressable, Text, View} from '../src/i18n/components';
 import {ZoomStrip} from '../src/components/CameraControls/ZoomStrip';
 import {CameraControls} from '../src/components/CameraControls/CameraControls';
 import {CameraControlLabel} from '../src/components/CameraControls/CameraControlLabel';
+import {PoseDrawing} from '../src/components/Silhouette/Silhouette';
+import {PoseCatalogList} from '../src/components/CameraControls/PoseCatalogList';
+import {browsePoses} from '../src/silhouettes/poseBrowser';
 import {FilterStrip} from '../src/components/Filters/FilterStrip';
 import {compositionTemplates, getCompositionTemplate} from '../src/templates';
 
@@ -16,8 +21,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
   setItem: jest.fn().mockResolvedValue(undefined),
 }));
-jest.mock('lucide-react-native', () => Object.fromEntries(['Aperture', 'ArrowLeft', 'ArrowRight', 'Coffee', 'Footprints', 'Moon', 'Mountain', 'Package', 'PawPrint', 'Square', 'UserRound', 'Utensils', 'BookOpen', 'Layers', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Sun', 'Timer', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SlidersHorizontal', 'Star', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
-jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
+jest.mock('lucide-react-native', () => Object.fromEntries(['LayoutGrid', 'Aperture', 'ArrowLeft', 'ArrowRight', 'Coffee', 'Footprints', 'Moon', 'Mountain', 'Package', 'PawPrint', 'Square', 'UserRound', 'Utensils', 'BookOpen', 'Layers', 'Check', 'ChevronDown', 'ChevronUp', 'Ellipsis', 'Sun', 'Timer', 'FlipHorizontal2', 'Focus', 'Grid3X3', 'Images', 'PersonStanding', 'RotateCcw', 'RotateCw', 'SlidersHorizontal', 'Star', 'SwitchCamera', 'Undo2', 'Video', 'WandSparkles', 'Zap', 'ZapOff'].map(name => [name, () => null])));
+jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: jest.fn(() => null)}));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/FoodComposition/FoodCompositionPicker', () => ({FoodCompositionPicker: () => null}));
 jest.mock('@shopify/react-native-skia', () => ({
@@ -250,6 +255,16 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('男 · 坐姿輪廓').props.onPress();});
     expect(button('全部姿態')).toBeUndefined();
     expect(button('咖啡廳')).toBeDefined();
+    expect(button('輪廓設定').props.accessibilityState.expanded).toBe(true);
+    const catalogBeforeCollapse = renderer!.root.findByType(FlatList).instance;
+    await act(async () => {button('輪廓設定').props.onPress();});
+    expect(button('透明度')).toBeUndefined();
+    expect(button('輪廓設定').props.accessibilityState.expanded).toBe(false);
+    expect(button('咖啡廳')).toBeDefined();
+    await act(async () => {button('輪廓設定').props.onPress();});
+    expect(button('透明度')).toBeDefined();
+    expect(renderer!.root.findByType(FlatList).instance).toBe(catalogBeforeCollapse);
+    expect(props.onSelectPose).not.toHaveBeenCalled();
     expect(renderer!.root.findByType(FlatList).props.data.length).toBeGreaterThan(0);
     await act(async () => {button('咖啡廳').props.onPress();});
     expect(button('咖啡廳')).toBeUndefined();
@@ -260,6 +275,13 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(button('全部姿態').props.accessibilityState.selected).toBe(true);
     await act(async () => {button('返回上一層').props.onPress();});
     expect(button('全部輪廓').props.accessibilityState.selected).toBe(true);
+    expect(button('返回姿勢分類')).toBeUndefined();
+    await act(async () => {button('男輪廓').props.onPress();});
+    await act(async () => {button('男 · 坐姿輪廓').props.onPress();});
+    await act(async () => {button('咖啡廳').props.onPress();});
+    await act(async () => {button('返回姿勢分類').props.onPress();});
+    expect(button('全部輪廓').props.accessibilityState.selected).toBe(true);
+    expect(button('返回上一層')).toBeUndefined();
     await act(async () => {button('多人輪廓').props.onPress();});
     await act(async () => {button('多人 · 三人輪廓').props.onPress();});
     expect(button('三人貼近自拍')).toBeDefined();
@@ -317,8 +339,15 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button(pose.name).props.onLongPress();});
     expect(AsyncStorage.setItem).toHaveBeenCalledWith('@bfcam/favorite-poses/v1', JSON.stringify([pose.id]));
     await act(async () => {button('返回上一層').props.onPress();});
+    expect(button('收藏輪廓').props.accessibilityValue.text).toBe('1');
     await act(async () => {button('收藏輪廓').props.onPress();});
     expect(renderer!.root.findByType(FlatList).props.data.map((item: {id: string}) => item.id)).toEqual([pose.id]);
+    await act(async () => {button('取消收藏').props.onPress();});
+    expect(renderer!.root.findByType(FlatList).props.data).toEqual([]);
+    await act(async () => {button('復原取消收藏').props.onPress();});
+    expect(button('復原取消收藏')).toBeUndefined();
+    expect(button(pose.name)).toBeDefined();
+    expect(props.onSelectPose).not.toHaveBeenCalled();
     await act(async () => {button(pose.name).props.onPress();});
     expect(props.onSelectPose).toHaveBeenCalledWith(pose.id);
     expect(AsyncStorage.setItem).toHaveBeenCalledWith('@bfcam/recent-poses/v1', JSON.stringify([pose.id, 'ref-quartet-selfie']));
@@ -332,6 +361,11 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     expect(renderer!.root.findByType(FlatList).props.data).toEqual([]);
     expect(button('透明度').props.accessibilityValue.text).toBe('40%');
     expect(button('姿勢輪廓')).toBeDefined();
+    expect(button('流光動畫').props.accessibilityState).toMatchObject({disabled: true, checked: false});
+    await act(async () => {button('選擇姿勢').props.onPress();});
+    expect(button('全部輪廓').props.accessibilityState.selected).toBe(true);
+    expect(button('最近輪廓').props.accessibilityValue.text).toBe('2');
+    expect(props.onSelectPose).not.toHaveBeenCalled();
     await act(async () => {button('拍攝').props.onPress();});
     expect(button('透明度')).toBeUndefined();
     await act(async () => {expect(back!()).toBe(true);});
@@ -464,5 +498,229 @@ test('remote zoom keeps one half-scale action, preferring the dedicated lens whe
     expect(onZoom).toHaveBeenCalledWith(.5);
   } finally {
     await act(async () => tree?.unmount());
+  }
+});
+
+test('brings the selected pose back into view without changing the active pose', async () => {
+  const poses = browsePoses('多人', '情侶坐姿', null);
+  const onSelect = jest.fn();
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(<PoseCatalogList category="多人" poses={poses} selected={poses[16].id}
+    favorites={[]} compact={false} onSelect={onSelect} />);});
+  try {
+    const list = tree.root.findByType(FlatList);
+    await act(async () => list.props.onLayout({nativeEvent: {layout: {width: 320}}}));
+    const jump = jest.spyOn(list.instance, 'scrollToIndex').mockImplementation(() => undefined);
+    expect(list.props.getItemLayout(null, 16)).toMatchObject({offset: 14 + 16 * 134, length: 124});
+    const button = tree.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === '回到所選姿勢');
+    button!.props.onPress();
+    expect(jump).toHaveBeenCalledWith({index: 16, viewPosition: .5, animated: false});
+    expect(onSelect).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test('keeps recent poses still while browsing, then shows the updated order on reopening', async () => {
+  const poses = browsePoses('多人', '情侶坐姿', null).slice(0, 4);
+  const next = [poses[2], poses[0], poses[1], poses[3]];
+  let tree!: ReactTestRenderer;
+  const render = (data: typeof poses, key: string) => <PoseCatalogList key={key}
+    category="最近" poses={data} selected={data[0].id} favorites={[]} compact onSelect={jest.fn()} />;
+  await act(async () => {tree = create(render(poses, 'first'));});
+  try {
+    const item = tree.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === poses[2].name);
+    await act(async () => {item!.props.onPress();});
+    await act(async () => tree.update(render(next, 'first')));
+    expect(tree.root.findByType(FlatList).props.data).toBe(poses);
+    await act(async () => tree.update(render(next, 'second')));
+    expect(tree.root.findByType(FlatList).props.data).toBe(next);
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test('editor reveals offscreen filters without moving visible ones or applying a filter', async () => {
+  const onSelect = jest.fn();
+  const render = (selectedIndex: number) => <FilterStrip category="全部" selectedIndex={selectedIndex}
+    strength={1} onSelect={onSelect} />;
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(render(8));});
+  try {
+    const list = tree.root.findByType(FlatList);
+    const scroll = jest.spyOn(list.instance, 'scrollToOffset').mockImplementation(() => undefined);
+    await act(async () => list.props.onLayout({nativeEvent: {layout: {width: 320}}}));
+    expect(scroll).toHaveBeenCalledWith({offset: 630, animated: false});
+    await act(async () => tree.update(render(9)));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    await act(async () => tree.update(render(0)));
+    expect(scroll).toHaveBeenLastCalledWith({offset: 0, animated: false});
+    expect(onSelect).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test('shows the jump action for three clipped cards and hides it when they fit', async () => {
+  const poses = browsePoses('多人', '情侶坐姿', null).slice(0, 3);
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(<PoseCatalogList category="多人" poses={poses} selected={poses[2].id}
+    favorites={[]} compact onSelect={jest.fn()} />);});
+  try {
+    const resize = (width: number) => act(async () =>
+      tree.root.findByType(FlatList).props.onLayout({nativeEvent: {layout: {width}}}));
+    const jump = () => tree.root.findAllByType(Pressable).filter(node => node.props.accessibilityLabel === '回到所選姿勢');
+    await resize(320);
+    expect(jump()).toHaveLength(1);
+    await resize(636);
+    expect(jump()).toHaveLength(0);
+    await resize(635);
+    expect(jump()).toHaveLength(1);
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test('favorite changes reuse artwork and selection only redraws the two affected thumbnails', async () => {
+  const poses = browsePoses('多人', '情侶坐姿', null).slice(0, 3);
+  const draw = jest.mocked(PoseDrawing);
+  const render = (index: number, favorite: boolean) => <PoseCatalogList category="多人" poses={poses}
+    selected={poses[index].id} favorites={favorite ? [poses[0].id] : []} compact onSelect={jest.fn()} />;
+  let tree!: ReactTestRenderer;
+  draw.mockClear();
+  await act(async () => {tree = create(render(0, false));});
+  try {
+    expect(draw).toHaveBeenCalledTimes(3);
+    draw.mockClear();
+    await act(async () => tree.update(render(0, true)));
+    expect(draw).not.toHaveBeenCalled();
+    expect(tree.root.findAllByType(Pressable).some(node => node.props.accessibilityHint === '長按取消收藏')).toBe(true);
+    await act(async () => tree.update(render(1, true)));
+    expect(draw).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test('flow motion toggles independently of opacity and remembers the last rapid tap', async () => {
+  const motion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const cycle = jest.fn();
+  const visibility = jest.fn();
+  let tree!: ReactTestRenderer;
+  const mount = () => act(async () => {
+    tree = create(<OutlineOptions silhouetteVisible overlayOpacity={.7}
+      onCycleOpacity={cycle} onToggleSilhouette={visibility} />);
+  });
+  const flow = () => tree.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === '流光動畫')!;
+  try {
+    await mount();
+    expect(flow().props.accessibilityState.checked).toBe(true);
+    await act(async () => {await Promise.all([flow().props.onPress(), flow().props.onPress(), flow().props.onPress()]);});
+    expect(AsyncStorage.setItem).toHaveBeenLastCalledWith('@bfcam/outline-motion/v1', 'off');
+    expect(cycle).not.toHaveBeenCalled();
+    expect(visibility).not.toHaveBeenCalled();
+    await act(async () => tree.unmount());
+    await mount();
+    expect(flow().props.accessibilityState.checked).toBe(false);
+    await act(async () => {await flow().props.onPress();});
+    expect(flow().props.accessibilityState.checked).toBe(true);
+  } finally {
+    await act(async () => tree?.unmount());
+    motion.mockRestore();
+  }
+});
+
+test('positions once, respects manual browsing and steps through the active category without wrapping', async () => {
+  const poses = browsePoses('多人', '情侶坐姿', null);
+  const onSelect = jest.fn();
+  const render = (index: number) => <PoseCatalogList category="多人" poses={poses}
+    selected={poses[index].id} favorites={[]} compact={false} onSelect={onSelect} />;
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(render(16));});
+  try {
+    const list = tree.root.findByType(FlatList);
+    const jump = jest.spyOn(list.instance, 'scrollToIndex').mockImplementation(() => undefined);
+    const button = (label: string) => tree.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === label)!;
+    await act(async () => list.props.onLayout({nativeEvent: {layout: {width: 320}}}));
+    list.props.onContentSizeChange();
+    expect(jump).toHaveBeenCalledWith({index: 16, viewPosition: .5, animated: false});
+    list.props.onScrollBeginDrag();
+    list.props.onContentSizeChange();
+    expect(jump).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    await act(async () => button('下一個姿勢').props.onPress());
+    expect(onSelect).toHaveBeenLastCalledWith(poses[17].id);
+    expect(jump).toHaveBeenLastCalledWith({index: 17, viewPosition: .5, animated: false});
+    await act(async () => tree.update(render(17)));
+    await act(async () => button('上一個姿勢').props.onPress());
+    expect(onSelect).toHaveBeenLastCalledWith(poses[16].id);
+    await act(async () => tree.update(render(0)));
+    expect(button('上一個姿勢').props.disabled).toBe(true);
+    await act(async () => tree.update(render(poses.length - 1)));
+    expect(button('下一個姿勢').props.disabled).toBe(true);
+    jump.mockClear();
+    await act(async () => tree.update(<PoseCatalogList category="多人" poses={poses}
+      selected={poses[16].id} favorites={[]} compact onSelect={onSelect} />));
+    list.props.onContentSizeChange();
+    list.props.onContentSizeChange();
+    expect(jump).toHaveBeenCalledTimes(1);
+    expect(jump).toHaveBeenLastCalledWith({index: 16, viewPosition: .5, animated: false});
+    expect(list.props.getItemLayout(null, 16)).toMatchObject({offset: 14 + 16 * 206, length: 196});
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test('back restores the correct pose menu without moving it during renders or sharing offsets', async () => {
+  const motion = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
+  const render = (step: 'group' | 'scene', label: string) => <PoseCatalogNavigation step={step}
+    summary="" options={[{label, onPress: jest.fn()}]} onBack={jest.fn()} onReset={jest.fn()} />;
+  let tree!: ReactTestRenderer;
+  try {
+    await act(async () => {tree = create(render('group', '多人'));});
+    const strip = () => tree.root.findByType(ScrollView);
+    const scroll = (x: number) => strip().props.onScroll({nativeEvent: {
+      contentOffset: {x}, contentSize: {width: 655}, layoutMeasurement: {width: 320},
+    }});
+    scroll(438);
+    await act(async () => tree.update(render('group', '多人')));
+    expect(strip().props.contentOffset.x).toBe(0);
+    await act(async () => tree.update(render('scene', '全部場景')));
+    expect(strip().props.contentOffset.x).toBe(0);
+    scroll(95);
+    await act(async () => tree.update(render('group', '多人')));
+    expect(strip().props.contentOffset.x).toBe(335);
+    await act(async () => tree.update(render('group', '男')));
+    expect(strip().props.contentOffset.x).toBe(0);
+  } finally {
+    await act(async () => tree?.unmount());
+    motion.mockRestore();
+  }
+});
+
+test('zoom keeps visible presets still, reveals clipped ones and merges identical labels', async () => {
+  const onZoom = jest.fn();
+  const render = (zoomLevel: number) => <ZoomStrip zoomLevel={zoomLevel} zoomDisplayFactor={1}
+    cameraReady isCapturing={false} onZoom={onZoom} zoomOptions={[1, 1.03, 2, 3, 5, 10]} />;
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(render(2));});
+  try {
+    const strip = tree.root.findByType(ScrollView);
+    const buttons = tree.root.findAllByType(Pressable);
+    expect(buttons.map(node => node.props.accessibilityLabel)).toEqual(['1 倍', '2 倍', '3 倍', '5 倍', '10 倍']);
+    const scroll = jest.spyOn(strip.instance, 'scrollTo').mockClear().mockImplementation(() => undefined);
+    strip.props.onLayout({nativeEvent: {layout: {width: 150}}});
+    strip.props.onContentSizeChange(232);
+    buttons.forEach((node, index) => node.props.onLayout({nativeEvent: {layout: {x: 2 + index * 46, width: 44}}}));
+    await act(async () => tree.update(render(3)));
+    expect(scroll).not.toHaveBeenCalled();
+    await act(async () => tree.update(render(10)));
+    expect(scroll).toHaveBeenLastCalledWith({x: 82, animated: false});
+    strip.props.onScroll({nativeEvent: {contentOffset: {x: 75}}});
+    await act(async () => tree.update(render(2)));
+    expect(scroll).toHaveBeenLastCalledWith({x: 46, animated: false});
+    expect(onZoom).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => tree.unmount());
   }
 });

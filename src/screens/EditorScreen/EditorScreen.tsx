@@ -1,3 +1,5 @@
+import {OriginalCompareButton} from '../../components/Filters/OriginalCompareButton';
+import {CompareHandle} from '../../components/Filters/CompareHandle';
 import {filterStrengthFor, rememberFilter, rememberStrength} from '../../store/filterLibrary';
 import {FilmLayer} from '../../filters/filmRender';
 import {RetouchLoupe, BrushRing} from '../../components/Filters/RetouchLoupe';
@@ -337,17 +339,6 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     effect.toothHighlight?.dispose();
     effect.underEyes.forEach(({clip}) => clip.dispose());
   }), [previewFaceEffects]);
-  const compareOriginal = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="按住比較原圖"
-      onAccessibilityTap={() => setComparing(value => !value)}
-      onPressIn={() => setComparing(true)}
-      onPressOut={() => setComparing(false)}
-      style={styles.compare}>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.buttonText}>按住比較原圖</Text>
-    </Pressable>
-  );
   const inspectFacePixels = () => {
     setEditZoom(pixelZoom);
     const bounds = previewFaceEffects[selectedFaceIndex]?.mappedBounds;
@@ -706,7 +697,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
     <View accessibilityRole="adjustable" accessibilityLabel="筆刷大小" accessibilityValue={{min: 1, max: image ? Math.round(image.width() * .075) : 100, now: brushSizePixels, text: `${brushSizePixels} px`}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => {const next = Math.max(.012, Math.min(.075, activeBrushSize + (event.nativeEvent.actionName === 'increment' ? .005 : -.005))); if (retouchTool === 'heal') setHealBrushSize(next); else setManualBrushSize(next);}} onLayout={event => setBrushSizeBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => {setSizingBrush(true); updateBrushSize(event.nativeEvent.locationX);}}
         onResponderRelease={() => setSizingBrush(false)} onResponderTerminate={() => setSizingBrush(false)} onResponderMove={event => updateBrushSize(event.nativeEvent.locationX)} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${Math.max(0, Math.min(1, brushSizePercent)) * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${Math.max(0, Math.min(1, brushSizePercent)) * 100}%`}]} /></View>
     {retouchTool !== 'eraser' && <>
-      <View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>效果強度</Text><Text style={styles.sliderValue}>{Math.round(manualStrength * 100)}%</Text></View>
+      <View style={styles.sliderLabelRow}><Text numberOfLines={1} adjustsFontSizeToFit style={styles.sliderLabel}>{retouchTool === 'smooth' ? '磨皮強度 · 調整後塗抹肌膚' : '效果強度'}</Text><Text style={styles.sliderValue}>{Math.round(manualStrength * 100)}%</Text></View>
       <View accessibilityRole="adjustable" accessibilityLabel="筆刷強度" accessibilityValue={{min: 10, max: 100, now: Math.round(manualStrength * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => setManualStrength(value => Math.max(.1, Math.min(1, value + (event.nativeEvent.actionName === 'increment' ? .1 : -.1))))} onLayout={event => setManualBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => updateManualStrength(event.nativeEvent.locationX)} onResponderMove={event => updateManualStrength(event.nativeEvent.locationX)} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${manualStrength * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${manualStrength * 100}%`}]} /></View>
     </>}
   </View>;
@@ -796,6 +787,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
             </Group>
           </Group>
         </Group>
+        <Line p1={{x: splitViewportX, y: 0}} p2={{x: splitViewportX, y: cropPreview.height}} strokeWidth={3.5} color="rgba(0,0,0,.62)" />
         <Line p1={{x: splitViewportX, y: 0}} p2={{x: splitViewportX, y: cropPreview.height}} strokeWidth={2} color={colors.primarySoft} />
       </>}
     </Canvas>
@@ -815,6 +807,10 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       }}
       style={[StyleSheet.absoluteFill, styles.cropGestureOverlay]} {...cropGesture.panHandlers} />}
     {image && !stretchToolOpen && !cropPositionOpen && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '照片預覽'} accessibilityValue={{min: 100, max: Math.round(maxEditZoom * 100), now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5), maxEditZoom))} style={StyleSheet.absoluteFill} {...previewGesture.panHandlers} />}
+    {image && splitCompare && !comparing && !retouchActive && !stretchToolOpen &&
+      !(toolsExpanded && section === 'crop') &&
+      <CompareHandle width={cropPreview.width} height={cropPreview.height}
+        position={splitPosition} onPosition={setSplitPosition} />}
     </View>
     {showCursor && brushCursor && <RetouchLoupe canvas={photoCanvas} point={brushCursor}
       photo={cropPreview} viewport={{width: viewportWidth, height: previewHeight}}
@@ -825,7 +821,7 @@ export function EditorScreen({path, importedPhoto = false, saving, sharing, init
       onPosition={setSplitPosition} />}
     <View style={styles.historyRow}>
       {historyControls}
-      {compareOriginal}
+      <OriginalCompareButton comparing={comparing} onChange={setComparing} />
       {moreAction}
       {toolsToggle}
     </View>
@@ -1079,7 +1075,6 @@ const styles = StyleSheet.create({
   buttonText: {color: colors.text, fontSize: 12, fontWeight: '600'},
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
   disabled: {opacity: .4},
-  compare: {minHeight: 44, flexShrink: 1, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
   filterHeader: {flexDirection: 'row', alignItems: 'center', paddingRight: 8},
   filterCategoryScroll: {flex: 1},
   filterStrengthButton: {minWidth: 44, minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
@@ -1121,7 +1116,7 @@ const styles = StyleSheet.create({
   healPanel: {marginHorizontal: 12, padding: 13, gap: 6, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(215,185,120,.22)', backgroundColor: colors.primaryMuted},
   healActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 3},
   sliderLabelRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  sliderLabel: {color: '#E8ECEF', fontSize: 12, fontWeight: '600'},
+  sliderLabel: {flexShrink: 1, color: '#E8ECEF', fontSize: 12, fontWeight: '600'},
   sliderValue: {color: '#FFF0CF', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums']},
   sliderReset: {minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8},
   sliderResetText: {color: colors.primarySoft, fontSize: 13, fontWeight: '700'},
@@ -1133,13 +1128,13 @@ const styles = StyleSheet.create({
   toolPanel: {flexGrow: 0, flexShrink: 1, backgroundColor: colors.surface},
   panelSafeArea: {backgroundColor: colors.surface},
   editorToolCaption: {color: colors.primarySoft, textAlign: 'center', fontSize: 12, paddingVertical: 3},
-  bottomTabs: {gap: 4,zIndex: 30, marginTop: 'auto', paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
+  bottomTabs: {gap: 4,zIndex: 30, marginTop: 'auto', paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .12, shadowRadius: 8, elevation: 4},
   adjustedValue: {fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.primarySoft, lineHeight: 21},
   adjustedDot: {position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary},
   activeTab: {backgroundColor: colors.primaryMuted},
   toolPressed: {opacity: 0.65},
-  editorTab: {borderRadius: 12, flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
+  editorTab: {borderRadius: 16, flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
   editorTabLabel: {maxWidth: '100%', color: colors.textSecondary, fontSize: 12, fontWeight: '500'},
-  editorTabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
-  editorIndicator: {position: 'absolute', bottom: 0, width: 20, height: 2, borderRadius: 2, backgroundColor: '#D7B978'},
+  editorTabLabelActive: {color: colors.primarySoft, fontWeight: '700'},
+  editorIndicator: {position: 'absolute', bottom: 0, width: 26, height: 3, borderRadius: 2, backgroundColor: colors.primary},
 });

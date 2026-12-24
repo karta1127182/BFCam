@@ -1,3 +1,4 @@
+import {FocusFrame, validFocusPoint} from '../Camera/FocusFrame';
 import {validFill, type FaceFill} from '../../utils/faceFill';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {AppState, BackHandler, Image, Modal, ScrollView, StyleSheet} from 'react-native';
@@ -100,6 +101,7 @@ type Frame = {guidanceKey?: string; edge?: RemoteEdge; jpeg: string; guides: Gui
 type PendingFrame = Frame & {id: number; receivedAt: number; lens?: string};
 type VisibleFrame = PendingFrame & {source: {width: number; height: number}};
 const decodeTimeoutMs = 1000;
+const stalePreviewMs = 2500;
 type Preview = {visible?: VisibleFrame; pending?: PendingFrame; wider?: VisibleFrame};
 const widerFrameLifetime = 700;
 
@@ -354,8 +356,19 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     };
   }, [visible, pairing, transport, close]);
 
-  const previewReady = !!preview.visible && status === '已連線';
-  const canSend = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording' && (previewReady || (status === '等候拍攝端取景' && !!camera?.recommendation));
+  // A successful frame request does not guarantee a new image was decoded.
+  const visibleId = preview.visible?.id;
+  const [staleId, setStaleId] = useState<number>();
+  useEffect(() => {
+    if (!pairing || visibleId === undefined) return;
+    const timer = setTimeout(() => setStaleId(visibleId), stalePreviewMs);
+    return () => clearTimeout(timer);
+  }, [pairing, visibleId]);
+  const previewReady = status === '已連線' && visibleId !== undefined && visibleId !== staleId;
+  const displayStatus = status === '已連線' && !previewReady ? '等候拍攝端取景' : status;
+  const idle = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording';
+  const canSend = idle && previewReady;
+  const canRecommend = idle && !!camera?.recommendation && displayStatus === '等候拍攝端取景';
   const canStopVideo = !sending && camera?.remoteVideo === 'recording' &&
     (status === '已連線' || status === '等候拍攝端取景');
   const connected = status === '已連線' || status === '等候拍攝端取景';
@@ -389,8 +402,8 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   }, [cancelMessage]);
   const cancelRequest = useRef({allowed: canCancel, duringCountdown: knownCountdown !== null});
   cancelRequest.current = {allowed: canCancel, duringCountdown: knownCountdown !== null};
-  const sendAllowed = useRef({controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter});
-  sendAllowed.current = {controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter};
+  const sendAllowed = useRef({controls: canSend, recommendation: canRecommend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter});
+  sendAllowed.current = {controls: canSend, recommendation: canRecommend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter};
   const send = useCallback(async (action: RemoteAction) => {
     const activePairing = current.current.pairing;
     const epoch = connectionEpoch.current;
@@ -416,8 +429,10 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     if (action === 'auto-shutter-off' && cancelId.current) return;
     const control = action === 'video-stop' ? 'stopVideo'
       : action === 'auto-shutter-on' || action === 'auto-shutter-off' ? 'autoShutter' : 'controls';
-    if (!activePairing || !sendAllowed.current[control]) return;
-    sendAllowed.current = {controls: false, stopVideo: false, autoShutter: false};
+    const menuAction = action.startsWith('recommend/') || action.startsWith('pose/') ||
+      action === 'smart-back' || action === 'smart-dismiss' || action === 'smart-retry';
+    if (!activePairing || !(sendAllowed.current[control] || (menuAction && sendAllowed.current.recommendation))) return;
+    sendAllowed.current = {controls: false, recommendation: false, stopVideo: false, autoShutter: false};
     setCommandError('');
     setSending(true);
     try {
@@ -470,7 +485,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   }, [send]);
 
   const zoomGesture = useRef({camera, enabled: false});
-  zoomGesture.current = {camera, enabled: !!pairing && !adjusting && !!preview.visible};
+  zoomGesture.current = {camera, enabled: !!pairing && !adjusting && previewReady};
   const zoomStart = useRef<{
     pairing: string; epoch: number; zoomEpoch: number; factor: number; minimum: number; maximum: number; latest: number;
   } | null>(null);
@@ -554,7 +569,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   useEffect(() => {
     setFocusPoint(null);
     return () => clearTimeout(focusTimer.current);
-  }, [pairing, adjusting, camera?.facing]);
+  }, [pairing, adjusting, camera?.facing, focusEnabled]);
   const multipleFocusTouches = useRef(false);
   const tap = useMemo(() => Gesture.Tap().enabled(focusEnabled).runOnJS(true)
     .onTouchesDown(event => {
@@ -569,7 +584,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       if (area.width <= 0 || area.height <= 0) return;
       const x = (event.x - area.left) / area.width;
       const y = (event.y - area.top) / area.height;
-      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) return;
+      if (!validFocusPoint(x, y)) return;
       clearTimeout(focusTimer.current);
       setFocusPoint({x, y});
       focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
@@ -603,7 +618,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     {edge?.score !== undefined && <CompositionScoreBadge compact showPending
       top={Math.max(0, safeTop - (size.height - height) / 2) + 60}
       score={edge.score === null ? null : {total: edge.score}} />}
-    {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x * width - 24, top: focusPoint.y * height - 24}]} />}
+    {focusPoint && <FocusFrame {...focusPoint} width={width} height={height} />}
     {outline && <RemoteOutlineGesture key={outline.variant} outline={outline} width={width} height={height}
       enabled={adjusting && previewReady && canSend}
       onPlacement={({x, y, scale: nextScale}) => send(`placement/${x.toFixed(4)}/${y.toFixed(4)}/${nextScale.toFixed(4)}`)} />}
@@ -628,7 +643,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       {(pendingCancel || cancelMessage) && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">
         {pendingCancel ? '取消中…' : cancelMessage}
       </Text>}
-      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && (commandError || status !== '已連線') && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{connected && commandError ? commandError : status}</Text>}
+      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && (commandError || displayStatus !== '已連線') && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{connected && commandError ? commandError : displayStatus}</Text>}
     </View> : null);
   });
   useLayoutEffect(() => () => {
@@ -680,7 +695,6 @@ const styles = StyleSheet.create({
   scanStatusContent: {alignItems: 'center'},
   monitor: {flex: 1, minHeight: 0, backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
   overlay: {position: 'absolute', overflow: 'hidden'},
-  focusRing: {position: 'absolute', width: 48, height: 48, borderWidth: 2, borderRadius: 8, borderColor: '#ffe49a'},
   scanTarget: {borderColor: '#ffce70', borderRadius: 18, borderWidth: 2},
   autoShutterOverlay: {alignItems: 'center', justifyContent: 'center'},
   autoShutterCount: {color: '#fff', fontSize: 64, fontWeight: '800', textShadowColor: '#000', textShadowRadius: 8},

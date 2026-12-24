@@ -23,7 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('lucide-react-native', () => Object.fromEntries(['Camera', 'Focus', 'Grid3X3', 'ScanLine', 'SwitchCamera', 'Unplug'].map(name => [name, () => null])));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/CameraControls/CameraControls', () => ({CameraControls: () => null}));
-jest.mock('../src/components/Silhouette/Silhouette', () => ({PoseDrawing: () => null}));
+jest.mock('../src/components/Silhouette/Silhouette', () => ({LiveOutline: () => null, PoseDrawing: () => null}));
 
 function OriginalCameraHarness({session, ...props}: React.ComponentProps<typeof RemoteCameraViewer> & {session: RemoteCameraSession}) {
   const remote = useSyncExternalStore(session.subscribeControls, session.getControls);
@@ -346,6 +346,10 @@ test('syncs recommendations and auto shutter without a preview frame', async () 
     expect(session.getControls()?.camera?.recommendation).toEqual(recommendation);
     expect(session.getControls()?.ready).toBe(false);
 
+    await act(async () => session.getControls()!.send('shutter'));
+    await act(async () => session.getControls()!.send('video-start'));
+    expect(transport.requestRemote).not.toHaveBeenCalledWith(pairing, 'shutter');
+    expect(transport.requestRemote).not.toHaveBeenCalledWith(pairing, 'video-start');
     await act(async () => session.getControls()!.send('recommend/abcd/0'));
     expect(transport.requestRemote).toHaveBeenCalledWith(pairing, 'recommend/abcd/0');
 
@@ -682,6 +686,53 @@ test('remote edge guidance follows decoded frames, clears stale cues and gives o
     status = 403;
     await tick();
     expect(tree.root.findAllByType(CompositionEdgeGuide)).toHaveLength(0);
+  } finally {
+    await act(async () => tree?.unmount());
+    jest.useRealTimers();
+  }
+});
+
+test('blocks stale-image captures while preserving the pairing and re-enables them on decode', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const session = createRemoteCameraSession();
+  const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
+  let frame = 0;
+  const cameraState = {remoteVideo: 'available', template: 'centered', templateIds: ['centered'], facing: 'back', zoom: 1, zoomOptions: [1]};
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue(pairing),
+    requestRemote: jest.fn(async (_pairing, action) => action === 'frame'
+      ? {status: 200, jpeg: String(++frame), cameraState: JSON.stringify(cameraState)} : {status: 202}),
+  };
+  let tree!: ReactTestRenderer;
+  const decode = () => {
+    const images = tree.root.findAllByType(Image);
+    images[images.length - 1].props.onLoad({nativeEvent: {source: {width: 640, height: 960}}});
+  };
+  try {
+    await act(async () => {
+      tree = create(<OriginalCameraHarness session={session} transport={transport} sample={async () => 'scan'} />);
+    });
+    await act(async () => session.toggleScanner());
+    await act(async () => decode());
+    expect(session.getControls()?.ready).toBe(true);
+    await act(async () => jest.advanceTimersByTimeAsync(2600));
+    expect(session.getControls()?.ready).toBe(false);
+    expect(tree.root.findAllByType(Text).some(item => item.props.children === '等候拍攝端取景')).toBe(true);
+    await act(async () => session.getControls()!.send('shutter'));
+    expect(transport.requestRemote).not.toHaveBeenCalledWith(pairing, 'shutter');
+    await act(async () => session.getControls()!.send('video-start'));
+    expect(transport.requestRemote).not.toHaveBeenCalledWith(pairing, 'video-start');
+    cameraState.remoteVideo = 'recording';
+    await act(async () => jest.advanceTimersByTimeAsync(200));
+    await act(async () => session.getControls()!.send('video-stop'));
+    expect(transport.requestRemote).toHaveBeenCalledWith(pairing, 'video-stop');
+    cameraState.remoteVideo = 'available';
+    await act(async () => jest.advanceTimersByTimeAsync(200));
+    await act(async () => decode());
+    expect(session.getControls()?.ready).toBe(true);
+    await act(async () => session.getControls()!.send('shutter'));
+    expect(transport.requestRemote).toHaveBeenCalledWith(pairing, 'shutter');
   } finally {
     await act(async () => tree?.unmount());
     jest.useRealTimers();

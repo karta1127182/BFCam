@@ -1,3 +1,4 @@
+import {FocusFrame, validFocusPoint} from './FocusFrame';
 import {Text, View} from '../../i18n/components';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Platform, StyleSheet} from 'react-native';
@@ -38,6 +39,12 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
   const [expoZoom, setExpoZoom] = useState(0);
   const [focusPoint, setFocusPoint] = useState<{x: number; y: number} | null>(null);
   const [focusMessage, setFocusMessage] = useState('');
+  const [controlError, setControlError] = useState('');
+  useEffect(() => {
+    if (!controlError) return;
+    const timer = setTimeout(() => setControlError(''), 2000);
+    return () => clearTimeout(timer);
+  }, [controlError]);
   const [meteringLocked, setMeteringLocked] = useState(false);
   const [exposure, setExposure] = useState(0);
   const exposureStart = useRef(0);
@@ -51,7 +58,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
       try {while (mounted.current && exposureTarget.current !== null) {
         const next=exposureTarget.current; exposureTarget.current=null;
         if (!await cameraRef.current?.exposureBFCamAsync(next)) throw new Error('unsupported');
-      }} catch {if(mounted.current)setFocusMessage('目前無法調整曝光。');}
+      }} catch {if(mounted.current)setControlError('目前無法調整曝光。');}
       finally {exposureBusy.current=false;}
     })();
   }, [cameraRef]);
@@ -66,7 +73,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
   }, [cameraStarted, isActive, meteringLocked, capabilities, applyExposure, exposure, faceExposureSteps]);
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusRequest = useRef(0);
-  const layout = useRef({width: 0, height: 0});
+  const [previewSize, setPreviewSize] = useState({width: 0, height: 0});
   const mounted = useRef(true);
   const zoomTarget = useRef<number | null>(null);
   const zoomBusy = useRef(false);
@@ -128,7 +135,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
           await (cameraRef.current as BFCamCamera | null)?.setBFCamZoomAsync?.(next);
         }
       } catch {
-        if (mounted.current) setFocusMessage('倍率調整失敗，請再試一次。');
+        if (mounted.current) setControlError('倍率調整失敗，請再試一次。');
       } finally {zoomBusy.current = false;}
     })();
   }, [cameraStarted, capabilities, cameraRef]);
@@ -164,13 +171,19 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
   useEffect(() => {
     if (!isActive) {
       setCameraStarted(false);
-      focusRequest.current += 1;
-      setFocusPoint(null);
-      setFocusMessage('');
       zoomTarget.current = null;
       onStopped();
     }
   }, [isActive, onStopped]);
+
+  useEffect(() => {
+    focusRequest.current += 1;
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    setFocusPoint(null);
+    setFocusMessage('');
+    setControlError('');
+    setMeteringLocked(false);
+  }, [isActive, position, scanning, selectedLens]);
 
   const usingAutoLamp = cameraStarted && isActive && !torchEnabled && !!lampLevel && !scanning;
   useEffect(() => {
@@ -204,50 +217,57 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     const retry = setTimeout(() => focus(true), 1050);
     return () => {clearTimeout(first); clearTimeout(retry);};
   }, [scanFocus, scanning, cameraStarted, isActive, cameraRef, capabilities.focusSupported]);
-  const focusAt = useCallback((x: number, y: number) => {
-    if (!cameraStarted) return;
+  const focusAt = useCallback((x: number, y: number, lock = false) => {
+    if (!cameraStarted || !isActive || !validFocusPoint(x, y)) return;
+    const request = ++focusRequest.current;
     if (focusTimer.current) clearTimeout(focusTimer.current);
-    if (!capabilities.focusSupported || !layout.current.width || !layout.current.height) {
+    if (!capabilities.focusSupported || !previewSize.width || !previewSize.height) {
+      setFocusPoint(null);
       setFocusMessage('目前無法使用點按對焦。');
       focusTimer.current = setTimeout(() => setFocusMessage(''), 1800);
       return;
     }
-    const point = {x: x * layout.current.width, y: y * layout.current.height};
-    const request = ++focusRequest.current;
+
     onMetering?.(x, y);
-    setFocusPoint(point);
+    setFocusPoint({x, y});
     setFocusMessage('對焦中…');
-    const focus = meteringLocked
-      ? cameraRef.current?.lockBFCamAsync(x, y, false)
-      : (cameraRef.current as BFCamCamera | null)?.focusBFCamAsync?.(x, y);
-    void focus?.then(accepted => {
-      if (accepted) setMeteringLocked(false);
-      if (!mounted.current || request !== focusRequest.current) return;
-      if (__DEV__) console.info('[BFCam point focus]', {accepted});
-      setFocusMessage(accepted ? '' : '未能完成對焦，請再點一次。');
-    }).catch(() => {
-      if (mounted.current && request === focusRequest.current) setFocusMessage('對焦中斷，請再點一次。');
-    }).finally(() => {
-      if (!mounted.current || request !== focusRequest.current) return;
-      focusTimer.current = setTimeout(() => {setFocusPoint(null); setFocusMessage('');}, 1500);
-    });
-  }, [cameraRef, cameraStarted, capabilities.focusSupported, meteringLocked, onMetering]);
+    const current = () => mounted.current && request === focusRequest.current;
+    const dismiss = () => {
+      if (!current()) return;
+      setFocusPoint(null);
+      setFocusMessage('');
+    };
+    // A slow native response should not leave the progress label over the subject.
+    focusTimer.current = setTimeout(dismiss, 2500);
+    void (async () => {
+      try {
+        const accepted = lock || meteringLocked
+          ? await cameraRef.current?.lockBFCamAsync(x, y, lock)
+          : await (cameraRef.current as BFCamCamera | null)?.focusBFCamAsync?.(x, y);
+        if (!current()) return;
+        if (accepted) setMeteringLocked(lock);
+        setFocusMessage(accepted ? '' : lock ? '無法鎖定對焦與曝光。' : '未能完成對焦，請再點一次。');
+      } catch {
+        if (current()) setFocusMessage(lock ? '無法鎖定對焦與曝光。' : '對焦中斷，請再點一次。');
+      } finally {
+        if (current()) {
+          if (focusTimer.current) clearTimeout(focusTimer.current);
+          focusTimer.current = setTimeout(dismiss, 1500);
+        }
+      }
+    })();
+  }, [cameraRef, cameraStarted, capabilities.focusSupported, isActive, meteringLocked, onMetering, previewSize]);
   useEffect(() => {
     if (!remoteFocusRef) return;
     remoteFocusRef.current = focusAt;
     return () => {remoteFocusRef.current = null;};
   }, [focusAt, remoteFocusRef]);
   const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
-    if (success) focusAt(event.x / layout.current.width, event.y / layout.current.height);
-  }), [focusAt]);
+    if (success) focusAt(event.x / previewSize.width, event.y / previewSize.height);
+  }), [focusAt, previewSize]);
   const lockGesture = useMemo(() => Gesture.LongPress().minDuration(550).runOnJS(true).onStart(event => {
-    if (!cameraStarted || !capabilities.focusSupported || !layout.current.width || !layout.current.height) return;
-    onMetering?.(event.x/layout.current.width, event.y/layout.current.height);
-    const request=++focusRequest.current;
-    void cameraRef.current?.lockBFCamAsync(event.x/layout.current.width,event.y/layout.current.height,true).then(accepted => {
-      if (mounted.current && request===focusRequest.current) {setMeteringLocked(accepted);setFocusMessage(accepted ? '' : '無法鎖定對焦與曝光。');}
-    }).catch(() => {if(mounted.current)setFocusMessage('無法鎖定對焦與曝光。');});
-  }), [cameraRef,cameraStarted,capabilities.focusSupported,onMetering]);
+    if (capabilities.focusSupported) focusAt(event.x / previewSize.width, event.y / previewSize.height, true);
+  }), [capabilities.focusSupported, focusAt, previewSize]);
   const exposureGesture = useMemo(() => Gesture.Pan().minPointers(1).maxPointers(1).minDistance(12).runOnJS(true)
     .onStart(() => {
       exposureStart.current = exposure + appliedSteps.current / 3;
@@ -266,7 +286,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
   const cameraGesture=useMemo(()=>Gesture.Simultaneous(pinchGesture,focusGesture,exposureGesture),[pinchGesture,focusGesture,exposureGesture]);
 
   return <GestureDetector gesture={cameraGesture}>
-    <View style={styles.fill} onLayout={event => {layout.current = event.nativeEvent.layout;}}>
+    <View style={styles.fill} onLayout={event => {const {width, height} = event.nativeEvent.layout; setPreviewSize({width, height});}}>
       {isActive && <CameraView ref={cameraRef} style={styles.fill} facing={position} selectedLens={selectedLens}
         mode={mode} mute={mute} videoQuality={videoQuality} animateShutter={false} autofocus="on" mirror={position === 'front'}
         zoom={capabilities.nativeControls ? undefined : expoZoom}
@@ -277,16 +297,15 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
       {previewFilterMatrix.length > 0 && previewFilterUnavailable && <Text pointerEvents="none" style={styles.previewFilterMessage}>
         即時濾鏡暫不可用，拍照後會套用。
       </Text>}
-      {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x - 24, top: focusPoint.y - 24}]} />}
-      {meteringLocked && <Text pointerEvents="none" style={styles.focusMessage}>AE/AF 鎖定 · 點一下解除</Text>}
+      {focusPoint && <FocusFrame {...focusPoint} {...previewSize} />}
+      {meteringLocked && !controlError && !focusMessage && <Text pointerEvents="none" style={styles.focusMessage}>AE/AF 鎖定 · 點一下解除</Text>}
       {exposure !== 0 && <Text pointerEvents="none" style={[styles.focusMessage,{top: '55%'}]}>EV {exposure > 0 ? '+' : ''}{exposure.toFixed(1)}</Text>}
-      {!!focusMessage && <Text pointerEvents="none" style={styles.focusMessage}>{focusMessage}</Text>}
+      {!!(focusMessage || controlError) && <Text pointerEvents="none" style={styles.focusMessage}>{focusMessage || controlError}</Text>}
     </View>
   </GestureDetector>;
 }
 const styles = StyleSheet.create({
   previewFilterMessage: {position: 'absolute', bottom: 12, alignSelf: 'center', color: '#fff0cf', backgroundColor: 'rgba(0,0,0,.7)', padding: 8, borderRadius: 8},
   fill: {flex: 1},
-  focusRing: {position: 'absolute', width: 48, height: 48, borderRadius: 8, borderWidth: 2, borderColor: '#ffe49a', backgroundColor: 'rgba(255,228,154,.05)'},
   focusMessage: {position: 'absolute', top: '45%', alignSelf: 'center', color: '#fff0cf', backgroundColor: 'rgba(0,0,0,.65)', padding: 8, borderRadius: 8},
 });
