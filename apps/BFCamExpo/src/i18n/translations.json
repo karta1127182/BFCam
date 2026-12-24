@@ -6532,5 +6532,21 @@
   "倍率調整失敗，請再試一次。": ["Couldn't zoom. Try again.", "ズームできません。もう一度お試しください。", "줌 조절에 실패했습니다. 다시 시도하세요."],
   "顯示原圖": ["Showing original", "元画像を表示中", "원본 표시 중"],
   "返回編輯預覽": ["Return to edited preview", "編集後のプレビューに戻る", "편집 미리보기로 돌아가기"],
-  "磨皮強度 · 調整後塗抹肌膚": ["Smoothing · Set strength, then brush skin", "強さを調整して肌に塗る", "강도 조절 후 피부에 칠하세요"]
+  "磨皮強度 · 調整後塗抹肌膚": ["Smoothing · Set strength, then brush skin", "強さを調整して肌に塗る", "강도 조절 후 피부에 칠하세요"],
+  "女生回眸遮陽": ["Over-the-shoulder sun shade", "振り向いて日よけ", "뒤돌아 햇빛 가리기"],
+  "背側朝向鏡頭，取景到大腿。": ["Turn partly away and frame to mid-thigh.", "斜め後ろから太ももまで写します。", "비스듬히 등을 보이고 허벅지까지 담으세요."],
+  "屈肘抬高手臂，手背輕靠髮際。": ["Raise a bent arm and rest the back of your hand at your hairline.", "肘を曲げて上げ、手の甲を髪の生え際に添えます。", "팔꿈치를 굽혀 올리고 손등을 이마 위에 대세요."],
+  "回頭微仰，眼睛看向手肘上方。": ["Look back with your chin up and gaze above your elbow.", "振り向いて少し顎を上げ、肘の上を見ます。", "뒤돌아 턱을 살짝 들고 팔꿈치 위를 보세요."],
+  "女生迎風撥髮": ["Windblown hair sweep", "風に髪をかき上げる", "바람에 머리 넘기기"],
+  "側身站好，畫面收到腰下。": ["Stand at an angle and frame just below your waist.", "斜めに立ち、腰の下まで写します。", "비스듬히 서서 허리 아래까지 담으세요."],
+  "一手從額角撥髮，手肘朝身前。": ["Sweep hair back at your temple, elbow forward.", "肘を前に出し、こめかみの髪をかき上げます。", "팔꿈치를 앞으로 내밀고 관자놀이 쪽 머리를 넘기세요."],
+  "另一手輕貼腰側，轉臉看鏡頭。": ["Rest the other hand at your waist and turn to the lens.", "反対の手を腰に添え、レンズを見ます。", "다른 손을 허리에 대고 카메라를 보세요."],
+  "女生街拍輕招手": ["Street wave", "街角で手を振る", "거리에서 손 흔들기"],
+  "在步行區站穩，正面朝鏡頭。": ["Stand facing the camera in a pedestrian area.", "歩行者エリアでカメラに向かって立ちます。", "보행자 구역에서 카메라를 보고 서세요."],
+  "一手抬到臉側輕招，另一手放鬆。": ["Wave beside your cheek and relax your other arm.", "顔の横で軽く手を振り、反対の腕は下ろします。", "얼굴 옆에서 가볍게 손을 흔들고 다른 팔은 내리세요."],
+  "重心留在直腿，另一腳往側前方點地。": ["Keep weight on the straight leg and tap the other foot diagonally forward.", "軸足に重心を置き、反対の足を斜め前に出します。", "곧게 편 다리에 체중을 두고 다른 발을 비스듬히 앞으로 내미세요."],
+  "女生扶帽回眸": ["Hoodie glance back", "フードに手を添えて振り向く", "후드를 잡고 뒤돌아보기"],
+  "左腳在前踩穩，右腳在後，腳尖朝前、腳跟微抬。": ["Plant your left foot forward. Keep the right foot behind with toes forward and heel slightly lifted.", "左足を前に置き、右足を後ろに引いてつま先を前に向け、かかとを少し浮かせます。", "왼발을 앞에 딛고 오른발을 뒤로 빼서 발끝은 앞으로, 뒤꿈치는 살짝 드세요."],
+  "手指輕勾肩旁的帽沿，手肘自然垂下。": ["Hook your fingers over the hood near your shoulder, elbow down.", "肩の近くでフードの縁をつまみ、肘を下ろします。", "어깨 옆 후드 끝을 살짝 잡고 팔꿈치를 내리세요."],
+  "肩膀微轉，從肩上回望鏡頭。": ["Turn your shoulders slightly and look back over one shoulder.", "肩を少し回し、肩越しにレンズを見ます。", "어깨를 살짝 돌려 어깨너머로 카메라를 보세요."]
 }

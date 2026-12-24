@@ -636,3 +636,9 @@ Set-Location C:\Workspace\BFCam
 - REL-002、REL-003，相關 CAM-001／003／011、EDT-002。以 `ac84f48` 與本次版本號設定建置。正式 AAB 核對套件 `com.bfcam`、2.0.4（33）、四種 ABI、Hermes bundle 與 bundletool 結構。926 個項目均符合正式版 30 使用的既有上傳憑證。
 - [BFCam-2.0.4-33-upload.aab](artifacts/BFCam-2.0.4-33-upload.aab) SHA-256 `e102219943fa116326b9f2614c0d3cdab51c4d25af428dc843b52edf7cd4e31c`。
 - 依發佈順序先留存，尚未上傳至 Google Play。等含本批濾鏡與遠端更新的 iPhone 版本公開上架後再發佈。
+
+## 2026-12-24 Android 2.0.11（70）
+
+REL-001、REL-002、REL-003，相關 OVL-004、OVL-007、CAM-001。以 Gradle 初始化腳本指定版本。Release APK 與 AAB 都含四款新輪廓，APK 簽章、bundletool 與 JAR 簽章核對通過，AAB 憑證與 69 相同。AAB SHA-256 為 `dc5ee9c77a5e5e311c43e220904730de352b3541b106031a829d8368b90d95ca`。
+
+I2501 已覆蓋安裝、核對版號並冷啟動，未逐款實拍驗收。Play 正式版草稿已上傳 AAB 與繁中、英文說明。預覽警告較 69 少支援 131 款裝置，清單比對顯示新增必要功能 android.hardware.camera.any，暫未送審。

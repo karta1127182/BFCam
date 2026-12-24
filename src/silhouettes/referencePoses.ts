@@ -471,6 +471,26 @@ export const referencePoses = [
     width: .91, height: .86, centerInFrame: true, manualCaptureOnly: true,
     scenes: ['date', 'home', 'street'], steps: item.steps,
   })),
+  pose('ref-travel-shade', '女生回眸遮陽', 'female', '站姿', require('../assets/poses/shooting/travel-shade.png'), false, true, {
+    width: .92, height: .96, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'beach'],
+    steps: ['背側朝向鏡頭，取景到大腿。', '屈肘抬高手臂，手背輕靠髮際。', '回頭微仰，眼睛看向手肘上方。'],
+  }),
+  pose('ref-travel-wind', '女生迎風撥髮', 'female', '站姿', require('../assets/poses/shooting/travel-wind.png'), false, true, {
+    width: .92, height: .96, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'beach'],
+    steps: ['側身站好，畫面收到腰下。', '一手從額角撥髮，手肘朝身前。', '另一手輕貼腰側，轉臉看鏡頭。'],
+  }),
+  pose('ref-travel-wave', '女生街拍輕招手', 'female', '站姿', require('../assets/poses/shooting/travel-wave.png'), false, true, {
+    width: .92, height: .89, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'date'],
+    steps: ['在步行區站穩，正面朝鏡頭。', '一手抬到臉側輕招，另一手放鬆。', '重心留在直腿，另一腳往側前方點地。'],
+  }),
+  pose('ref-back-hood-turn', '女生扶帽回眸', 'female', '背影', require('../assets/poses/shooting/back-hood-turn.png'), false, true, {
+    width: .92, height: .89, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'date'],
+    steps: ['左腳在前踩穩，右腳在後，腳尖朝前、腳跟微抬。', '手指輕勾肩旁的帽沿，手肘自然垂下。', '肩膀微轉，從肩上回望鏡頭。'],
+  }),
   ...shootingReferencePoses,
   ...studioPeople,
   ...squatOutlines.map(item => pose(item.id, item.name, item.subject, '蹲姿', item.source, false, true, {

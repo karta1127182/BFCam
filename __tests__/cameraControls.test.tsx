@@ -315,7 +315,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
       for (const group of ['餐桌吃飯', '背影']) {
         await act(async () => {button(`${category} · ${group}輪廓`).props.onPress();});
         expect(button('全部場景')).toBeDefined();
-        expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(20);
+        expect(renderer!.root.findByType(FlatList).props.data).toHaveLength(category === '女' && group === '背影' ? 21 : 20);
         await act(async () => {button('返回上一層').props.onPress();});
       }
       await act(async () => {button(`${category} · 配件輪廓`).props.onPress();});

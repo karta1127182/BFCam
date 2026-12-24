@@ -893,3 +893,9 @@ CMP-014、EDT-002、EDT-014，相關 CMP-007、CMP-013、OVL-001～002、REL-003
 以 `aa430bf` 的程式碼封存 `artifacts/BFCam-iOS-1.0.3-62.xcarchive`。已驗證 com.bfcam.expo、版號、簽章與 Hermes 內容，Xcode 回報上傳成功。ExpoImage、React、ReactNativeDependencies、SDWebImage、SDWebImageAVIFCoder、SDWebImageSVGCoder、SDWebImageWebPCoder、hermesvm 缺少 dSYM，可能影響這些框架的當機符號解析。
 
 Apple 完成處理後有 90725 提醒，這次使用 iOS 26.5 SDK，2027 年 4 月起需改用 iOS 27 或以上 SDK。本版提交成功。第 55 版正式審查已顯示被開發者移除，另撤回其 Beta 審查。第 62 版已取代第 55 版，[正式審查](https://appstoreconnect.apple.com/apps/6842359335/distribution/reviewsubmissions/details/0198fd1f-975a-482e-be39-045fad7a569a)顯示「等待審查」，核准後自動發佈。TestFlight 保留內部 test 並加入[既有外部 test 群組](https://appstoreconnect.apple.com/teams/84be7a2a-0a5a-4de2-b619-4a66f11d36f7/apps/6842359335/testflight/groups/493fe220-0a49-466f-8c41-b17f8f2b2692/builds)，已填繁中測試內容且開啟自動通知，8 位外部測試人員待 Beta 審查核准。
+
+## 2026-12-24 iOS 1.0.8（103）
+
+REL-002、REL-003，相關 OVL-004、OVL-007。Release 封存與簽章驗證通過。App Store IPA 匯出成功，已核對 com.bfcam.expo、版號與四款新輪廓。iPhone 17 已覆蓋安裝並啟動，未逐款實拍驗收。
+
+App Store Connect 已建立版本、儲存繁中更新說明，沿用核准後自動發佈。Xcode 在上傳帳號檢查階段找不到此團隊的 App Store Connect 授權，尚未送審。

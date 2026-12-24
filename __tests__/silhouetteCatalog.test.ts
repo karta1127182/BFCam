@@ -20,7 +20,7 @@ const referenceCollection = /^(?:ref-mirror-|ref-couple-kiss-)/;
 
 describe('silhouette browsing', () => {
   it('keeps the same ordered picker entries and scenes on both ends of a remote session', () => {
-    expect(selectablePoseCatalog).toHaveLength(877);
+    expect(selectablePoseCatalog).toHaveLength(881);
     expect(iosSelectablePoseCatalog).toEqual(selectablePoseCatalog);
     expect(iosSelectablePoseCatalog.map(iosSceneIds)).toEqual(selectablePoseCatalog.map(poseSceneIds));
   });
@@ -255,7 +255,7 @@ describe('silhouette browsing', () => {
       ['全部', '手錶', 'acc', 12],
       ['全部', '圍巾', 'acc', 20],
       ['全部', '餐桌吃飯', 'dining', 20],
-      ['全部', '背影', 'back', 20],
+      ['全部', '背影', 'back', 21],
       ['多人', '三人', 'trio', 28],
       ['多人', '四人', 'quartet', 27],
       ['多人', '女女合照', 'women', 22],
@@ -311,7 +311,7 @@ describe('silhouette browsing', () => {
         artworks.add(createHash('sha256').update(png).digest('hex'));
       }
     }
-    expect(artworks.size).toBe(230);
+    expect(artworks.size).toBe(231);
   });
 });
 
@@ -371,5 +371,28 @@ it('adds ten distinct studio drawings per leaf and keeps retired IDs out of the 
   for (const id of retiredPoseIds) {
     expect(poseCatalog.some(item => item.id === id)).toBe(true);
     expect(selectablePoseCatalog.some(item => item.id === id)).toBe(false);
+  }
+});
+
+it('keeps the four travel guides selectable with matching artwork and instructions', () => {
+  for (const id of ['ref-travel-shade', 'ref-travel-wind', 'ref-travel-wave', 'ref-back-hood-turn']) {
+    const group = id.startsWith('ref-back-') ? '背影' : '站姿';
+    const match = filterPoseCatalog(selectablePoseCatalog, '女', group, 'street').find(item => item.id === id);
+    expect(match).toBeDefined();
+    expect(iosFilterPoseCatalog(iosSelectablePoseCatalog, '女', group, 'street')).toContainEqual(match);
+    const steps = poseCoachingSteps(match!);
+    expect(steps).toHaveLength(3);
+    expect(iosReferencePoses.find(item => item.id === id)?.guide?.steps).toEqual(steps);
+    for (const text of [match!.name, ...steps]) {
+      for (const lang of ['en', 'ja', 'ko'] as const) {
+        expect(translate(text, lang)).not.toBe(text);
+        expect(iosTranslate(text, lang)).toBe(translate(text, lang));
+      }
+    }
+    const file = 'src/assets/poses/shooting/' + id.slice(4) + '.png';
+    const png = readFileSync(join(__dirname, '..', file));
+    expect(png.equals(readFileSync(join(__dirname, '../apps/BFCamExpo', file)))).toBe(true);
+    expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(1500);
+    expect(png.indexOf('tRNS')).toBeGreaterThan(0);
   }
 });
