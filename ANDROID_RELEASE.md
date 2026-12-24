@@ -642,3 +642,11 @@ Set-Location C:\Workspace\BFCam
 REL-001、REL-002、REL-003，相關 OVL-004、OVL-007、CAM-001。以 Gradle 初始化腳本指定版本。Release APK 與 AAB 都含四款新輪廓，APK 簽章、bundletool 與 JAR 簽章核對通過，AAB 憑證與 69 相同。AAB SHA-256 為 `dc5ee9c77a5e5e311c43e220904730de352b3541b106031a829d8368b90d95ca`。
 
 I2501 已覆蓋安裝、核對版號並冷啟動，未逐款實拍驗收。Play 正式版草稿已上傳 AAB 與繁中、英文說明。預覽警告較 69 少支援 131 款裝置，清單比對顯示新增必要功能 android.hardware.camera.any，暫未送審。
+
+## 2026-12-24 Android 2.0.11（71）
+
+REL-001、REL-002、REL-003，相關 CAM-001、CAM-011、OVL-004、OVL-007。依確認移除 70 草稿套件，改送 71。將 android.hardware.camera.any 改為非必要，保留 CAMERA 權限。此設定只影響 Google Play 的硬體篩選，iOS 維持 103。
+
+- 建置與驗證。Release APK 與 AAB 已產出。APK 必要硬體清單和 69 一致，AAB 合併清單確認兩項相機功能皆非必要，含四款新輪廓。APK、AAB 簽章與 bundletool 檢查通過，AAB 上傳憑證與 69 相同。AAB SHA-256 為 `64ea3bcfa3523aa9595cca77f4424252c1127584fa64889a484a14586fba4609`。
+- 實機。I2501 從 70 覆蓋安裝至 71，核對版號與啟動成功，未逐款實拍驗收。
+- 商店。[Google Play 發布總覽](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 的 71（2.0.11）已列入「審查中的變更」。繁中與英文說明，既有指定地區 100% 推出。七種板型停止支援數皆為 0，70 的 131 款裝置警告已消失。送審尚不代表核准上架。

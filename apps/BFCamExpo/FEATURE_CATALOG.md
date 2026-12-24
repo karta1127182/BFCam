@@ -719,3 +719,5 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 2026-12-24 OVL-004、OVL-007，相關 OVL-005、CAM-011、SYS-001。依四張參考圖右側姿勢重繪，以現有側肩回眸等素材為線稿參照，區分外輪廓、髮束與衣褶線寬，更新四款透明遮罩及圖像邊界。扶帽回眸採左腳在前、右腳在後的窄站姿，畫面右側小腿遮住後腳一部分，後鞋從左側露出。雙平台女站姿新增回眸遮陽、迎風撥髮、街拍輕招手，女背影新增扶帽回眸。src/assets/poses/shooting/ 的 travel-* 和 back-hood-turn 由 referencePoses.ts 及 figureBounds.ts 登錄，均可從街拍旅遊篩選，採手動快門，附四語三步引導。可選輪廓共 881 款。雙平台 TypeScript、626 項 Jest、63 項 Expo、ESLint 與翻譯核對通過，檢查四款透明素材一致性與輪廓預覽。後續建置與安裝見 REL-001～003。
 
 2026-12-24 REL-001、REL-002、REL-003，相關 OVL-004、OVL-007。建置 Android 2.0.11（70）APK／AAB 與 iOS 1.0.8（103）Release 封存檔，確認三者均含四款街拍旅遊輪廓。簽章核對通過。I2501 與 iPhone 17 均已覆蓋安裝、核對版號並啟動，尚未實拍驗收。商店進度見 ANDROID_RELEASE.md 與 apps/BFCamExpo/IOS_VALIDATION.md。
+
+2026-12-24 REL-001、REL-002、REL-003，相關 CAM-001、CAM-011、OVL-004、OVL-007。AndroidManifest.xml 將 android.hardware.camera.any 改回選用。Google Play 正式版改送 2.0.11（71），70 未送審。iOS 不涉及 Play 硬體篩選，維持 1.0.8（103）。APK、AAB 與簽章驗證通過。I2501 覆蓋安裝與啟動通過，未實拍驗收。Play 七類裝置停止支援數均為 0，71 已送審。

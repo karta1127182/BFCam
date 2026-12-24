@@ -898,4 +898,4 @@ Apple 完成處理後有 90725 提醒，這次使用 iOS 26.5 SDK，2027 年 4 �
 
 REL-002、REL-003，相關 OVL-004、OVL-007。Release 封存與簽章驗證通過。App Store IPA 匯出成功，已核對 com.bfcam.expo、版號與四款新輪廓。iPhone 17 已覆蓋安裝並啟動，未逐款實拍驗收。
 
-App Store Connect 已建立版本、儲存繁中更新說明，沿用核准後自動發佈。Xcode 在上傳帳號檢查階段找不到此團隊的 App Store Connect 授權，尚未送審。
+重新登入 Xcode 後上傳成功，8 個第三方框架缺少 dSYM，未阻擋上傳。TestFlight 顯示 103 準備提交後，已將其綁定至 [1.0.8](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight)，使用繁中更新說明，沿用核准後自動向所有使用者發佈。Apple 回執「已提交 1 個項目」，尚未確認核准上架。
