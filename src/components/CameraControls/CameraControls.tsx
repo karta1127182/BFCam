@@ -174,6 +174,7 @@ type Props = {
   lamp?: FaceFill;
   lampActive?: boolean;
   lampAdjustable?: boolean;
+  lampTwoLevels?: boolean;
   onLamp?: (level: number) => void;
   lightingEnabled?: boolean;
   exposureWarningsOnly?: boolean;
@@ -736,7 +737,7 @@ export function CameraControls(
               onPress={() => props.onLamp?.(props.lamp?.enabled ? 0 : props.lamp?.level ?? 1)}
               disabled={props.isCapturing} />}
             {props.lampAdjustable && props.lamp?.enabled && props.onLamp &&
-              levelRow('亮度上限', ['低', '中', '高'], props.lamp.level, props.onLamp)}
+              levelRow('補燈亮度', props.lampTwoLevels ? ['低', '高'] : ['低', '中', '高'], props.lamp.level, props.onLamp)}
             {props.faceFill && props.onFaceFill && <CameraFormOption label="臉部自動曝光" icon={Sun}
               disabled={props.isCapturing} checked={props.faceFill.enabled} value={props.faceFill.enabled ? '開' : '關'}
               onPress={() => props.onFaceFill?.(props.faceFill?.enabled ? 0 : props.faceFill?.level ?? 2)} />}

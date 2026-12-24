@@ -189,7 +189,7 @@ const center = {x: .5, y: .5};
 
 // Native metering already handles ordinary lighting. Correct only persistent
 // extremes on the tracked face, one bounded step at a time.
-export function createFaceExposure(publish: (steps: number) => void, limit = 3, lamp?: (level: 0 | 1 | 2 | 3) => void, lampLimit = 1) {
+export function createFaceExposure(publish: (steps: number) => void, limit = 3, lamp?: (level: 0 | 1 | 2 | 3) => void, target: 1 | 2 | 3 = 1) {
   let lit: 0 | 1 | 2 | 3 = 0;
   let blocked = false;
   let darkSince = Infinity;
@@ -218,6 +218,13 @@ export function createFaceExposure(publish: (steps: number) => void, limit = 3, 
     steps = previous = 0;
     lastChange = lastFace = -Infinity;
   };
+  function setLampLevel(level: 1 | 2 | 3) {
+    if (target === level) return;
+    target = level;
+    // A user selection changes the live LED without restarting face tracking.
+    // An unlit lamp still requires a reliably dark face.
+    if (lit && lit !== level) switchLamp(level, lastFace);
+  }
   function observe(cheeks: number[] | undefined, time: number, quality: number) {
     if (!cheeks || quality < .65) {
       previous = 0;
@@ -237,9 +244,9 @@ export function createFaceExposure(publish: (steps: number) => void, limit = 3, 
     if (time < settleUntil) return;
     // After clipping, suppress upward lamp changes for the rest of this face track.
     if (lamp) {
-      if (!blocked && lit < lampLimit && dark) {
+      if (!blocked && !lit && dark) {
         darkSince = Math.min(darkSince, time);
-        if (time - darkSince >= 400) switchLamp(lit === 0 ? 1 : lit === 1 ? 2 : 3, time);
+        if (time - darkSince >= 400) switchLamp(target, time);
         previous = 0;
         return;
       }
@@ -262,7 +269,7 @@ export function createFaceExposure(publish: (steps: number) => void, limit = 3, 
       previous = 0;
     } else previous = direction;
   }
-  return {observe, reset};
+  return {observe, reset, setLampLevel};
 }
 
 export function createLightingTracker(tap?: MeterPoint, exposure?: ReturnType<typeof createFaceExposure>) {

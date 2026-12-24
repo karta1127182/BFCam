@@ -2060,6 +2060,10 @@ export function CameraScreen() {
   const canMeter = !videoMode && !scanning && !remote && appActive && cameraReady && !cameraError && !pendingPhotoPath;
   const meterFace = faceFill.enabled && canMeter;
   const lampSupported = position === 'back' && !!NativeModules.BFCamLighting && device.hasTorch;
+  const lampSteps = device.supportsTorchStrength ? device.maxTorchStrength : 1;
+  const selectedLamp = lamp.level > lampSteps
+    ? {...lamp, level: lampSteps === 2 ? 2 as const : 1 as const}
+    : lamp;
   const meterLamp = lampSupported && lamp.enabled && canMeter && !flashEnabled;
   const lampActive = meterLamp && lampRequested > 0;
   const applyLamp = (level: number) => {
@@ -2157,7 +2161,7 @@ export function CameraScreen() {
             key={`${device.id}-${landscapePhoto}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
             {...(lightSlot || {top: 0})}
             showHints={!!lightSlot && lightingEnabled}
-            lampLimit={device.supportsTorchStrength ? lamp.level : 1} onLamp={meterLamp ? setLampRequested : undefined} exposureLimit={meterFace ? faceFill.level : 0}
+            lampLevel={selectedLamp.level} onLamp={meterLamp ? setLampRequested : undefined} exposureLimit={meterFace ? faceFill.level : 0}
             onExposure={meterFace ? setExposureSteps : undefined}
             exposureWarningsOnly={exposureWarningsOnly}
             tap={meterPoint}
@@ -2495,7 +2499,7 @@ export function CameraScreen() {
           if (!readyRef.current) return;
           toggleFlash();
         }}
-        lamp={lamp} lampActive={lampActive} lampAdjustable={device.supportsTorchStrength}
+        lamp={selectedLamp} lampActive={lampActive} lampAdjustable={lampSteps >= 2} lampTwoLevels={lampSteps === 2}
         onLamp={!remote && !videoMode && lampSupported && preferencesHydrated ? applyLamp : undefined}
         faceFill={faceFill}
         onFaceFill={!remote && !videoMode && preferencesHydrated && Platform.OS === 'android' && !!NativeModules.BFCamLighting ? applyFill : undefined}
@@ -2559,8 +2563,8 @@ export function CameraScreen() {
         fastZoom: true, focusSupported: device.supportsFocusMetering, facing: position, ultraWide: !!toggleUltraWide, telephoto: !!toggleRemoteTelephoto, telephotoActive,
         flash: flashEnabled || lampActive, canUseFlash: !!(device.hasFlash || device.hasTorch),
         guideVisible, silhouetteVisible: visibleSilhouette, mirrorGuide: compositionMirrored,
-        lamp: !videoMode && lampSupported && preferencesHydrated ? lamp : undefined,
-        lampActive, lampAdjustable: device.supportsTorchStrength,
+        lamp: !videoMode && lampSupported && preferencesHydrated ? selectedLamp : undefined,
+        lampActive, lampAdjustable: lampSteps >= 2, lampTwoLevels: lampSteps === 2,
         faceFill: !videoMode && preferencesHydrated && Platform.OS === 'android' && !!NativeModules.BFCamLighting ? faceFill : undefined,
         followZoom, opacity: overlayOpacity, smart: smartCompositionActive, filterIndex, filterStrength,
         recommendation: isDetecting || recommendations.length > 0 || recommendedPosePersonCount !== null ? {

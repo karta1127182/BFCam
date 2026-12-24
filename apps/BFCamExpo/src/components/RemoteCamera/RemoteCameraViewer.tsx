@@ -64,6 +64,7 @@ export type RemoteCameraState = {
   faceFill?: FaceFill;
   lamp?: FaceFill;
   lampAdjustable?: boolean;
+  lampTwoLevels?: boolean;
   lampActive?: boolean;
   filterStrength?: number;
   scenario?: string | null;
@@ -98,6 +99,7 @@ export type RemoteViewerTransport = {
 type Frame = {guidanceKey?: string; edge?: RemoteEdge; jpeg: string; guides: Guide[]; outline?: RemoteOutline; zoom?: number};
 type PendingFrame = Frame & {id: number; receivedAt: number; lens?: string};
 type VisibleFrame = PendingFrame & {source: {width: number; height: number}};
+const decodeTimeoutMs = 1000;
 type Preview = {visible?: VisibleFrame; pending?: PendingFrame; wider?: VisibleFrame};
 const widerFrameLifetime = 700;
 
@@ -223,11 +225,18 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   current.current = {sample, pairing, stopSampling};
 
   const [pendingCancel, setPendingCancel] = useState<{id: string; duringCountdown: boolean}>();
+  const [commandError, setCommandError] = useState('');
+  useEffect(() => {
+    if (!commandError) return;
+    const timer = setTimeout(() => setCommandError(''), 2200);
+    return () => clearTimeout(timer);
+  }, [commandError]);
   const [cancelMessage, setCancelMessage] = useState('');
   const cancelId = useRef<string | undefined>(undefined);
   const connectionEpoch = useRef(0);
   const invalidateCommands = useCallback(() => {
     connectionEpoch.current++;
+    setCommandError('');
     cancelId.current = undefined;
     setPendingCancel(undefined);
     setCancelMessage('');
@@ -282,7 +291,9 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       const key = guidanceKey(host);
       const edge = stabilize(host?.edge, key, Date.now());
       const pending = {...frame, edge, guidanceKey: key, id: ++frameId.current, receivedAt: Date.now(), lens};
-      setPreview(currentPreview => currentPreview.pending ? currentPreview : {...currentPreview, pending});
+      // A cancelled native image load may never report success or failure.
+      setPreview(previous => previous.pending && pending.receivedAt - previous.pending.receivedAt < decodeTimeoutMs
+        ? previous : {...previous, pending});
     };
     const update = async () => {
       if (stopped) return;
@@ -390,7 +401,9 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       setCancelMessage('');
       try {
         const result = await transport.requestRemote(activePairing, `auto-shutter-off/${id}`);
-        if (result.status !== 202 && connectionEpoch.current === epoch && cancelId.current === id) {
+        if (connectionEpoch.current !== epoch || cancelId.current !== id) return;
+        if (result.status === 403) close();
+        else if (result.status !== 202) {
           cancelId.current = undefined;
           setPendingCancel(undefined);
           setCancelMessage('拍攝端未接受取消');
@@ -405,16 +418,19 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       : action === 'auto-shutter-on' || action === 'auto-shutter-off' ? 'autoShutter' : 'controls';
     if (!activePairing || !sendAllowed.current[control]) return;
     sendAllowed.current = {controls: false, stopVideo: false, autoShutter: false};
+    setCommandError('');
     setSending(true);
     try {
       const result = await transport.requestRemote(activePairing, action);
-      if (connectionEpoch.current === epoch && result.status !== 202) setStatus('拍攝端未接受操作');
+      if (connectionEpoch.current !== epoch) return;
+      if (result.status === 403) close();
+      else if (result.status !== 202) setCommandError('拍攝端未接受操作');
     } catch {
-      if (connectionEpoch.current === epoch) setStatus('操作未送達');
+      if (connectionEpoch.current === epoch) setCommandError('操作未送達');
     } finally {
       if (connectionEpoch.current === epoch) setSending(false);
     }
-  }, [transport]);
+  }, [close, transport]);
 
   const frame = preview.visible;
 
@@ -491,6 +507,10 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
         let retry = false;
         try {
           const {status: responseCode} = await transport.requestRemote(target.pairing, action);
+          if (responseCode === 403 && connectionEpoch.current === target.epoch) {
+            close();
+            return;
+          }
           retry = responseCode === 409;
         } catch {
           retry = true;
@@ -503,7 +523,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     } finally {
       zoomSending.current = false;
     }
-  }, [previewTarget, transport]);
+  }, [close, previewTarget, transport]);
 
   const zoomEnabled = !!pairing && !adjusting && !!camera;
   const pinch = useMemo(() => Gesture.Pinch().enabled(zoomEnabled).runOnJS(true)
@@ -608,7 +628,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       {(pendingCancel || cancelMessage) && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">
         {pendingCancel ? '取消中…' : cancelMessage}
       </Text>}
-      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && status !== '已連線' && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{status}</Text>}
+      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && (commandError || status !== '已連線') && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{connected && commandError ? commandError : status}</Text>}
     </View> : null);
   });
   useLayoutEffect(() => () => {

@@ -104,6 +104,13 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => {button('光線').props.onPress();});
     await act(async () => {button('高').props.onPress();});
     expect(props.onLamp).toHaveBeenCalledWith(3);
+    await act(async () => {renderer!.update(<CameraControls {...props} lampTwoLevels />);});
+    expect(button('中')).toBeUndefined();
+    await act(async () => {button('高').props.onPress();});
+    expect(props.onLamp).toHaveBeenLastCalledWith(2);
+    await act(async () => {renderer!.update(<CameraControls {...props} lampAdjustable={false} />);});
+    expect(button('低')).toBeUndefined();
+    expect(button('高')).toBeUndefined();
     await act(async () => {button('自動補燈').props.onPress();});
     expect(props.onLamp).toHaveBeenCalledWith(0);
     expect(button('標準').props.accessibilityState.selected).toBe(true);

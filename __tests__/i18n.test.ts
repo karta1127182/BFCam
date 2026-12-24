@@ -1,9 +1,22 @@
+import {execFileSync} from 'node:child_process';
+import {resolve} from 'node:path';
+import iosCatalog from '../apps/BFCamExpo/src/i18n/translations.json';
 import { getLanguage, resolveLanguage, translate } from '../src/i18n';
 import { NativeModules } from 'react-native';
 import catalog from '../src/i18n/translations.json';
 import source from '../src/i18n/source-strings.json';
 
 describe('app localization', () => {
+  it('rebuilds the complete runtime dictionary from translation sources', () => {
+    execFileSync(process.execPath, ['scripts/build-translations.cjs', '--check'], {
+      cwd: resolve(__dirname, '..'),
+    });
+  });
+  it('keeps shared camera labels consistent across platforms', () => {
+    for (const key of ['智慧構圖', '錄影解析度', '相簿', '補燈亮度'] as const) {
+      expect(iosCatalog[key]).toEqual(catalog[key]);
+    }
+  });
   test.each([
     ['en_US', 'en'],
     ['en-GB', 'en'],

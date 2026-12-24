@@ -33,7 +33,14 @@ for (const key of JSON.parse(
     chunks.map(c => c[i]).join(i === 0 ? ' · ' : '・'),
   );
 }
-fs.writeFileSync(
-  'src/i18n/translations.json',
-  JSON.stringify(table, null, 2) + '\n',
-);
+const output = 'src/i18n/translations.json';
+if (process.argv.includes('--check')) {
+  const current = JSON.parse(fs.readFileSync(output, 'utf8'));
+  const keys = new Set([...Object.keys(current), ...Object.keys(table)]);
+  const changed = [...keys].filter(key => JSON.stringify(current[key]) !== JSON.stringify(table[key]));
+  if (changed.length) {
+    throw Error(`Translation source mismatch (${changed.length}): ${changed.slice(0, 10).join(', ')}`);
+  }
+} else {
+  fs.writeFileSync(output, JSON.stringify(table, null, 2) + '\n');
+}

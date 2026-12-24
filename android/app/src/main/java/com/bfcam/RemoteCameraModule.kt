@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   private var session: Session? = null
+  private val previewQueue = Executors.newSingleThreadExecutor()
   private val clientQueue = Executors.newSingleThreadExecutor()
   private val zoomQueue = Executors.newSingleThreadExecutor()
   private val cancelQueue = Executors.newSingleThreadExecutor()
@@ -120,6 +121,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
 
   override fun invalidate() {
     stop()
+    previewQueue.shutdownNow()
     clientQueue.shutdownNow()
     zoomQueue.shutdownNow()
     cancelQueue.shutdownNow()
@@ -156,6 +158,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
     val queue = when {
       isCancelAction(action) -> cancelQueue
       action.startsWith("zoom/") -> zoomQueue
+      action == "frame" -> previewQueue
       else -> clientQueue
     }
     queue.execute {
@@ -334,7 +337,11 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
               write(client, if (sent) "202 Accepted" else "409 Conflict")
             }
             route.startsWith("POST /") && isAction(route.removePrefix("POST /")) -> {
-              val queued = command.compareAndSet(null, Command(route.removePrefix("POST /"), SystemClock.elapsedRealtime() + 1500))
+              val now = SystemClock.elapsedRealtime()
+              val next = Command(route.removePrefix("POST /"), now + 1500)
+              val queued = command.updateAndGet { pending ->
+                pending?.takeIf { it.expiresAt > now } ?: next
+              } === next
               write(client, if (queued) "202 Accepted" else "409 Conflict")
             }
             else -> write(client, "404 Not Found")

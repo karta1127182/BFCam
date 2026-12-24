@@ -401,13 +401,13 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     if (!hasUnsavedChanges || saving || sharing) return;
     const timer = setTimeout(() => saveEditorDraft({version: 3, path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, updatedAt: Date.now()}).catch(() => undefined), 350);
     return () => clearTimeout(timer);
-  }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, preserveMetadata, saving, sharing]);
+  }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, photoId, usedSmartComposition, preserveMetadata, saving, sharing]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active' && hasUnsavedChanges) void saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
     });
     return () => subscription.remove();
-  }, [path, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, hasUnsavedChanges]);
+  }, [path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, hasUnsavedChanges]);
   const submittingExport = useRef(false);
   const submitExport = async (operation: 'save' | 'share') => {
     if (saving || sharing || submittingExport.current || colorDraft || stretchDraft) return;

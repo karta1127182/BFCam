@@ -39,16 +39,37 @@ describe.each([['Android', android, androidLighting], ['iOS', ios, iosLighting]]
     for (let t = 3600; t <= 5000; t += 200) tracker.observe(cheeks(10), t, 1);
     expect(lamp).toHaveBeenCalledTimes(2);
   });
-  it('ramps light before EV, backs down on clipping and respects the ceiling', () => {
+  it('uses distinct hardware levels, including two- and three-step Android lights', () => {
+    for (let max = 1; max <= 100; max++) {
+      const values = ([1, 2, 3] as const).slice(0, max).map(level => api.torchStrength(level, max));
+      expect(values.every((v, i) => v > (values[i - 1] ?? 0) && v <= max)).toBe(true);
+    }
+  });
+  it('starts at the selected intensity and switches in place without an off pulse', () => {
+    const lamp = jest.fn();
+    const tracker = lighting.createFaceExposure(jest.fn(), 0, lamp);
+    tracker.setLampLevel(3);
+    for (const t of [0, 200]) tracker.observe(cheeks(9), t, 1);
+    expect(lamp).not.toHaveBeenCalled();
+    tracker.observe(cheeks(9), 400, 1);
+    tracker.setLampLevel(1);
+    tracker.setLampLevel(2);
+    tracker.setLampLevel(2);
+    expect(lamp.mock.calls.flat()).toEqual([3, 1, 2]);
+    tracker.observe(undefined, 1200, 1);
+    tracker.setLampLevel(3);
+    expect(lamp.mock.calls.flat()).toEqual([3, 1, 2, 0]);
+  });
+  it('waits for the LED to settle before EV and steps down on clipping', () => {
     const ev = jest.fn(), lamp = jest.fn();
     const tracker = lighting.createFaceExposure(ev, 1, lamp, 3);
-    for (let t = 0; t <= 3600; t += 200) tracker.observe(cheeks(9), t, 1);
-    expect(lamp.mock.calls.flat()).toEqual([1, 2, 3]);
+    for (let t = 0; t <= 1200; t += 200) tracker.observe(cheeks(9), t, 1);
+    expect(lamp.mock.calls.flat()).toEqual([3]);
     expect(ev).not.toHaveBeenCalled();
-    tracker.observe(cheeks(9), 3800, 1);
+    tracker.observe(cheeks(9), 1400, 1);
     expect(ev.mock.calls.flat()).toEqual([1]);
-    for (let t = 4000; t <= 6200; t += 200) tracker.observe(cheeks(58), t, 1);
-    expect(lamp.mock.calls.flat()).toEqual([1, 2, 3, 2, 1, 0]);
+    for (let t = 1600; t <= 4400; t += 200) tracker.observe(cheeks(58), t, 1);
+    expect(lamp.mock.calls.flat()).toEqual([3, 2, 1, 0]);
     expect(ev.mock.calls.flat()).toEqual([1, 0]);
   });
   it('supports torch alone and ignores unreliable or brief shadows', () => {

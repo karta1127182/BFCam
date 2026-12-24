@@ -76,6 +76,26 @@ test('legacy drafts migrate with private metadata defaults; future and corrupt d
   assert.equal(await drafts.loadEditorDraft(), null); assert.equal(storage.has(drafts.EDITOR_DRAFT_KEY), false);
  }
 });
+test('draft migration survives a failed write or interrupted cleanup', async t => {
+  storage.clear();
+  const legacy = drafts.LEGACY_EDITOR_DRAFT_KEY;
+  const current = drafts.EDITOR_DRAFT_KEY;
+  const edit = {filterIndex: 0, strength: 1, adjustments: geometry.initialAdjustments,
+    geometry: {rotation: 0, cropAspect: 'original'}, healSpots: [], brushStrokes: [], warpStrokes: []};
+  const source = JSON.stringify({version: 1, path: '/original.jpg', edit});
+  storage.set(legacy, source);
+  const write = t.mock.method(storage, 'set', () => {throw new Error('storage full');});
+  await assert.rejects(drafts.loadEditorDraft(), /storage full/);
+  write.mock.restore();
+  assert.equal(storage.get(legacy), source);
+  const cleanup = t.mock.method(storage, 'delete', () => {throw new Error('cleanup failed');});
+  const result = await drafts.loadEditorDraft();
+  cleanup.mock.restore();
+  assert.equal(result.photoId, '/original.jpg');
+  assert.equal(JSON.parse(storage.get(current)).photoId, result.photoId);
+  assert.equal((await drafts.loadEditorDraft()).photoId, result.photoId);
+  storage.clear();
+});
 test('interrupted export is consumed once and retains source/operation', async () => {
  storage.clear(); await recovery.markExportStarted('share', '/owned.jpg');
  const marker = await recovery.consumeExportRecovery();

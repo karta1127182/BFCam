@@ -16,6 +16,7 @@ export function remoteCameraControlProps(
   return {
     lamp: camera?.lamp,
     lampAdjustable: camera?.lampAdjustable === true,
+    lampTwoLevels: camera?.lampTwoLevels === true,
     lampActive: camera?.lampActive === true,
     onLamp: camera?.lamp && !recording ? level => send(`lamp/${level}`) : undefined,
     faceFill: camera?.faceFill,

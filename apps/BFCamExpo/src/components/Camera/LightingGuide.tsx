@@ -90,7 +90,7 @@ type NoticeLayout = {
 type Props = NoticeLayout & {
   exposureWarningsOnly?: boolean;
   showHints?: boolean;
-  lampLimit?: number;
+  lampLevel?: 1 | 2 | 3;
   onLamp?: (level: 0 | 1 | 2 | 3) => void;
   exposureLimit?: number;
   onExposure?: (steps: number) => void;
@@ -100,8 +100,9 @@ type Props = NoticeLayout & {
   onUnavailable: () => void;
 };
 
-export function LightingGuide({onLamp, lampLimit, exposureLimit = 0, onExposure, showHints = true, top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
+export function LightingGuide({onLamp, lampLevel = 1, exposureLimit = 0, onExposure, showHints = true, top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
   const [state, setState] = useState<Lighting>('unknown');
+  const activeExposure = useRef<ReturnType<typeof createFaceExposure> | undefined>(undefined);
   const sampler = useRef(sample);
   sampler.current = sample;
   const fallback = useRef(onUnavailable);
@@ -109,7 +110,8 @@ export function LightingGuide({onLamp, lampLimit, exposureLimit = 0, onExposure,
 
   useEffect(() => {
     setState('unknown');
-    const exposure = onExposure || onLamp ? createFaceExposure(onExposure ?? (() => {}), exposureLimit, onLamp, lampLimit) : undefined;
+    const exposure = onExposure || onLamp ? createFaceExposure(onExposure ?? (() => {}), exposureLimit, onLamp) : undefined;
+    activeExposure.current = exposure;
     const guide = createLightingTracker(tap, exposure);
     const warnings = exposureWarningsOnly ? createLightingTracker(tap) : null;
     const rate = createLightingRate();
@@ -160,11 +162,17 @@ export function LightingGuide({onLamp, lampLimit, exposureLimit = 0, onExposure,
     tick();
     return () => {
       cancelled = true;
+      activeExposure.current = undefined;
       exposure?.reset();
       clearInterval(timer);
       sampler.current(false, 180).catch(() => undefined);
     };
-  }, [tap, mirror, exposureWarningsOnly, onExposure, onLamp, lampLimit, exposureLimit]);
+  }, [tap, mirror, exposureWarningsOnly, onExposure, onLamp, exposureLimit]);
+
+  // Apply the selection to both a newly created tracker and a running one.
+  useEffect(() => {
+    activeExposure.current?.setLampLevel(lampLevel);
+  });
 
   return !showHints || state === 'unknown' ? null : <LightingNotice
     top={top} availableHeight={availableHeight} onVisibilityChange={onVisibilityChange} state={state} />;

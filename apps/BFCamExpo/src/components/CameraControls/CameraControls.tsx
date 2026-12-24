@@ -15,7 +15,6 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Animated, FlatList, Platform, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Aperture, BookOpen, Layers, Timer, ChevronDown, ChevronUp, FlipHorizontal2, Grid3X3, Images, PersonStanding, SlidersHorizontal, Sun, SwitchCamera, Video, X, Zap, ZapOff, type LucideIcon} from 'lucide-react-native';
-import {compositionTemplates} from '../../templates';
 import {compositionCategories, templatesForCategory, type CompositionCategoryId} from '../../templates/categories';
 import {CompositionPoseSuggestions} from '../RecommendationPanel/CompositionPoseSuggestions';
 import type {GuidedScene} from '../../scenarios/guidedCapture';
@@ -180,6 +179,7 @@ type Props = {
   lamp?: FaceFill;
   lampActive?: boolean;
   lampAdjustable?: boolean;
+  lampTwoLevels?: boolean;
   onLamp?: (level: number) => void;
   lightingEnabled?: boolean;
   exposureWarningsOnly?: boolean;
@@ -772,7 +772,7 @@ export function CameraControls(
               onPress={() => props.onLamp?.(props.lamp?.enabled ? 0 : props.lamp?.level ?? 1)}
               disabled={props.isCapturing} />}
             {props.lampAdjustable && props.lamp?.enabled && props.onLamp &&
-              levelRow('亮度上限', ['低', '中', '高'], props.lamp.level, props.onLamp)}
+              levelRow('補燈亮度', props.lampTwoLevels ? ['低', '高'] : ['低', '中', '高'], props.lamp.level, props.onLamp)}
             {props.faceFill && props.onFaceFill && <CameraFormOption label="臉部自動曝光" icon={Sun}
               disabled={props.isCapturing} checked={props.faceFill.enabled} value={props.faceFill.enabled ? '開' : '關'}
               onPress={() => props.onFaceFill?.(props.faceFill?.enabled ? 0 : props.faceFill?.level ?? 2)} />}

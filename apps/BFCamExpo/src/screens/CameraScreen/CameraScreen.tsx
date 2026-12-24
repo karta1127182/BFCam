@@ -92,7 +92,6 @@ import {
 } from '../../utils/poseDetection';
 import {detectScene, foodSceneObjects, type SceneObjectBox} from '../../utils/sceneDetection';
 import {resolveSmartSubject} from '../../utils/smartComposition';
-import {analyzeScene, buildLiveCompositionHint} from '../../utils/sceneAnalysis';
 import {spacePeople, spaceTarget, usesSpaceFraming} from '../../utils/spaceFraming';
 import {compositionForPose, compositionPlacementForPose, coupleFaceTargets, isPortraitCrop, portraitFaceTarget, portraitPlacement, smallPersonFrame, smartPosePlacement} from '../../utils/posePlacement';
 import {foodAngleFromGravity, normalizeFoodComposition, type FoodAngle, type FoodComposition} from '../../utils/foodComposition';
@@ -167,6 +166,7 @@ export function CameraScreen() {
 
   const isIOS = Platform.OS === 'ios';
   const premium = usePremiumTrial();
+  const {requireAccess, recordExport} = premium;
   const showTrialRemaining = !closedTesting && !premium.billing.access.active && premium.status === 'ready';
   const photoAccess = useRef({photoId: '', usedSmartComposition: false});
   const premiumPanel = <PremiumTrialPanel bannerVisible={false} remaining={premium.remaining} status={premium.status} billing={premium.billing} visible={premium.plansVisible} onOpen={() => premium.setPlansVisible(true)} onClose={() => premium.setPlansVisible(false)} onRetry={premium.reload} />;
@@ -333,12 +333,13 @@ export function CameraScreen() {
     setVideoSavedNotice(notice);
   }, [markStopped, videoMode]);
   const video = useVideoRecording(cameraRef, captureLock, appActive && videoMode, finishVideoSave);
+  const {state: videoState, start: startVideo} = video;
   useEffect(() => {
     if (!appActive) recordFromShutter.current = false;
-    if (!recordFromShutter.current || !videoMode || !cameraReady || video.state !== 'idle') return;
+    if (!recordFromShutter.current || !videoMode || !cameraReady || videoState !== 'idle') return;
     recordFromShutter.current = false;
-    void video.start();
-  }, [appActive, cameraReady, videoMode, video.state, video.start]);
+    void startVideo();
+  }, [appActive, cameraReady, videoMode, videoState, startVideo]);
   useEffect(() => {
     if (!videoSavedNotice) return;
     const timeout = setTimeout(() => setVideoSavedNotice(''), 2600);
@@ -511,9 +512,12 @@ export function CameraScreen() {
   }, [markStopped]);
   useEffect(() => {
     let active = true;
-    void AsyncStorage.getItem('@bfcam/onboarding/v1').then(value => {if (active && !value) setOnboardingVisible(true);});
+    AsyncStorage.getItem('@bfcam/onboarding/v1').then(value => {
+      if (active && !value) setOnboardingVisible(true);
+    }).catch(() => undefined);
     void Promise.all([loadEditorDraft(), consumeExportRecovery()]).then(async ([draft, recovery]) => {
       if (!active) return;
+      let retainedPath = draft?.path;
       if (draft) {
         if (new File(toFileUri(draft.path)).exists) {
           const prepared = await prepareEditorImage(toFileUri(draft.path));
@@ -521,6 +525,7 @@ export function CameraScreen() {
           const restored = {...draft, path: prepared.path, photoId: draft.photoId ?? draft.path};
           try {
             await saveEditorDraft(restored);
+            retainedPath = restored.path;
           } catch (error) {
             removeEditorFile(prepared.path);
             removeEditorFile(prepared.previewPath);
@@ -538,7 +543,7 @@ export function CameraScreen() {
           if (recovery?.sourcePath === draft.path) Alert.alert('已恢復編輯', '上次輸出未完成，請重新儲存或分享。');
         } else await clearEditorDraft();
       }
-      cleanupEditorFiles(draft?.path);
+      cleanupEditorFiles(retainedPath);
     }).catch(() => {if (active) Alert.alert('草稿無法恢復', '請重新開啟照片。');});
     return () => {active = false;};
   }, []);
@@ -1414,7 +1419,7 @@ export function CameraScreen() {
       captureLock.current = false;
       setIsCapturing(false);
     }
-  }, [openEditor, smartCompositionActive]);
+  }, [openEditor, shutterOpacity, smartCompositionActive]);
 
   /**
    * 儲存編輯完成照片
@@ -1479,7 +1484,7 @@ export function CameraScreen() {
   const exportEdit = useCallback(async (operation: 'save' | 'share', edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => {
     if (!pendingPhotoPath || exportLock.current) return;
     const {photoId} = photoAccess.current;
-    if (!premium.requireAccess(photoId)) return;
+    if (!requireAccess(photoId)) return;
     exportLock.current = true; exportAbort.current = new AbortController(); setExportProgress(0);
     const setBusy = operation === 'save' ? setIsSavingEdit : setIsSharingEdit;
     setBusy(true); let output: string | null = null;
@@ -1491,7 +1496,7 @@ export function CameraScreen() {
       if (exportAbort.current.signal.aborted) throw new Error('已取消輸出');
       if (operation === 'save') {
         const addedToAlbum = await saveToBFCamAlbum(output);
-        const recorded = await premium.recordExport(photoId).then(() => true, () => false);
+        const recorded = await recordExport(photoId).then(() => true, () => false);
         await clearEditorDraft().catch(() => undefined);
         removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
         setPendingPhotoPath(null); setPreparedImage(null); setRestoredDraft(null);
@@ -1509,11 +1514,11 @@ export function CameraScreen() {
         if (Platform.OS === 'ios') {
           if (!editorRuntime?.sharePhoto) throw new Error('請重新建置 iOS App 以使用分享。');
           const completed = await editorRuntime.sharePhoto(toFileUri(output));
-          if (completed) await premium.recordExport(photoId).catch(() => Alert.alert('分享已完成，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
+          if (completed) await recordExport(photoId).catch(() => Alert.alert('分享已完成，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
         } else {
           await Sharing.shareAsync(toFileUri(output), {mimeType: 'image/jpeg', dialogTitle: '分享 BFCam 照片'});
           // Android's chooser reports handoff, not delivery to the other app.
-          await premium.recordExport(photoId).catch(() => Alert.alert('分享已開啟，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
+          await recordExport(photoId).catch(() => Alert.alert('分享已開啟，體驗紀錄未完成', '請重新讀取體驗紀錄。'));
         }
       }
     } catch (error) {
@@ -1530,7 +1535,7 @@ export function CameraScreen() {
         {text: '立即重試', onPress: () => {void exportEdit(operation, edit, geometry, retouch, options);}},
       ]);
     }
-  }, [pendingPhotoPath, preparedImage, premium.requireAccess, premium.recordExport]);
+  }, [pendingPhotoPath, preparedImage, requireAccess, recordExport]);
   const saveEdit = useCallback((edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => exportEdit('save', edit, geometry, retouch, options), [exportEdit]);
   const shareEdit = useCallback((edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => exportEdit('share', edit, geometry, retouch, options), [exportEdit]);
 
@@ -1539,7 +1544,7 @@ export function CameraScreen() {
    */
   const detectComposition = useCallback(() => {
     if(!readyRef.current||captureLock.current)return;
-    if (!premium.requireAccess()) return;
+    if (!requireAccess()) return;
     if (landscapePhoto) setLandscapeToolsVisible(true);
     setFoodComposition(null);
     setSmartGuideOnly(false);
@@ -1550,7 +1555,7 @@ export function CameraScreen() {
     setSilhouetteLocked(true);setSmartHint('正在讀取場景…');
     setSelectedSmartPose(null);
     setSmartCompositionActive(true);setIsDetecting(true);
-  }, [landscapePhoto, premium.requireAccess]);
+  }, [landscapePhoto, requireAccess]);
 
   const clearSmartComposition = useCallback(() => {
     setSelectedSmartPose(null);
@@ -1796,7 +1801,7 @@ export function CameraScreen() {
       </Pressable>}
       photoId={photoAccess.current.photoId}
       usedSmartComposition={photoAccess.current.usedSmartComposition}
-      requirePremiumAccess={premium.requireAccess}
+      requirePremiumAccess={requireAccess}
       path={pendingPhotoPath}
       previewPath={preparedImage?.previewPath}
       sourceWidth={preparedImage?.width}
@@ -2240,7 +2245,7 @@ export function CameraScreen() {
             key={`${position}-${cameraSession}-${selectedLens}-${landscape}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
             {...(lightSlot || {top: 0})}
             showHints={!!lightSlot && lightingEnabled}
-            lampLimit={lamp.level} onLamp={meterLamp ? setLampRequested : undefined} exposureLimit={meterFace ? faceFill.level : 0}
+            lampLevel={lamp.level} onLamp={meterLamp ? setLampRequested : undefined} exposureLimit={meterFace ? faceFill.level : 0}
             onExposure={meterFace ? setExposureSteps : undefined}
             onVisibilityChange={setLightingVisible}
             exposureWarningsOnly={exposureWarningsOnly}
@@ -2388,7 +2393,7 @@ export function CameraScreen() {
       />}
 
       <LibraryPicker visible={libraryVisible} onClose={() => setLibraryVisible(false)} onPick={(uri, assetId) => openEditor(uri, 'library', undefined, assetId)} />
-      <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false);void AsyncStorage.setItem('@bfcam/onboarding/v1', '1');}} />
+      <QuickStart visible={onboardingVisible} onClose={() => {setOnboardingVisible(false); AsyncStorage.setItem('@bfcam/onboarding/v1', '1').catch(() => undefined);}} />
       {landscapePhoto && photoCaptureActions(remoteAction)}
       {!landscapePhoto && renderCaptureHeader(remoteAction)}
       {portraitAdjustingOutline &&

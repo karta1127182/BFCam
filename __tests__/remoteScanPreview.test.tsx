@@ -144,12 +144,57 @@ test('retains remote preview through an empty response and until a new image dec
   }
 });
 
+test('recovers when a remote image never finishes decoding and ignores its late callback', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue(pairing),
+    requestRemote: jest.fn()
+      .mockResolvedValueOnce({status: 200, jpeg: 'remote-first'})
+      .mockResolvedValueOnce({status: 200, jpeg: 'stalled'})
+      .mockResolvedValue({status: 200, jpeg: 'fresh'}),
+  };
+  let renderer: ReactTestRenderer | undefined;
+  const session = createRemoteCameraSession();
+  const images = () => renderer!.root.findAllByType(Image);
+  const visibleFrames = () => images().filter(image => StyleSheet.flatten(image.props.style).opacity !== 0)
+    .map(image => image.props.source.uri.split(',')[1]);
+  const load = (index: number) => images()[index].props.onLoad({nativeEvent: {source: {width: 640, height: 960}}});
+
+  try {
+    await act(async () => {
+      renderer = create(<OriginalCameraHarness session={session} transport={transport} sample={async () => 'scan'} />);
+    });
+    await act(async () => {
+      renderer!.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === '連接拍攝手機')!.props.onPress();
+    });
+    await act(async () => load(0));
+    expect(visibleFrames()).toEqual(['remote-first']);
+
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    const staleLoad = images()[1].props.onLoad;
+    await act(async () => jest.advanceTimersByTimeAsync(850));
+    expect(images()[1].props.source.uri).toContain(',stalled');
+    await act(async () => jest.advanceTimersByTimeAsync(255));
+    expect(visibleFrames()).toEqual(['remote-first']);
+    expect(images()[1].props.source.uri).toContain(',fresh');
+    await act(async () => staleLoad({nativeEvent: {source: {width: 640, height: 960}}}));
+    expect(visibleFrames()).toEqual(['remote-first']);
+    await act(async () => load(1));
+    expect(visibleFrames()).toEqual(['fresh']);
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    jest.useRealTimers();
+  }
+});
+
 test('sends focus, composition, lens, zoom, shutter and recording commands to the paired device', async () => {
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
   jest.useFakeTimers();
   const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
   const cameraState = {
-    faceFill: {enabled: true, level: 2}, lamp: {enabled: false, level: 1}, lampAdjustable: true,
+    faceFill: {enabled: true, level: 2}, lamp: {enabled: false, level: 1}, lampAdjustable: true, lampTwoLevels: true,
     remoteVideo: 'available',
     template: 'centered', templateIds: ['centered', 'diagonal'], facing: 'back',
     zoom: 1, minZoom: 1, maxZoom: 6, zoomOptions: [1, 2, 3], ultraWide: true, telephoto: true, focusSupported: true,
@@ -186,6 +231,7 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
     await act(async () => controls().onFaceFill(3));
     await act(async () => controls().onFaceFill(0));
     expect(controls().lampAdjustable).toBe(true);
+    expect(controls().lampTwoLevels).toBe(true);
     await act(async () => controls().onLamp(2));
     await act(async () => controls().onLamp(0));
     await act(async () => {
@@ -444,6 +490,45 @@ test('ignores an earlier command response after reconnecting with the same code'
     await act(async () => reply({status: 409}));
     expect(session.getControls()?.ready).toBe(true);
     expect(renderer!.root.findAllByType(Text).some(node => node.props.children === '拍攝端未接受操作')).toBe(false);
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    jest.useRealTimers();
+  }
+});
+
+test('keeps rejected command feedback across frames without disabling controls and closes on forbidden', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
+  let code = 409;
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue(pairing),
+    requestRemote: jest.fn(async (_pairing, action) =>
+      action === 'frame' ? {status: 200, jpeg: 'remote'} : {status: code}),
+  };
+  const session = createRemoteCameraSession();
+  let renderer: ReactTestRenderer | undefined;
+  const connect = async () => {
+    await act(async () => session.toggleScanner());
+    await act(async () => renderer!.root.findByType(Image).props.onLoad({nativeEvent: {source: {width: 640, height: 960}}}));
+    expect(session.getControls()?.ready).toBe(true);
+  };
+
+  try {
+    await act(async () => {
+      renderer = create(<OriginalCameraHarness session={session} transport={transport} sample={async () => 'scan'} />);
+    });
+    await connect();
+    await act(async () => {session.getControls()?.send('shutter');});
+    const rejected = () => renderer!.root.findAllByType(Text).some(node => node.props.children === '拍攝端未接受操作');
+    expect(session.getControls()?.ready).toBe(true);
+    await act(async () => jest.advanceTimersByTimeAsync(510));
+    expect(rejected()).toBe(true);
+    await act(async () => jest.advanceTimersByTimeAsync(1800));
+    expect(rejected()).toBe(false);
+    code = 403;
+    await act(async () => {session.getControls()?.send('shutter');});
+    expect(session.getControls()).toBeNull();
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     jest.useRealTimers();

@@ -304,7 +304,7 @@ private final class RemoteCameraSession {
       cancelShutter(sessionId, String(route.dropFirst(6)))
       status = "202 Accepted"
     case let route? where route.hasPrefix("POST /") && isRemoteAction(String(route.dropFirst(6))):
-      if pendingCommand == nil {
+      if pendingCommand.map({ $0.expiresAt > .now() }) != true {
         pendingCommand = (String(route.dropFirst(6)), .now() + .milliseconds(1500))
         status = "202 Accepted"
       } else {

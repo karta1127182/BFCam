@@ -6,7 +6,7 @@ Translations are applied at presentation boundaries (`Text`, accessibility prope
 
 - `translations.txt`: Traditional Chinese source, English, Japanese and Korean separated by `|`.
 - `pose-terms.txt`: reviewed descriptive terms used to assemble compact pose labels.
-- `translations.json`: generated runtime dictionary; rebuild with `node scripts/build-translations.cjs`.
+- `translations.json`: generated runtime dictionary; rebuild with `node scripts/build-translations.cjs`. Run `node scripts/build-translations.cjs --check` to compare the source with the runtime dictionary without writing files.
 - `source-strings.json`: inventory of existing Chinese string literals and JSX text used by the coverage test.
 - Dynamic messages use `{0}`, `{1}`, etc. Keep their indices in each translation. Unknown text falls back to its source; known fragments inside combined captions are translated in one pass.
 

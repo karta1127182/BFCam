@@ -95,19 +95,23 @@ export async function loadEditorDraft() {
     }
   }
   if (!stored) return null;
+  let parsed: EditorDraft | null;
   try {
-    const parsed = parseEditorDraft(JSON.parse(stored));
-    if (!parsed) {
-      await clearEditorDraft();
-      return null;
-    }
-    if (!current) {await AsyncStorage.setItem(EDITOR_DRAFT_KEY, JSON.stringify(parsed)); await Promise.all(LEGACY_EDITOR_DRAFT_KEYS.map(key => AsyncStorage.removeItem(key)));}
-    return parsed;
+    parsed = parseEditorDraft(JSON.parse(stored));
+  } catch {
+    parsed = null;
   }
-  catch {
+  if (!parsed) {
     await clearEditorDraft();
     return null;
   }
+  if (!current) {
+    // A storage failure does not mean the original draft is corrupt.
+    await saveEditorDraft(parsed);
+    // Once the new record is durable, cleanup must not invalidate it.
+    await Promise.allSettled(LEGACY_EDITOR_DRAFT_KEYS.map(key => AsyncStorage.removeItem(key)));
+  }
+  return parsed;
 }
 
 export async function saveEditorDraft(draft: EditorDraft) {

@@ -146,7 +146,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     let current = true;
     lampQueue.current = lampQueue.current.then(async () => {
       if (!current) return;
-      if (lampLevel && !torchEnabled && device.supportsTorchStrength) {
+      if (lampLevel && !torchEnabled && device.supportsTorchStrength && device.maxTorchStrength >= 2) {
         await controller.enableTorchWithStrength(torchStrength(lampLevel, device.maxTorchStrength));
       } else {
         await controller.setTorchMode(torchEnabled || lampLevel ? 'on' : 'off');

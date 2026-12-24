@@ -12,5 +12,8 @@ export function changeFill(previous: FaceFill, level: number): FaceFill {
 }
 
 export function torchStrength(level: FaceFill['level'], max: number) {
-  return Math.max(1, Math.round(max * [0, .2, .45, .75][level]));
+  // CameraX uses integer steps. Reserve one distinct step per visible choice.
+  const steps = Math.max(1, Math.floor(max));
+  if (steps <= 3) return Math.min(level, steps);
+  return Math.round(steps * [0, .2, .45, .75][level]);
 }

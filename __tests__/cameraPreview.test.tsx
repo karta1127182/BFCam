@@ -95,3 +95,38 @@ test('iOS keeps photo output while changing filters and restores native preview 
     restorePlatform.restore();
   }
 });
+
+test('Android passes distinct LED levels to the controller without cycling the lamp', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  const controller = {
+    setTorchMode: jest.fn().mockResolvedValue(undefined),
+    enableTorchWithStrength: jest.fn().mockResolvedValue(undefined),
+  };
+  const props = {
+    device: {position: 'back', hasTorch: true, supportsTorchStrength: true, maxTorchStrength: 3},
+    previewRef: {current: {controller}}, zoom: {get: () => 1}, photoOutput: {}, pinchGesture: {},
+    onConfigured: jest.fn(), onStopped: jest.fn(), onError: jest.fn(), onZoomCapabilities: jest.fn(),
+    onLiveFacesDetected: jest.fn(), onLiveFaceDetectionError: jest.fn(), liveFaceDetectionEnabled: false,
+    isActive: true, torchEnabled: false,
+  } as unknown as React.ComponentProps<typeof CameraPreview>;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(async () => {renderer = create(<CameraPreview {...props} lampLevel={1} />);});
+    await act(async () => {
+      const camera = renderer!.root.findByType(Camera);
+      camera.props.onConfigured();
+      camera.props.onStarted();
+    });
+    for (const level of [2, 3, 1] as const) {
+      await act(async () => {renderer!.update(<CameraPreview {...props} lampLevel={level} />);});
+    }
+    expect(controller.enableTorchWithStrength.mock.calls.flat()).toEqual([1, 2, 3, 1]);
+    expect(controller.setTorchMode).not.toHaveBeenCalled();
+    await act(async () => {renderer!.update(<CameraPreview {...props} lampLevel={0} />);});
+    expect(controller.setTorchMode).toHaveBeenCalledWith('off');
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    platform.restore();
+  }
+});
