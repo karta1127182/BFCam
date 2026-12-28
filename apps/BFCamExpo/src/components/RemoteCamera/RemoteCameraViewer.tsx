@@ -156,7 +156,7 @@ function PreviewImage({frame, visible, wider, target, onLoad, onError}: {
 const emptySize = {width: 0, height: 0};
 const pairingPattern = /^bfcam-remote:\/\/(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}\/#[-_a-zA-Z0-9]{32}$/;
 
-function readFrame(jpeg: string, guides?: string, outline?: string, zoom?: number): Frame {
+function parseOverlay(guides?: string, outline?: string): Pick<Frame, 'guides' | 'outline'> {
   try {
     const guideData = JSON.parse(guides ?? '[]') as Guide[];
     const validGuides = Array.isArray(guideData) ? guideData.filter(guide => {
@@ -171,11 +171,11 @@ function readFrame(jpeg: string, guides?: string, outline?: string, zoom?: numbe
     const usable = pose && typeof pose.variant === 'string' &&
       [pose.x, pose.y, pose.width, pose.height, pose.rotation, pose.opacity].every(Number.isFinite) &&
       pose.width > 0 && pose.width <= 4 && pose.height > 0 && pose.height <= 4;
-    return {jpeg, zoom, guides: validGuides,
+    return {guides: validGuides,
       outline: usable ? {...pose, scale: pose.scale > 0 ? pose.scale : 1} : undefined,
     };
   } catch {
-    return {jpeg, zoom, guides: []};
+    return {guides: []};
   }
 }
 
@@ -286,7 +286,10 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     let next: ReturnType<typeof setTimeout>;
     // A paused camera still answers 204. Only a lost transport should expire.
     let deadline: ReturnType<typeof setTimeout> | undefined;
+    // Keep a single dropped frame responsive to shutter cancellation.
+    let failures = 0;
     const renew = () => {
+      failures = 0;
       clearTimeout(deadline);
       deadline = setTimeout(() => {
         if (!stopped) close();
@@ -300,6 +303,10 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     };
     stopUpdates.current = stop;
     let lens: string | undefined;
+    // Cache only the overlay, never the photo, frame zoom or camera state.
+    let overlay: ReturnType<typeof parseOverlay> | undefined;
+    let lastGuides: string | undefined;
+    let lastOutline: string | undefined;
     const stabilize = createRemoteGuidance();
     const queueFrame = (frame: Frame) => {
       const host = pairing ? currentCamera.current : undefined;
@@ -341,7 +348,12 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
           }
           if (response.status === 200 && response.jpeg) {
             renew();
-            queueFrame(readFrame(response.jpeg, response.guides, response.outline, response.frameZoom));
+            if (!overlay || lastGuides !== response.guides || lastOutline !== response.outline) {
+              lastGuides = response.guides;
+              lastOutline = response.outline;
+              overlay = parseOverlay(lastGuides, lastOutline);
+            }
+            queueFrame({...overlay, jpeg: response.jpeg, zoom: response.frameZoom});
             setStatus('已連線');
           } else if (response.status === 403) {
             close();
@@ -350,16 +362,19 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
             renew();
             setStatus('等候拍攝端取景');
           } else {
+            failures++;
             setStatus('拍攝端暫時無法提供取景');
           }
         }
       } catch {
         if (pairing && !stopped) {
+          failures++;
           setStatus('連線中斷，正在重試…');
         }
       } finally {
         const remoteInterval = fastZoom.current ? (pinching.current ? 33 : 60) : 85;
-        if (!stopped) next = setTimeout(update, Math.max(20, (pairing ? remoteInterval : 180) - (Date.now() - start)));
+        const retryMs = failures < 2 ? 0 : failures === 2 ? 160 : 200;
+        if (!stopped) next = setTimeout(update, retryMs || Math.max(20, (pairing ? remoteInterval : 180) - (Date.now() - start)));
       }
     };
     update();

@@ -838,3 +838,46 @@ test('recent shots use the paired transport, deduplicate receipts and leave the 
     vibrate.mockRestore();
   }
 });
+
+test('backs off failed frames, resumes normal cadence and reuses unchanged guides', async () => {
+  (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
+  jest.useFakeTimers();
+  const guides = '[{"type":"line","startX":0,"startY":0,"endX":1,"endY":1}]';
+  const parse = jest.spyOn(JSON, 'parse');
+  const requestRemote = jest.fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({status: 503})
+    .mockResolvedValueOnce({status: 200, jpeg: 'one', guides})
+    .mockResolvedValueOnce({status: 200, jpeg: 'two', guides})
+    .mockResolvedValueOnce({status: 200, jpeg: 'three', guides: '[]'});
+  const transport = {
+    scanFrame: jest.fn().mockResolvedValue('bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32)),
+    requestRemote,
+  };
+  let renderer: ReactTestRenderer | undefined;
+  const tick = (ms: number) => act(async () => {await jest.advanceTimersByTimeAsync(ms);});
+  try {
+    await act(async () => {
+      renderer = create(<OriginalCameraHarness session={createRemoteCameraSession()} transport={transport} sample={async () => 'scan'} />);
+    });
+    await act(async () => {
+      renderer!.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === '連接拍攝手機')!.props.onPress();
+    });
+    await tick(84);
+    expect(requestRemote).toHaveBeenCalledTimes(1);
+    await tick(160);
+    expect(requestRemote).toHaveBeenCalledTimes(2);
+    await tick(1);
+    expect(requestRemote).toHaveBeenCalledTimes(3);
+    await tick(85);
+    expect(requestRemote).toHaveBeenCalledTimes(4);
+    expect(parse.mock.calls.filter(([raw]) => raw === guides)).toHaveLength(1);
+    parse.mockClear();
+    await tick(85);
+    expect(parse).toHaveBeenCalledWith('[]');
+  } finally {
+    parse.mockRestore();
+    if (renderer) await act(async () => renderer!.unmount());
+    jest.useRealTimers();
+  }
+});

@@ -106,3 +106,19 @@ test('next remote pose stays in the current accessory group', () => {
   expect(next).not.toBe('ref-acc-glasses');
   expect(getReferencePose(next!)?.group).toBe('眼鏡');
 });
+
+test('distance resists threshold jitter and rejects contradictory group distances', () => {
+  const pose = selectablePoseCatalog.find(p => p.id === 'ref-travel-wave')!;
+  const box = {width: 360, height: 720, viewport: {width: 400, height: 800}, scale: 1, rotation: 0, centerX: 200, centerY: 400};
+  const square = (side: number) => ({width: side, height: side});
+  for (const measure of [poseDistance, iosDistance]) {
+    expect(measure(pose, box, [square(.112)])).toBe('closer');
+    expect(measure(pose, box, [square(.112)], 'good')).toBe('good');
+    expect(measure(pose, box, [square(.17)])).toBe('back');
+    expect(measure(pose, box, [square(.17)], 'good')).toBe('good');
+    const group = {...pose, id: 'group-three' as const};
+    expect(measure(group, box, [square(.14), square(.14), square(.14)])).toBe('good');
+    expect(measure(group, box, [square(.08), square(.14), square(.18)])).toBeUndefined();
+    expect(measure({...pose, id: 'ref-couple-bench-reading'}, box, [square(.2), square(.2)])).toBe('good');
+  }
+});
