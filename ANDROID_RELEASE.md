@@ -650,3 +650,14 @@ REL-001、REL-002、REL-003，相關 CAM-001、CAM-011、OVL-004、OVL-007。依
 - 建置與驗證。Release APK 與 AAB 已產出。APK 必要硬體清單和 69 一致，AAB 合併清單確認兩項相機功能皆非必要，含四款新輪廓。APK、AAB 簽章與 bundletool 檢查通過，AAB 上傳憑證與 69 相同。AAB SHA-256 為 `64ea3bcfa3523aa9595cca77f4424252c1127584fa64889a484a14586fba4609`。
 - 實機。I2501 從 70 覆蓋安裝至 71，核對版號與啟動成功，未逐款實拍驗收。
 - 商店。[Google Play 發布總覽](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 的 71（2.0.11）已列入「審查中的變更」。繁中與英文說明，既有指定地區 100% 推出。七種板型停止支援數皆為 0，70 的 131 款裝置警告已消失。送審尚不代表核准上架。
+
+## 2026-12-28 遠端連拍實機包 2.0.11（72）
+
+REL-001、REL-003，相關 CAM-011、OUT-001、PRO-001。macOS 改以本機 android/local.properties 指向 ~/Library/Android/sdk，避免暫存目錄清理造成缺檔。本機路徑不納入 Git。依 Google 官方套件清單驗證並安裝 NDK 27.1.12297006、CMake 3.22.1、Android 37.0 平台、Build Tools 36.0.0 與 37.0.0、Platform Tools。
+
+- 編譯與驗證。獨立 ARM64 編譯連結及 Gradle assembleRelease 通過。使用本機版本覆寫與 -PreactNativeArchitectures=arm64-v8a。APK 簽章與 71 一致，確認內含遠端儲存提示及原生 exportPhotoId。
+- 安裝與驗收。ADB 未列出 I2501，待覆蓋安裝及雙機連拍測試。未產出 AAB，未送審。
+
+## 2026-12-28 推薦倍率與遠端連拍 2.0.11（73）
+
+CAM-015、CAM-011，相關 REL-001、REL-003。Gradle assembleRelease 產出 arm64-v8a APK，簽章與 72 一致，確認包內有推薦倍率與遠端存檔。I2501 從 71 覆蓋安裝至 73，啟動及程序確認通過。推薦標示和遠端連拍實拍待驗。未產出 AAB，未送審。

@@ -1,4 +1,9 @@
 {
+  "已儲存至照片圖庫": ["Saved to Photos", "写真ライブラリに保存しました", "사진 보관함에 저장했습니다"],
+  "未儲存，請查看拍攝端": ["Not saved. Check the camera phone.", "未保存です。撮影側の端末を確認してください", "저장되지 않았습니다. 촬영 기기를 확인하세요"],
+  "已儲存至拍攝端相簿": ["Saved on the camera phone", "撮影側の端末に保存しました", "촬영 기기의 앨범에 저장했습니다"],
+  "照片已保留在修圖頁，請確認相簿權限與可用空間後再儲存。": ["Your photo is in the editor. Check photo permissions and free space, then save again.", "写真は編集画面に残っています。写真へのアクセス権と空き容量を確認してから、もう一度保存してください。", "사진이 편집 화면에 남아 있습니다. 사진 접근 권한과 여유 공간을 확인한 후 다시 저장하세요."],
+  "請使用信任的 Wi-Fi。另一支手機可掃碼取景及拍照，照片會自動存到這支手機的相簿。區網傳輸未加密。": ["Use trusted Wi-Fi. Another phone can scan the code to preview and take photos. Photos are saved automatically on this phone. Local network traffic is unencrypted.", "信頼できるWi-Fiを使用してください。別の端末でコードを読み取ると、プレビューと撮影ができます。写真はこの端末に自動保存されます。ローカル通信は暗号化されません。", "신뢰할 수 있는 Wi-Fi를 사용하세요. 다른 휴대폰에서 코드를 스캔해 미리 보고 촬영할 수 있습니다. 사진은 이 휴대폰 앨범에 자동 저장됩니다. 로컬 네트워크 통신은 암호화되지 않습니다."],
   "自動拍攝已取消。": ["Automatic capture canceled.", "自動撮影をキャンセルしました。", "자동 촬영이 취소되었습니다."],
   "男生樓梯錯步": ["Men · Staggered stance on stairs", "男性・階段で段違いに立つ", "남성 · 계단에 발을 엇갈려 서기"],
   "女生樓梯扶欄": ["Women · Stair rail pose", "女性・階段で手すりに手を添える", "여성 · 계단 난간 잡기"],

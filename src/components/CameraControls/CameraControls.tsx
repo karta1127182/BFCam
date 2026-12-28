@@ -805,7 +805,7 @@ export function CameraControls(
     </View>}
   </View>;
   const hasZoomControls = props.zoomOptions.length > 0 || !!props.onToggleUltraWide || !!props.onToggleTelephoto;
-  const zoomControls = hasZoomControls && <ZoomStrip {...props} />;
+  const zoomControls = hasZoomControls && <ZoomStrip {...props} recommendedPose={props.silhouetteVisible ? props.template.silhouette.variant : undefined} />;
   const remoteVideoAction = props.remoteControl && props.onVideoMode
     ? cameraAction('開始錄影', Video, props.onVideoMode, false,
       props.isCapturing || !props.cameraReady, true)

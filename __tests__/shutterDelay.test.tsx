@@ -37,6 +37,7 @@ test('remote cycles off, 3s, 10s, off and fires exactly once per request', async
       await advance(1);
     }
     expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledWith(true);
     expect(shutter.remaining).toBe(0);
   }
 });
@@ -61,7 +62,14 @@ test('viewer disconnect leaves the local countdown intact', async () => {
   await act(() => shutter.request(false));
   await act(async () => { shutter.cancelRemote(); });
   await advance(3000);
-  expect(capture).toHaveBeenCalledTimes(1);
+  expect(capture).toHaveBeenCalledWith(false);
+});
+
+test('remote shots never change the next local shutter destination', async () => {
+  await act(() => shutter.request(true));
+  await act(() => shutter.request(true));
+  await act(() => shutter.request(false));
+  expect(capture.mock.calls).toEqual([[true], [true], [false]]);
 });
 
 test('controls distinguish an older host from a supported host with delay off', () => {

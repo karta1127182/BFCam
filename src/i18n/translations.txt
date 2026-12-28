@@ -2181,3 +2181,8 @@ AE/AF 鎖定 · 點一下解除|AE/AF locked · Tap to unlock|AE/AFロック中 
 左腳在前踩穩，右腳在後，腳尖朝前、腳跟微抬。|Plant your left foot forward. Keep the right foot behind with toes forward and heel slightly lifted.|左足を前に置き、右足を後ろに引いてつま先を前に向け、かかとを少し浮かせます。|왼발을 앞에 딛고 오른발을 뒤로 빼서 발끝은 앞으로, 뒤꿈치는 살짝 드세요.
 手指輕勾肩旁的帽沿，手肘自然垂下。|Hook your fingers over the hood near your shoulder, elbow down.|肩の近くでフードの縁をつまみ、肘を下ろします。|어깨 옆 후드 끝을 살짝 잡고 팔꿈치를 내리세요.
 肩膀微轉，從肩上回望鏡頭。|Turn your shoulders slightly and look back over one shoulder.|肩を少し回し、肩越しにレンズを見ます。|어깨를 살짝 돌려 어깨너머로 카메라를 보세요.
+已儲存至照片圖庫|Saved to Photos|写真ライブラリに保存しました|사진 보관함에 저장했습니다
+未儲存，請查看拍攝端|Not saved. Check the camera phone.|未保存です。撮影側の端末を確認してください|저장되지 않았습니다. 촬영 기기를 확인하세요
+已儲存至拍攝端相簿|Saved on the camera phone|撮影側の端末に保存しました|촬영 기기의 앨범에 저장했습니다
+照片已保留在修圖頁，請確認相簿權限與可用空間後再儲存。|Your photo is in the editor. Check photo permissions and free space, then save again.|写真は編集画面に残っています。写真へのアクセス権と空き容量を確認してから、もう一度保存してください。|사진이 편집 화면에 남아 있습니다. 사진 접근 권한과 여유 공간을 확인한 후 다시 저장하세요.
+請使用信任的 Wi-Fi。另一支手機可掃碼取景及拍照，照片會自動存到這支手機的相簿。區網傳輸未加密。|Use trusted Wi-Fi. Another phone can scan the code to preview and take photos. Photos are saved automatically on this phone. Local network traffic is unencrypted.|信頼できるWi-Fiを使用してください。別の端末でコードを読み取ると、プレビューと撮影ができます。写真はこの端末に自動保存されます。ローカル通信は暗号化されません。|신뢰할 수 있는 Wi-Fi를 사용하세요. 다른 휴대폰에서 코드를 스캔해 미리 보고 촬영할 수 있습니다. 사진은 이 휴대폰 앨범에 자동 저장됩니다. 로컬 네트워크 통신은 암호화되지 않습니다.

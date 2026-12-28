@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 
-export function useShutterDelay(enabled: boolean, capture: () => Promise<void>) {
+export function useShutterDelay(enabled: boolean, capture: (remote: boolean) => Promise<void>) {
   const [seconds, setSeconds] = useState<0 | 3 | 10>(0);
   const [remaining, setRemaining] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -31,7 +31,7 @@ export function useShutterDelay(enabled: boolean, capture: () => Promise<void>) 
   const request = useCallback(async (remote: boolean) => {
     if (timer.current !== null) return cancel();
     if (!enabled) return;
-    if (!seconds) return latestCapture.current();
+    if (!seconds) return latestCapture.current(remote);
     fromRemote.current = remote;
     const deadline = Date.now() + seconds * 1000;
     setRemaining(seconds);
@@ -42,7 +42,7 @@ export function useShutterDelay(enabled: boolean, capture: () => Promise<void>) 
         return;
       }
       cancel();
-      return latestCapture.current();
+      return latestCapture.current(remote);
     }, 100);
   }, [cancel, enabled, seconds]);
 

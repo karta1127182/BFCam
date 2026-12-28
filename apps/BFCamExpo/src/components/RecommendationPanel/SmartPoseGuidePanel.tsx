@@ -1,3 +1,4 @@
+import {PoseZoom} from '../CameraControls/PoseZoom';
 import React from 'react';
 import {ScrollView, StyleSheet} from 'react-native';
 import type {SmartPoseGuide} from '../../hooks/useSmartPoseGuide';
@@ -64,7 +65,7 @@ export function SmartPoseGuidePanel({guide, onSelect, onBrowse}: {
             <View style={[styles.artwork, choice.mirror && styles.mirrored]}>
               <PoseThumbnail variant={choice.id} />
             </View>
-            <Text style={styles.text}>{choice.label}</Text>
+            <Text style={styles.text}>{choice.label}<PoseZoom id={choice.id} /></Text>
             <Text style={styles.detail}>{choice.reason}</Text>
           </Pressable>)}
         </ScrollView>

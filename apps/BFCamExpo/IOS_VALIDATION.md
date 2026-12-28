@@ -899,3 +899,11 @@ Apple 完成處理後有 90725 提醒，這次使用 iOS 26.5 SDK，2027 年 4 �
 REL-002、REL-003，相關 OVL-004、OVL-007。Release 封存與簽章驗證通過。App Store IPA 匯出成功，已核對 com.bfcam.expo、版號與四款新輪廓。iPhone 17 已覆蓋安裝並啟動，未逐款實拍驗收。
 
 重新登入 Xcode 後上傳成功，8 個第三方框架缺少 dSYM，未阻擋上傳。TestFlight 顯示 103 準備提交後，已將其綁定至 [1.0.8](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight)，使用繁中更新說明，沿用核准後自動向所有使用者發佈。Apple 回執「已提交 1 個項目」，尚未確認核准上架。
+
+## 2026-12-28 遠端連拍實機包 1.0.8（104）
+
+CAM-011、OUT-001、PRO-001，相關 REL-003。Xcode Release 封存與 codesign 驗證通過，核對版號、區網使用說明與 Hermes 遠端儲存提示。iPhone 17 未連線，devicectl 安裝回報 4016，待覆蓋安裝與雙機連拍驗收。未匯出 IPA，未送審。
+
+## 2026-12-28 推薦倍率與遠端連拍 1.0.8（105）
+
+CAM-015、CAM-011，相關 REL-003。Release 封存及簽章驗證通過，確認包內有推薦倍率與遠端存檔。iPhone 17 已覆蓋安裝，核對版本及啟動程序通過。推薦標示和遠端連拍實拍待驗。未匯出 IPA，未送審。

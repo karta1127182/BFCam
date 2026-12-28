@@ -464,7 +464,7 @@ export function CameraControls(
     }
   }, [landscapePhoto, landscapeToolsVisible]);
 
-  const zoomButtons = <ZoomStrip {...props} />;
+  const zoomButtons = <ZoomStrip {...props} recommendedPose={props.silhouetteVisible ? props.template.silhouette.variant : undefined} />;
 
   const toggleSmartComposition = () => {
     setPanel(null);

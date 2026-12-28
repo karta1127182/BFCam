@@ -1,3 +1,5 @@
+import {PoseZoomProvider} from '../../components/CameraControls/PoseZoom';
+import {saveRemotePhoto, useRemotePhotoStatus} from '../../hooks/useRemotePhoto';
 import {useSharedValue} from 'react-native-reanimated';
 import {changeFill, type FaceFill} from '../../utils/faceFill';
 import {coupleHalf} from '../../silhouettes/coupleHalf';
@@ -138,6 +140,8 @@ async function saveToBFCamAlbum(path: string) {
   }
 
   const asset = await Asset.create(toFileUri(path));
+  // The legacy picker returns a PHAsset local identifier without the URI scheme.
+  const photoId = 'library:asset:' + asset.id.replace(/^ph:\/\//, '');
   try {
     const targetAlbum = await Album.get('BFCam');
     if (targetAlbum) {
@@ -145,10 +149,10 @@ async function saveToBFCamAlbum(path: string) {
     } else {
       await Album.create('BFCam', [asset], true);
     }
-    return true;
+    return {photoId, addedToAlbum: true};
   } catch {
     // Photos already committed the asset. Retrying the export would create a duplicate.
-    return false;
+    return {photoId, addedToAlbum: false};
   }
 }
 
@@ -469,6 +473,7 @@ export function CameraScreen() {
   const registerOutlinePlacement = useCallback((reader: OutlinePlacementReader | null) => {
     outlinePlacementReader.current = reader;
   }, []);
+  const remoteCountdown = useRef(false);
   const autoCountdown = useRef(false);
   const autoCapturePaused = useRef(false);
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -476,6 +481,7 @@ export function CameraScreen() {
   const clearCountdown = useCallback(() => {
     if (countdownTimer.current) clearInterval(countdownTimer.current);
     countdownTimer.current = null;
+    remoteCountdown.current = false;
     autoCountdown.current = false;
     setCountdown(0);
   }, []);
@@ -1381,13 +1387,19 @@ export function CameraScreen() {
   /**
    * 拍照
    */
-  const capture = useCallback(async () => {
+  const [remotePhoto, setRemotePhoto] = useRemotePhotoStatus();
+  const capture = useCallback(async (fromRemote = false) => {
     if (!readyRef.current || captureLock.current) {
       return;
     }
 
+    if (fromRemote && !requireAccess()) {
+      setRemotePhoto('failed');
+      return;
+    }
     captureLock.current = true;
     const captureFilter = shutterFilter.current;
+    if (fromRemote) setRemotePhoto('saving');
     photoAccess.current.usedSmartComposition = smartCompositionActive;
     setIsCapturing(true);
     Vibration.vibrate(12);
@@ -1409,8 +1421,25 @@ export function CameraScreen() {
         throw new Error('相機尚未準備完成，請稍後再試。');
       }
 
-      try {await openEditor(photo.uri, 'camera', captureFilter);} finally {deleteTemporaryPhoto(photo.uri);}
+      if (fromRemote) {
+        try {
+          const {addedToAlbum, recorded} = await saveRemotePhoto(photo.uri, captureFilter, saveToBFCamAlbum, recordExport, deleteTemporaryPhoto);
+          deleteTemporaryPhoto(photo.uri);
+          setRemotePhoto(addedToAlbum ? 'saved' : 'library');
+          if (!recorded) Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再輸出照片。');
+          return;
+        } catch {
+          setRemotePhoto('failed');
+          Alert.alert('無法儲存', '照片已保留在修圖頁，請確認相簿權限與可用空間後再儲存。');
+        }
+      }
+      try {
+        await openEditor(photo.uri, 'camera', captureFilter);
+      } finally {
+        deleteTemporaryPhoto(photo.uri);
+      }
     } catch (error) {
+      if (fromRemote) setRemotePhoto('failed');
       Alert.alert(
         '無法拍照',
         friendlyCameraError(error, '請稍後再試。'),
@@ -1419,12 +1448,12 @@ export function CameraScreen() {
       captureLock.current = false;
       setIsCapturing(false);
     }
-  }, [openEditor, shutterOpacity, smartCompositionActive]);
+  }, [openEditor, shutterOpacity, smartCompositionActive, recordExport, requireAccess, setRemotePhoto]);
 
   /**
    * 儲存編輯完成照片
    */
-  const requestCapture = useCallback((automatic = false) => {
+  const requestCapture = useCallback((automatic = false, fromRemote = false) => {
     if (countdownTimer.current) {
       if (!automatic) {
         if (autoCountdown.current) {
@@ -1440,9 +1469,10 @@ export function CameraScreen() {
     if (!readyRef.current || captureLock.current) return;
     const delay = automatic && isIOS ? 3 : captureDelaySeconds;
     if (!delay) {
-      void capture();
+      void capture(fromRemote);
       return;
     }
+    remoteCountdown.current = fromRemote;
     autoCountdown.current = automatic;
     let displayed: number = delay;
     const deadline = Date.now() + delay * 1000;
@@ -1476,7 +1506,7 @@ export function CameraScreen() {
       clearCountdown();
       if (decision === 'capture') {
         if (automatic && isIOS) setAutoCaptureEnabled(false);
-        void capture();
+        void capture(fromRemote);
       }
     }, 100);
   }, [capture, captureDelaySeconds, clearCountdown, isIOS, trackingGuidance]);
@@ -1495,7 +1525,7 @@ export function CameraScreen() {
       output = await saveEditedPhoto(pendingPhotoPath, edit, geometry, retouch, options, {onProgress: setExportProgress, signal: exportAbort.current.signal});
       if (exportAbort.current.signal.aborted) throw new Error('已取消輸出');
       if (operation === 'save') {
-        const addedToAlbum = await saveToBFCamAlbum(output);
+        const {addedToAlbum} = await saveToBFCamAlbum(output);
         const recorded = await recordExport(photoId).then(() => true, () => false);
         await clearEditorDraft().catch(() => undefined);
         removeEditorFile(pendingPhotoPath); removeEditorFile(preparedImage?.previewPath);
@@ -1777,11 +1807,12 @@ export function CameraScreen() {
   }, [video.state]);
 
   const stopRemotePreview = useCallback(() => {
+    if (remoteCountdown.current) clearCountdown();
     if (!smartCompositionActive) stopCoachingPose();
-  }, [smartCompositionActive, stopCoachingPose]);
+  }, [clearCountdown, smartCompositionActive, stopCoachingPose]);
 
   const captureRemotely = useCallback(async () => {
-    requestCapture(false);
+    requestCapture(false, true);
   }, [requestCapture]);
 
   /**
@@ -1812,7 +1843,7 @@ export function CameraScreen() {
       saveLabel={sourceKind === 'camera' ? '儲存' : '另存副本'}
       saving={isSavingEdit}
       sharing={isSharingEdit}
-      initialFilterIndex={capturedFilter?.index ?? filterIndex}
+      initialFilterIndex={sourceKind === 'library' ? 0 : capturedFilter?.index ?? filterIndex}
       initialFilterStrength={capturedFilter?.strength ?? filterStrength}
       onCancel={() => {
         if (exportLock.current) return;
@@ -2198,6 +2229,9 @@ export function CameraScreen() {
   const remoteCapturePaused = !appActive || Boolean(editor || libraryVisible || onboardingVisible || premium.plansVisible);
   const samplePausedPreview = async () => null;
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
+    <PoseZoomProvider options={remoteOverrides?.zoomOptions ?? zoomOptions}
+      factor={remoteOverrides?.zoomDisplayFactor ?? zoomDisplayFactor} remote={!!remoteOverrides}
+      ultraWide={!!(remoteOverrides ? remoteOverrides.onToggleUltraWide : toggleUltraWide)}>
     <View style={styles.container}>
       <View pointerEvents="box-none" style={videoMode
         ? [styles.videoViewfinder, {top: headerBottom, bottom: videoDockBottom, left: insets.left, right: insets.right}]
@@ -2412,6 +2446,12 @@ export function CameraScreen() {
           {text: '取消', style: 'cancel'}, {text: '捨棄', style: 'destructive', onPress: () => {video.discard(); setVideoSavedNotice('');}},
         ])}><Text style={styles.proLabel}>捨棄</Text></Pressable>
       </View>}
+      {(remotePhoto === 'saved' || remotePhoto === 'library') && (
+        <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.videoSavedNotice, {top: photoHintTop + 8}]}>
+          <Check size={17} color="#E8CC94" />
+          <Text style={styles.proLabel}>{remotePhoto === 'saved' ? '已儲存至 BFCam 相簿' : '已儲存至照片圖庫'}</Text>
+        </View>
+      )}
       {!videoMode && video.state !== 'saveFailed' && videoSavedNotice.length > 0 && (
         <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.videoSavedNotice, {top: photoHintTop + 8}]}>
           {videoSavedNotice !== '影片未儲存' && <Check size={17} color="#E8CC94" />}
@@ -2648,6 +2688,7 @@ export function CameraScreen() {
       />}
       {premiumPanel}
     </View>
+    </PoseZoomProvider>
   );
 
   return (
@@ -2657,6 +2698,7 @@ export function CameraScreen() {
       guides={photoGuidesVisible ? template.guides : []}
       readOutline={readRemoteOutline}
       cameraState={{
+        remotePhoto,
         edge: showEdgeGuide && !remoteCapturePaused ? {
           alignment: displayAlignment ?? null, brightness: lineGuide.brightness,
           score: smartGuideOnly ? undefined : displayScore?.total ?? null,

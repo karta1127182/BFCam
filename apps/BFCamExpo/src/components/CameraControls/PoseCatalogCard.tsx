@@ -1,3 +1,4 @@
+import {PoseZoom} from './PoseZoom';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 import {Check, Star} from 'lucide-react-native';
@@ -26,6 +27,7 @@ export function PoseCatalogCard({name, variant, compact, artworkHeight = compact
         onPress={onSelect} onLongPress={onToggleFavorite} style={({pressed}) => [styles.select, compact && styles.sideBySide, pressed && styles.pressed]}>
         <View style={[styles.artwork, compact && styles.sideArt, {height: artworkHeight}]} pointerEvents="none">
           <PoseThumbnail variant={variant} selected={selected} />
+          <PoseZoom id={variant} badge />
         </View>
         <View style={[styles.caption, compact && styles.sideCaption]}>
           <Text style={[styles.name, compact && styles.sideName, selected && styles.selectedName]} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={.88}>{name}</Text>

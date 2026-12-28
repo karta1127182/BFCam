@@ -1,3 +1,4 @@
+import {PoseZoom} from '../CameraControls/PoseZoom';
 import {CameraPanelTransition, useCameraPanelLayout} from './CameraPanelTransition';
 import React, {useState} from 'react';
 import {StyleSheet} from 'react-native';
@@ -57,7 +58,7 @@ export function ScenarioPanel({landscape, activeScenarioId, activePose, onApplyP
             style={({pressed}) => [styles.poseCard, landscape && styles.landscapeCard,
               selected && styles.selected, pressed && styles.pressed]}>
             <View pointerEvents="none" style={styles.posePreview}><PoseDrawing variant={pose.id} /></View>
-            <Text numberOfLines={2} style={styles.name}>{pose.name}</Text>
+            <Text numberOfLines={2} style={styles.name}>{pose.name}<PoseZoom id={pose.id} /></Text>
             {selected && <Check size={14} color={colors.primarySoft} />}
           </Pressable>;
         })}

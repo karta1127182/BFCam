@@ -118,7 +118,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     const attempt = {confirmed: false};
     openAttempt.current = attempt;
     const current = generation.current;
-    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。另一支手機可用 BFCam 掃碼觀看取景及拍照，區網傳輸未加密。', [
+    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。另一支手機可掃碼取景及拍照，照片會自動存到這支手機的相簿。區網傳輸未加密。', [
       {text: '取消', style: 'cancel', onPress: () => {
         if (openAttempt.current === attempt && !attempt.confirmed) openAttempt.current = null;
       }},

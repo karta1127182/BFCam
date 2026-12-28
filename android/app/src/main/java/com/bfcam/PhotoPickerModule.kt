@@ -137,19 +137,33 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
     }
   }
 
+  private fun libraryPhotoId(input: java.io.InputStream): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+      val size = input.read(buffer)
+      if (size < 0) break
+      digest.update(buffer, 0, size)
+    }
+    return "library:sha256:" + digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+  }
+
+  @ReactMethod
+  fun exportPhotoId(path: String, promise: Promise) {
+    executor.execute {
+      try {
+        val file = File(path.removePrefix("file://"))
+        promise.resolve(file.inputStream().use { libraryPhotoId(it) })
+      } catch (error: Exception) {
+        promise.reject("PHOTO_ID_FAILED", error)
+      }
+    }
+  }
+
   private fun preparePhoto(uri: Uri, promise: Promise) {
     var output: File? = null
     try {
-      val digest = MessageDigest.getInstance("SHA-256")
-      checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-          val size = input.read(buffer)
-          if (size < 0) break
-          digest.update(buffer, 0, size)
-        }
-      }
-      val photoId = "library:sha256:" + digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+      val photoId = checkNotNull(context.contentResolver.openInputStream(uri)).use { libraryPhotoId(it) }
       val bitmap = decode(uri)
       try {
         output = File.createTempFile(FILE_PREFIX, ".jpg", context.cacheDir)

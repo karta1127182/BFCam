@@ -195,7 +195,7 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
   const pairing = 'bfcam-remote://192.168.1.10:30000/#' + 'a'.repeat(32);
   const cameraState = {
     faceFill: {enabled: true, level: 2}, lamp: {enabled: false, level: 1}, lampAdjustable: true, lampTwoLevels: true,
-    remoteVideo: 'available',
+    remoteVideo: 'available', remotePhoto: '',
     template: 'centered', templateIds: ['centered', 'diagonal'], facing: 'back',
     zoom: 1, minZoom: 1, maxZoom: 6, zoomOptions: [1, 2, 3], ultraWide: true, telephoto: true, focusSupported: true,
   };
@@ -259,6 +259,17 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
     expect(focusButton()).toBeUndefined();
     await act(async () => controls().onRotateSilhouette(-15));
     await act(async () => controls().onCapture());
+    cameraState.remotePhoto = 'saving';
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(controls().isCapturing).toBe(true);
+    await act(async () => controls().onCapture());
+    expect(transport.requestRemote.mock.calls.filter(([, action]) => action === 'shutter')).toHaveLength(1);
+    cameraState.remotePhoto = 'saved';
+    await act(async () => jest.advanceTimersByTimeAsync(85));
+    expect(controls().isCapturing).toBe(false);
+    expect(renderer!.root.findAllByType(Text).some(node => node.props.children === '已儲存至拍攝端相簿')).toBe(true);
+    await act(async () => controls().onCapture());
+    cameraState.remotePhoto = '';
     expect(controls().onLongPressShutter).toBeUndefined();
     await act(async () => controls().onVideoMode());
     cameraState.remoteVideo = 'recording';
@@ -268,7 +279,7 @@ test('sends focus, composition, lens, zoom, shutter and recording commands to th
     expect(transport.requestRemote.mock.calls.filter(([, action]) => action !== 'frame')).toEqual([
       [pairing, 'fill/3'], [pairing, 'fill/0'], [pairing, 'lamp/2'], [pairing, 'lamp/0'],
       [pairing, 'focus/0.25/0.75'], [pairing, 'flip'], [pairing, 'ultrawide'], [pairing, 'telephoto'], [pairing, 'zoom/5'], [pairing, 'zoom/2'],
-      [pairing, 'template/diagonal'], [pairing, 'rotate-left'], [pairing, 'shutter'],
+      [pairing, 'template/diagonal'], [pairing, 'rotate-left'], [pairing, 'shutter'], [pairing, 'shutter'],
       [pairing, 'video-start'], [pairing, 'video-stop'],
     ]);
     await press('中斷遠端拍攝');

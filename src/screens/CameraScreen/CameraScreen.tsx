@@ -1,3 +1,5 @@
+import {PoseZoomProvider} from '../../components/CameraControls/PoseZoom';
+import {saveRemotePhoto, useRemotePhotoStatus} from '../../hooks/useRemotePhoto';
 import {useSharedValue} from 'react-native-reanimated';
 import {changeFill, type FaceFill} from '../../utils/faceFill';
 import {coupleHalf} from '../../silhouettes/coupleHalf';
@@ -412,7 +414,7 @@ export function CameraScreen() {
   const [importedPhotoPath, setImportedPhotoPath] = useState<string | null>(null);
   const photoPicker = Platform.OS === 'android' ? NativeModules.BFCamPhotoPicker as
     {pickPhoto(): Promise<{path: string; photoId: string} | string | null>; removePhoto(path: string): void;
-      removeExportedPhoto?(path: string): void; saveExportedPhoto?(path: string): Promise<void>} | undefined : undefined;
+      removeExportedPhoto?(path: string): void; saveExportedPhoto?(path: string): Promise<void>; exportPhotoId(path: string): Promise<string>} | undefined : undefined;
   const removeTemporaryJpeg = useCallback((path: string) => {
     try { photoPicker?.removeExportedPhoto?.(path); }
     catch { /* Cache cleanup must not change the operation result. */ }
@@ -421,6 +423,19 @@ export function CameraScreen() {
     if (!importedPhotoPath) return;
     return () => photoPicker?.removePhoto(importedPhotoPath);
   }, [importedPhotoPath, photoPicker]);
+  const publishPhoto = useCallback(async (path: string) => {
+    if (Platform.OS === 'android' && Platform.Version >= 29 && photoPicker?.saveExportedPhoto) {
+      await photoPicker.saveExportedPhoto(path);
+    } else {
+      await CameraRoll.saveAsset(path.startsWith('file://') ? path : `file://${path}`, {type: 'photo', album: 'BFCam'});
+    }
+  }, [photoPicker]);
+  const publishRemotePhoto = useCallback(async (path: string) => {
+    if (!photoPicker) throw new Error('無法儲存');
+    const photoId = await photoPicker.exportPhotoId(path);
+    await publishPhoto(path);
+    return {photoId, addedToAlbum: true};
+  }, [photoPicker, publishPhoto]);
   const closePhotoEditor = useCallback(() => {
     if (pendingPhotoPath && !importedPhotoPath) removeTemporaryJpeg(pendingPhotoPath);
     importedPhotoIdentity.current = null;
@@ -1072,13 +1087,18 @@ export function CameraScreen() {
   /**
    * 拍照
    */
-  const capture = useCallback(async () => {
-    if (smartCompositionActive && !requireAccess()) return;
+  const [remotePhoto, setRemotePhoto] = useRemotePhotoStatus();
+  const capture = useCallback(async (fromRemote = false) => {
+    if ((fromRemote || smartCompositionActive) && !requireAccess()) {
+      if (fromRemote) setRemotePhoto('failed');
+      return;
+    }
     if (!readyRef.current || captureLock.current) {
       return;
     }
 
     const captureFilter = shutterFilter.current;
+    if (fromRemote) setRemotePhoto('saving');
     clearAutoCountdown();
     captureLock.current = true;
     setIsCapturing(true);
@@ -1105,6 +1125,7 @@ export function CameraScreen() {
       }
 
       if (!readyRef.current) {
+        if (fromRemote) setRemotePhoto('failed');
         return;
       }
 
@@ -1120,21 +1141,34 @@ export function CameraScreen() {
           {},
         );
 
+      let path: string;
       try {
-        const oriented =
-          await photo.toImageAsync();
-
+        const oriented = await photo.toImageAsync();
         try {
-          const path = await oriented.saveToTemporaryFileAsync('jpg', 100);
-          setCapturedFilter(captureFilter);
-          setPendingPhotoPath(path);
+          path = await oriented.saveToTemporaryFileAsync('jpg', 100);
         } finally {
           oriented.dispose();
         }
       } finally {
         photo.dispose();
       }
+      if (fromRemote) {
+        try {
+          const {recorded} = await saveRemotePhoto(path, captureFilter, publishRemotePhoto, recordExport, removeTemporaryJpeg);
+          removeTemporaryJpeg(path);
+          setRemotePhoto('saved');
+          if (!recorded) Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再輸出照片。');
+          return;
+        } catch {
+          // Keep the original available for a manual retry in the editor.
+          setRemotePhoto('failed');
+          Alert.alert('無法儲存', '照片已保留在修圖頁，請確認相簿權限與可用空間後再儲存。');
+        }
+      }
+      setCapturedFilter(captureFilter);
+      setPendingPhotoPath(path);
     } catch (error) {
+      if (fromRemote) setRemotePhoto('failed');
       if (recoverCaptureError(error)) return;
       Alert.alert(
         '無法拍照',
@@ -1148,6 +1182,7 @@ export function CameraScreen() {
     clearAutoCountdown,
     smartCompositionActive,
     requireAccess,
+    publishRemotePhoto, recordExport, removeTemporaryJpeg, setRemotePhoto,
     device?.hasFlash,
     flashEnabled,
     photoOutput,
@@ -1332,11 +1367,7 @@ export function CameraScreen() {
             options,
           );
 
-        if (Platform.OS === 'android' && Platform.Version >= 29 && photoPicker?.saveExportedPhoto) {
-          await photoPicker.saveExportedPhoto(outputPath);
-        } else {
-          await CameraRoll.saveAsset(`file://${outputPath}`, {type: 'photo', album: 'BFCam'});
-        }
+        await publishPhoto(outputPath);
 
         let trialRecordFailed = false;
         try { await recordExport(photoId); }
@@ -1358,7 +1389,7 @@ export function CameraScreen() {
         setIsSavingEdit(false);
       }
     },
-    [closePhotoEditor, isSavingEdit, pendingPhotoPath, photoPicker, removeTemporaryJpeg, requireAccess, recordExport],
+    [closePhotoEditor, isSavingEdit, pendingPhotoPath, publishPhoto, removeTemporaryJpeg, requireAccess, recordExport],
   );
 
   /**
@@ -2085,6 +2116,9 @@ export function CameraScreen() {
     (landscapePhoto ? Math.max(insets.bottom, 12) : 0) + (showFilms ? filmRowSpace : 0),
   );
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
+    <PoseZoomProvider options={remoteOverrides?.zoomOptions ?? zoomOptions}
+      factor={remoteOverrides?.zoomDisplayFactor ?? zoomDisplayFactor} remote={!!remoteOverrides}
+      ultraWide={!!(remoteOverrides ? remoteOverrides.onToggleUltraWide : toggleUltraWide)}>
     <View style={styles.container}>
       <FirstLaunchGuide requested={guideRequested} onDismiss={() => setGuideRequested(false)} />
       {!inlineTrial && <View onLayout={event => setBannerHeight(event.nativeEvent.layout.height)}>
@@ -2279,7 +2313,7 @@ export function CameraScreen() {
         </View>
       </View>
 
-      {!!saveNotice && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}>
+      {(!!saveNotice || remotePhoto === 'saved') && <View pointerEvents="none" accessibilityLiveRegion="polite" style={[styles.saveNotice, {top: bannerHeight + 24}]}>
         <Check size={18} color={colors.success} /><Text style={styles.saveNoticeText}>已儲存至 BFCam 相簿</Text>
       </View>}
       {video.state === 'saveFailed' && <View style={[styles.saveNotice, styles.saveFailure, {top: bannerHeight + 24}]}>
@@ -2536,6 +2570,7 @@ export function CameraScreen() {
         {...remoteOverrides}
       />}
     </View>
+    </PoseZoomProvider>
   );
 
   return (
@@ -2546,6 +2581,7 @@ export function CameraScreen() {
       readOutline={readRemoteOutline}
       onViewerLost={shutterDelay.cancelRemote}
       cameraState={{
+        remotePhoto,
         delay: shutterDelay.seconds,
         edge: showEdgeGuide && !remoteCapturePaused ? {
           alignment: displayAlignment ?? null, brightness: lineGuide.brightness,
@@ -2677,7 +2713,10 @@ export function CameraScreen() {
       }}
       sample={remoteCapturePaused ? samplePausedPreview : sampleRemoteHostPreview}
       capture={async () => {
-        if (!remoteCapturePaused && !videoMode) await requestPhoto(true);
+        // Keep polling the session while the capture lock protects the album write.
+        if (!remoteCapturePaused && !videoMode) {
+          requestPhoto(true).catch(() => setRemotePhoto('failed'));
+        }
       }}
     >
       {remoteAction => <>

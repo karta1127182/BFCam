@@ -39,6 +39,7 @@ export type RemoteCameraState = {
   templateIds: string[];
   zoom: number;
   fastZoom?: boolean;
+  remotePhoto?: import('../../hooks/useRemotePhoto').RemotePhotoStatus;
   autoShutter?: boolean;
   autoShutterPriority?: boolean;
   autoShutterAcknowledgement?: {id: string; cancelled: boolean};
@@ -366,7 +367,11 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   }, [pairing, visibleId]);
   const previewReady = status === '已連線' && visibleId !== undefined && visibleId !== staleId;
   const displayStatus = status === '已連線' && !previewReady ? '等候拍攝端取景' : status;
-  const idle = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording';
+  const savingPhoto = camera?.remotePhoto === 'saving';
+  const photoFeedback = savingPhoto ? '儲存中…'
+    : camera?.remotePhoto === 'failed' ? '未儲存，請查看拍攝端'
+    : camera?.remotePhoto === 'saved' || camera?.remotePhoto === 'library' ? '已儲存至拍攝端相簿' : undefined;
+  const idle = !savingPhoto && !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording';
   const canSend = idle && previewReady;
   const canRecommend = idle && !!camera?.recommendation && displayStatus === '等候拍攝端取景';
   const canStopVideo = !sending && camera?.remoteVideo === 'recording' &&
@@ -630,9 +635,9 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   useLayoutEffect(() => {
     session.publishControls(pairing ? {
       camera, outlineMirrored, ready: controlsReady,
-      busy: sending, autoShutterReady: canSetAutoShutter, adjusting, toggleAdjustment, send,
+      busy: sending || savingPhoto, autoShutterReady: canSetAutoShutter, adjusting, toggleAdjustment, send,
     } : null);
-  }, [session, pairing, camera, outlineMirrored, controlsReady, sending, canSetAutoShutter, adjusting, toggleAdjustment, send]);
+  }, [session, pairing, camera, outlineMirrored, controlsReady, sending, savingPhoto, canSetAutoShutter, adjusting, toggleAdjustment, send]);
 
   useLayoutEffect(() => {
     session.publishPreview(pairing ? <View style={StyleSheet.absoluteFill}>
@@ -643,7 +648,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       {(pendingCancel || cancelMessage) && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">
         {pendingCancel ? '取消中…' : cancelMessage}
       </Text>}
-      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && (commandError || displayStatus !== '已連線') && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{connected && commandError ? commandError : displayStatus}</Text>}
+      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && (commandError || photoFeedback || displayStatus !== '已連線') && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{connected ? commandError || photoFeedback || displayStatus : displayStatus}</Text>}
     </View> : null);
   });
   useLayoutEffect(() => () => {
