@@ -48,6 +48,7 @@ import type {CompositionTemplate} from '../../types/composition';
 import {colors} from '../../theme';
 
 type Props = {
+  coaching?: React.ReactNode;
   distance?: import('../../hooks/usePoseDistance').Distance;
   remoteControl?: boolean;
   landscape?: {
@@ -933,6 +934,12 @@ export function CameraControls(
           left: insets.left + 14, right: insets.right + 14}]}>
           {zoomControls}
         </View>}
+      {/* Keep coaching in the controls hit-test layer, above the preview gestures. */}
+      {props.coaching && <View pointerEvents="box-none"
+        style={[styles.coachingLayer, {bottom: dockHeight, left: insets.left, right: insets.right},
+          (!!panel || adjustingOutline || !!props.cameraError) && styles.hiddenCoaching]}>
+        {props.coaching}
+      </View>}
       {/* 上方提示 */}
       {(!!props.cameraError || !props.cameraReady) && <View
         pointerEvents={props.cameraError ? 'auto' : 'none'}
@@ -1150,6 +1157,8 @@ export function CameraControls(
 
 const styles =
   StyleSheet.create({
+    coachingLayer: {position: 'absolute', top: 0},
+    hiddenCoaching: {display: 'none'},
     portraitAndroidControls: {zIndex: 3},
     portraitAndroidTabs: {marginHorizontal: 12, marginVertical: 4, paddingHorizontal: 4, paddingVertical: 4,
       borderRadius: 16, backgroundColor: colors.card},

@@ -79,10 +79,10 @@ export function LibraryPicker({visible, onClose, onPick}: {
   }
 
   const openSettings = () => {
-    void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));
+    Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));
   };
 
-  return <Modal visible={visible} onShow={() => {void load(true);}}
+  return <Modal visible={visible} onShow={() => {load(true);}}
     onRequestClose={close} animationType="slide">
     <SafeAreaProvider>
       <SafeAreaView style={styles.library}>
@@ -101,7 +101,7 @@ export function LibraryPicker({visible, onClose, onPick}: {
               <Pressable accessibilityRole="button" style={styles.button} onPress={openSettings}>
                 <Text style={styles.action}>開啟系統設定</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" style={styles.button} onPress={() => {void load(true);}}>
+              <Pressable accessibilityRole="button" style={styles.button} onPress={() => {load(true);}}>
                 <Text style={styles.action}>重試</Text>
               </Pressable>
             </View> : undefined}
@@ -115,20 +115,20 @@ export function LibraryPicker({visible, onClose, onPick}: {
               <Text accessibilityLiveRegion="polite" style={styles.body}>
                 {problem === 'permission' ? '需要相簿權限；也可只授權選取的照片。' : '無法開啟相簿'}
               </Text>
-              <Pressable accessibilityRole="button" onPress={() => {void load(!cursor);}} style={styles.button}>
+              <Pressable accessibilityRole="button" onPress={() => {load(!cursor);}} style={styles.button}>
                 <Text style={styles.action}>重試</Text>
               </Pressable>
               {problem === 'permission' && <Pressable accessibilityRole="button" style={styles.button}
                 onPress={openSettings}>
                 <Text style={styles.action}>開啟系統設定</Text>
               </Pressable>}
-            </> : cursor ? <Pressable accessibilityRole="button" onPress={() => {void load(false);}} style={styles.button}>
+            </> : cursor ? <Pressable accessibilityRole="button" onPress={() => {load(false);}} style={styles.button}>
               <Text style={styles.action}>載入更多照片</Text>
             </Pressable> : null}
           </View>}
           renderItem={({item}) => <Pressable accessibilityRole="button"
             accessibilityLabel={item.filename} accessibilityHint="選擇照片 · 編輯後另存副本"
-            disabled={Boolean(busy)} style={styles.thumbnail} onPress={() => {void pick(item);}}>
+            disabled={Boolean(busy)} style={styles.thumbnail} onPress={() => {pick(item);}}>
             <Image source={{uri: item.uri}} style={styles.image} contentFit="cover" />
           </Pressable>}
         />

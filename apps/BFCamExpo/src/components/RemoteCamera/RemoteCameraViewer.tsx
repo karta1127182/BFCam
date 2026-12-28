@@ -531,10 +531,10 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     queuedZoom.current = null;
   }, [camera?.facing]);
   const lastZoomDispatchAt = useRef(0);
-  const sendPinchZoom = useCallback(async (scale: number, final: boolean) => {
+  const sendPinchZoom = useCallback(async (pinchScale: number, final: boolean) => {
     const start = zoomStart.current;
-    if (!start || connectionEpoch.current !== start.epoch || zoomEpoch.current !== start.zoomEpoch || !Number.isFinite(scale) || scale <= 0) return;
-    const factor = Math.min(start.maximum, Math.max(start.minimum, start.factor * scale));
+    if (!start || connectionEpoch.current !== start.epoch || zoomEpoch.current !== start.zoomEpoch || !Number.isFinite(pinchScale) || pinchScale <= 0) return;
+    const factor = Math.min(start.maximum, Math.max(start.minimum, start.factor * pinchScale));
     previewTarget.set(factor);
     if (!final && Math.abs(factor - start.latest) < 0.01) return;
     if (final && start.latest === start.factor && factor === start.factor) return;
@@ -633,8 +633,8 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     {[preview.wider, preview.visible, preview.pending].map(candidate => candidate &&
       <PreviewImage key={candidate.id} frame={candidate} visible={preview.visible} wider={preview.wider}
         target={previewTarget}
-        onLoad={source => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
-          ? promoteFrame(currentPreview, {...candidate, source}) : currentPreview)}
+        onLoad={loadedSource => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
+          ? promoteFrame(currentPreview, {...candidate, source: loadedSource}) : currentPreview)}
         onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
           ? {...currentPreview, pending: undefined} : currentPreview)} />)}
   </View>

@@ -820,7 +820,7 @@ Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。|Pro includes
 下方安全空間不足，人物往上一點。|Leave room below. Move the person higher in the frame.|下に余白を。人物を少し上へ。|아래쪽 여백이 부족해요. 인물을 화면 위로 옮겨 주세요.
 光線|Light|光|조명
 光線適合拍攝|Lighting looks good.|撮影に適した明るさです。|촬영하기 좋은 빛이에요.
-此相機模式暫不支援光線引導|Lighting guidance is unavailable in this mode.|このモードでは光のヒントを利用できません。|이 모드에서는 조명 안내를 사용할 수 없어요.
+光線分析暫停，稍後自動重試|Lighting analysis paused. Retrying shortly.|光の分析を一時停止しました。まもなく再試行します。|조명 분석이 일시 중지됐어요. 잠시 후 다시 시도합니다.
 提示會顯示在取景畫面上方。點選人臉可指定主角，長按光線可切換模式。|Tips appear above the preview. Tap a face to select it or hold Light to switch modes.|画面上部にヒントが出ます。顔をタップして選択し、光を長押ししてモードを切り替えます。|화면 위에 팁이 표시돼요. 얼굴을 눌러 선택하거나 조명을 길게 눌러 모드를 바꾸세요.
 長按選擇光線提示模式|Hold to choose lighting mode|長押しで光のモードを選択|길게 눌러 조명 모드 선택
 目前只提示全畫面曝光問題。|Only scene exposure warnings are shown.|画面全体の露出警告のみ表示します。|화면 전체의 노출 경고만 표시해요.

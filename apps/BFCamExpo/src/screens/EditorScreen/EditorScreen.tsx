@@ -115,7 +115,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       return;
     }
     let active = true;
-    void Skia.Data.fromURI(`file://${path}`).then(data => {
+    Skia.Data.fromURI(`file://${path}`).then(data => {
       if (!active) return;
       const decoded = Skia.Image.MakeImageFromEncoded(data);
       if (decoded) setLoadedOriginal({path, image: decoded});
@@ -279,7 +279,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     };
   }, [previewMapping, retouchFaces]);
   useEffect(() => () => {
-    [...brushProtection.skin, ...brushProtection.eyes].forEach(path => path.dispose());
+    [...brushProtection.skin, ...brushProtection.eyes].forEach(eyePath => eyePath.dispose());
     brushProtection.brightEyes?.dispose();
     brushProtection.teeth?.dispose();
   }, [brushProtection]);
@@ -322,7 +322,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
         clip: protectedRoundedPath(regionClip(region), protectedEyes),
         opacity,
       }))) : [];
-      protectedEyes.forEach(path => path.dispose());
+      protectedEyes.forEach(eyePath => eyePath.dispose());
       const eyeHighlight = mask && values.brightEyes > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'eyes', mapPoints) : null;
       const toothHighlight = mask && values.teethWhitening > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'teeth', mapPoints) : null;
       return {values: {...values, smoothing: mask?.exclusions.length === 6 ? values.smoothing : 0}, clip, ownedPath, feather, mappedBounds, underEyes, eyeHighlight, toothHighlight, whiteningMatrix: localizedBrightnessMatrix(matrix, values.whitening * .72), rosyMatrix: localizedRosyMatrix(matrix, values.rosy), darkCircleMatrix: darkCircleMatrix(matrix, values.darkCircle), brightEyesMatrix: localizedBrightnessMatrix(matrix, values.brightEyes * .7), teethMatrix: localizedBrightnessMatrix(matrix, values.teethWhitening * .85)};
@@ -406,7 +406,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, photoId, usedSmartComposition, preserveMetadata, saving, sharing]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active' && hasUnsavedChanges) void saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
+      if (state !== 'active' && hasUnsavedChanges) saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
     });
     return () => subscription.remove();
   }, [path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, hasUnsavedChanges]);
@@ -473,19 +473,19 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       start.pinching = true;
     };
 
-    const applyGeometry = (geometry: PhotoGeometry) => {
+    const applyGeometry = (nextGeometry: PhotoGeometry) => {
       const start = cropGestureStart.current;
-      if (start.latest.cropZoom === geometry.cropZoom &&
-          start.latest.cropOffsetX === geometry.cropOffsetX &&
-          start.latest.cropOffsetY === geometry.cropOffsetY) return;
+      if (start.latest.cropZoom === nextGeometry.cropZoom &&
+          start.latest.cropOffsetX === nextGeometry.cropOffsetX &&
+          start.latest.cropOffsetY === nextGeometry.cropOffsetY) return;
       const original = start.original;
       if (original) {
         start.original = null;
         setUndoStack(stack => appendEditorHistory(stack, original));
         setRedoStack([]);
       }
-      start.latest = geometry;
-      setEdit(current => ({...current, geometry}));
+      start.latest = nextGeometry;
+      setEdit(current => ({...current, geometry: nextGeometry}));
     };
 
     return PanResponder.create({
@@ -753,7 +753,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     if (!canAnalyzeFaces) return;
     let active = true;
     setFaceAnalysis('detecting');
-    void detectFaces(`file://${path}`).then(result => {
+    detectFaces(`file://${path}`).then(result => {
       if (!active) return;
       const scaleX = result.width > 0 ? sourceImageWidth / result.width : 1;
       const scaleY = result.height > 0 ? sourceImageHeight / result.height : 1;
@@ -1130,14 +1130,14 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     <Modal visible={saving || sharing} transparent animationType="fade" onRequestClose={onCancelExport}><View style={styles.exportBackdrop}><View accessibilityViewIsModal accessibilityLiveRegion="polite" style={styles.exportCard}><ActivityIndicator size="large" color={colors.primary} /><Text accessibilityRole="header" style={styles.exportTitle}>{sharing ? '正在準備分享' : '正在輸出照片'}</Text><Text accessibilityLabel={`輸出進度 ${Math.round(exportProgress * 100)}%`} style={styles.exportProgress}>{Math.round(exportProgress * 100)}%</Text><View accessibilityRole="progressbar" accessibilityValue={{min: 0, max: 100, now: Math.round(exportProgress * 100)}} style={styles.exportTrack}><View style={[styles.exportFill, {width: `${exportProgress * 100}%`}]} /></View><Pressable accessibilityRole="button" accessibilityLabel="取消輸出" onPress={onCancelExport} style={styles.exportCancel}><Text style={styles.buttonText}>取消輸出</Text></Pressable></View></View></Modal>
     <EditorHeader trialPanel={trialPanel} backLabel="返回相機" saveLabel={saveLabel} saving={saving} sharing={sharing}
       disabled={!image || !!colorDraft || !!stretchDraft} onBack={requestCancel}
-      onShare={() => {void submitExport('share');}} onSave={() => {void submitExport('save');}} />
+      onShare={() => {submitExport('share');}} onSave={() => {submitExport('save');}} />
     <Modal visible={showMore || showExportSettings} transparent animationType="fade" onRequestClose={showExportSettings ? () => setShowExportSettings(false) : closeMore}>
       <View style={[styles.modalBackdrop, {paddingBottom: insets.bottom + 16}]}>
         <Pressable accessible={false} onPress={showExportSettings ? () => setShowExportSettings(false) : closeMore} style={StyleSheet.absoluteFill} />
         {showExportSettings ? (
-        <View accessibilityViewIsModal style={[styles.moreMenu, {maxHeight: '85%'}]}>
+        <View accessibilityViewIsModal style={[styles.moreMenu, styles.moreMenuLimit]}>
           <Text accessibilityRole="header" style={styles.moreMenuTitle}>輸出設定</Text>
-          <ScrollView contentContainerStyle={{gap: 8}} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={styles.moreMenuContent} keyboardShouldPersistTaps="handled">
       <Text style={styles.cropGroupLabel}>輸出品質</Text>
       {([85, 95, 100] as ExportOptions['quality'][]).map(quality => <View key={quality}>{button(quality === 85 ? '省空間' : quality === 95 ? '高品質' : '最高品質', () => setExportQuality(quality), exportQuality === quality)}</View>)}
       <Text style={styles.cropGroupLabel}>輸出尺寸</Text>
@@ -1184,6 +1184,8 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
 }
 
 const styles = StyleSheet.create({
+  moreMenuLimit: {maxHeight: '85%'},
+  moreMenuContent: {gap: 8},
   container: {flex: 1, backgroundColor: colors.background},
   preview: {flex: 1, minHeight: 100, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background},
   cropPreview: {overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: radii.large, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: '#000', shadowColor: '#000', shadowOpacity: .5, shadowRadius: 18, elevation: 9},

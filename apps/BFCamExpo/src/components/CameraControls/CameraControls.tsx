@@ -390,7 +390,7 @@ export function CameraControls(
     setFilterPreview(null);
     if (panel !== 'filters') return;
     let active = true;
-    void sampleFilterPreview().then(image => {
+    sampleFilterPreview().then(image => {
       if (active) setFilterPreview(image);
       else image?.dispose();
     }).catch(() => undefined);
@@ -551,7 +551,7 @@ export function CameraControls(
             detail={panel === 'filters' ? (filterPreview ? '取景縮圖' : '色票預覽') : undefined} />}
           <AdjustmentPanel {...(!landscapePhoto && {ref: poseScroll, nestedScrollEnabled: true, style: {maxHeight: panel === 'pose' ? poseLayout.maxHeight : Math.max(120, windowHeight * .42 - 48)}})}>
             <CameraPanelTransition key={panel}>
-        {panel === 'coaching' && <ScrollView style={{maxHeight: 260}}>
+        {panel === 'coaching' && <ScrollView style={styles.coachingScroll}>
           {(() => {const current = poseCatalog.find(item => item.id === props.template.silhouette.variant);
             return current?.category === '人物' ? <PoseCoaching key={props.coachingKey} pose={current} checkPose={props.checkPose} onStop={props.stopPoseCheck} /> : <Text style={styles.filterNotice}>請先選擇人物姿勢，再開始姿勢教學。</Text>;
           })()}
@@ -940,7 +940,7 @@ export function CameraControls(
         />
       )}
       {/* 智慧構圖啟用後由取景畫面顯示即時提示，避免兩組提示重疊。 */}
-      {!!props.cameraError && <View style={{position: 'absolute', top: props.hintTop, left: insets.left + 14, right: insets.right + 14, padding: 14, backgroundColor: '#391f24', borderRadius: 16}}><Text style={{color: 'white'}}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={{padding: 14}}><Text style={{color: '#ffe49a'}}>重新啟動相機</Text></Pressable></View>}
+      {!!props.cameraError && <View style={[styles.cameraFailure, {top: props.hintTop, left: insets.left + 14, right: insets.right + 14}]}><Text style={styles.failureText}>{props.cameraError}</Text><Pressable accessibilityRole="button" onPress={props.onRetryCamera} style={styles.retryButton}><Text style={styles.retryText}>重新啟動相機</Text></Pressable></View>}
       {!landscapePhoto && showHint && <View
         pointerEvents="none"
         style={[
@@ -966,11 +966,7 @@ export function CameraControls(
         </View>}
 
       {isIOS && !landscapePhoto && props.silhouetteVisible && !props.cameraError && coachingPose &&
-        <View pointerEvents="box-none" style={[styles.floatingCoaching, {
-          display: panel || props.hideFloatingZoom || adjustingOutline || props.dockHeight === 0 ? 'none' : 'flex',
-          bottom: props.dockHeight + (hasZoomControls ? bottomAboveZoom : 14),
-          left: insets.left + 14, right: insets.right + 14,
-        }]}>
+        <View pointerEvents="box-none" style={[styles.floatingCoaching, (panel || props.hideFloatingZoom || adjustingOutline || props.dockHeight === 0) && styles.hiddenCoaching, {bottom: props.dockHeight + (hasZoomControls ? bottomAboveZoom : 14), left: insets.left + 14, right: insets.right + 14}]}>
           <PoseCoaching key={props.coachingKey} pose={coachingPose} checkPose={props.checkPose} onStop={props.stopPoseCheck} collapsible />
         </View>}
 
@@ -991,7 +987,7 @@ export function CameraControls(
 
       {landscapePhoto ? <>
         {hasZoomControls && !props.cameraError && <View pointerEvents="box-none"
-          style={[styles.floatingZoomPosition, {left: 0, right: 0, bottom: Math.max(insets.bottom, 12)}]}>
+          style={[styles.floatingZoomPosition, styles.zoomEdges, {bottom: Math.max(insets.bottom, 12)}]}>
           <View pointerEvents="box-none" style={styles.floatingZoomContent}>{zoomButtons}</View>
         </View>}
         <View pointerEvents="box-none"
@@ -1066,7 +1062,7 @@ export function CameraControls(
           style={
             [styles.shutterRow, isIOS && styles.iosShutterRow]
           }>
-          {isIOS ? props.remoteControl ? (remoteVideoAction ?? <View style={{width: 44}} pointerEvents="none" />) : cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing)
+          {isIOS ? props.remoteControl ? (remoteVideoAction ?? <View style={styles.emptyCameraAction} pointerEvents="none" />) : cameraAction('相簿', Images, props.onOpenLibrary, false, props.isCapturing)
           : cameraAction(
             props.flashEnabled ? '閃光開' : '閃光關',
             props.flashEnabled ? Zap : ZapOff,
@@ -1091,6 +1087,14 @@ export function CameraControls(
 
 const styles =
   StyleSheet.create({
+  coachingScroll: {maxHeight: 260},
+  cameraFailure: {position: 'absolute', padding: 14, backgroundColor: '#391f24', borderRadius: 16},
+  failureText: {color: 'white'},
+  retryButton: {padding: 14},
+  retryText: {color: '#ffe49a'},
+  hiddenCoaching: {display: 'none'},
+  zoomEdges: {left: 0, right: 0},
+  emptyCameraAction: {width: 44},
     dock: {
       position: 'absolute',
       bottom: 0,

@@ -69,7 +69,7 @@ const tips = {
 const messages = {
   good: '光線適合拍攝',
   frontLight: '面光均勻，保持這個角度',
-  unavailable: '此相機模式暫不支援光線引導',
+  unavailable: '光線分析暫停，稍後自動重試',
 };
 
 // Coordinates are local to the preview, which already excludes the portrait dock.
@@ -98,7 +98,7 @@ type Props = NoticeLayout & {
   tap?: MeterPoint;
   mirror?: boolean;
   sample: (active: boolean, delay: number) => Promise<number[] | null>;
-  onUnavailable: () => void;
+  onUnavailable: (unavailable: boolean) => void;
 };
 
 export function LightingGuide({onFaces, onLamp, lampLevel = 1, exposureLimit = 0, onExposure, showHints = true, top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
@@ -110,6 +110,8 @@ export function LightingGuide({onFaces, onLamp, lampLevel = 1, exposureLimit = 0
   sampler.current = sample;
   const fallback = useRef(onUnavailable);
   fallback.current = onUnavailable;
+  const hints = useRef(showHints);
+  hints.current = showHints;
 
   useEffect(() => {
     setState('unknown');
@@ -120,10 +122,26 @@ export function LightingGuide({onFaces, onLamp, lampLevel = 1, exposureLimit = 0
     const rate = createLightingRate();
     let cancelled = false;
     let busy = false;
+    let generation = 0;
+    let interrupted = false;
     let last = performance.now();
     let interval = 200;
     let freshUntil = Infinity;
     let next = 0;
+    // Expire a hung native poll too. A late result cannot reapply old exposure.
+    const pause = (now: number, delay: number) => {
+      generation++;
+      busy = false;
+      freshUntil = Infinity;
+      exposure?.reset();
+      setState('unknown');
+      if (!interrupted && hints.current) fallback.current(true);
+      interrupted = true;
+      sampler.current(false, 180).catch(() => undefined);
+      interval = 200;
+      next = now + delay;
+      last = next;
+    };
     const tick = async () => {
       const now = performance.now();
       if (now > freshUntil) {
@@ -132,23 +150,28 @@ export function LightingGuide({onFaces, onLamp, lampLevel = 1, exposureLimit = 0
         setState('unknown');
       }
       if (now - last > 3000) {
-        fallback.current();
+        pause(now, 1000);
         return;
       }
       if (busy || now < next) return;
       next = now + Math.min(350, interval);
+      const ticket = generation;
       busy = true;
       try {
         const packet = await sampler.current(true, interval - 20);
-        if (cancelled || !packet || performance.now() - now > 300) return;
+        if (cancelled || generation !== ticket || !packet || performance.now() - now > 300) return;
         const frame = decodeLighting(packet, mirror);
         if (!frame) return;
         last = now;
         freshUntil = now + 700 - frame.age;
         interval = rate(now, Math.max(frame.duration, performance.now() - now), frame.heat);
         if (!interval) {
-          fallback.current();
+          pause(now, 10000);
           return;
+        }
+        if (interrupted) {
+          interrupted = false;
+          fallback.current(false);
         }
         observer.current?.(frame.faces, histogram(frame.scene).p50);
         const faceStatus = guide(frame);
@@ -157,9 +180,9 @@ export function LightingGuide({onFaces, onLamp, lampLevel = 1, exposureLimit = 0
         const hidden = interval === 1000 || (exposureWarningsOnly && !warning);
         setState(hidden ? 'unknown' : status);
       } catch {
-        if (!cancelled) fallback.current();
+        if (!cancelled && generation === ticket) next = performance.now() + 500;
       } finally {
-        busy = false;
+        if (generation === ticket) busy = false;
       }
     };
     const timer = setInterval(tick, 50);

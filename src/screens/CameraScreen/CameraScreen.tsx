@@ -202,14 +202,6 @@ export function CameraScreen() {
       {text: '取消', style: 'cancel'},
     ]);
   };
-  const [distanceUnavailable, setDistanceUnavailable] = useState(false);
-  const lightingUnavailable = useCallback(() => {
-    setDistanceUnavailable(true);
-    setFaceFill(previous => changeFill(previous, 0));
-    setLightingEnabled(false);
-    disableLamp();
-    setLightingUnavailableVisible(true);
-  }, [disableLamp]);
   const [recordingResolution, setRecordingResolution] = useState(defaultCameraPreferences.recordingResolution);
   const [videoMode, setVideoMode] = useState<{audio: boolean} | null>(null);
   const landscapePhoto = Platform.OS === 'android' && window.width > window.height && !videoMode;
@@ -1745,16 +1737,32 @@ export function CameraScreen() {
       );
     }, [resetSmartComposition]);
 
-  useEffect(() => {setDistanceUnavailable(false);}, [position, appActive]);
-  const meterDistance = !distanceUnavailable && (pose !== 'full-body' || poseCoachingRevision > 0) &&
+  const meterDistance = (pose !== 'full-body' || poseCoachingRevision > 0) &&
     visibleSilhouette && selectedPose.category === '人物' && !foodComposition &&
     !scanning && !remote && !videoMode && !pendingPhotoPath && appActive && !isDetecting;
   const distance = usePoseDistance(meterDistance && cameraReady, selectedPose, zoomLevel, outlinePlacementReader);
-  const lightingAttached = Platform.OS === 'android' && !!NativeModules.BFCamLighting &&
+  // A CameraX stream failure needs a detach, unlike a missing sample.
+  const [lightingSuspended, setLightingSuspended] = useState(false);
+  const streamFailures = useRef(0);
+  useEffect(() => {
+    streamFailures.current = 0;
+    setLightingSuspended(false);
+  }, [device?.id, appActive, cameraRestartRequest, lightingEnabled, lamp.enabled, faceFill.enabled, videoMode]);
+  useEffect(() => {
+    if (!lightingSuspended || streamFailures.current > 2) return;
+    const timer = setTimeout(() => setLightingSuspended(false), streamFailures.current * 2000);
+    return () => clearTimeout(timer);
+  }, [lightingSuspended]);
+  const suspendLighting = useCallback(() => {
+    streamFailures.current++;
+    setLightingSuspended(true);
+    if (lightingEnabled && streamFailures.current === 2) setLightingUnavailableVisible(true);
+  }, [lightingEnabled]);
+  const lightingAttached = !lightingSuspended && Platform.OS === 'android' && !!NativeModules.BFCamLighting &&
     (lightingEnabled || lamp.enabled || faceFill.enabled || meterDistance) && !videoMode && !scanning && !remote && !pendingPhotoPath && appActive && !trial.plansVisible;
   const handleLiveFaceDetectionError = useCallback((error: Error) => {
     if (lightingAttached && !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)) {
-      lightingUnavailable();
+      suspendLighting();
       return;
     }
     if (videoMode) {
@@ -1767,11 +1775,11 @@ export function CameraScreen() {
       '即時追蹤已停止',
       friendlyCameraError(error, '請點選「智慧構圖」重新偵測。'),
     );
-  }, [lightingAttached, lightingUnavailable, smartCompositionActive, clearSmartComposition, videoMode]);
+  }, [lightingAttached, suspendLighting, smartCompositionActive, clearSmartComposition, videoMode]);
 
   const handlePreviewError = useCallback((error: Error) => {
     if (lightingAttached && !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking)) {
-      lightingUnavailable();
+      suspendLighting();
       return;
     }
     if (videoMode && videoTrackingAvailable && !videoBusy) {
@@ -1782,7 +1790,7 @@ export function CameraScreen() {
       return;
     }
     handleCameraError(error);
-  }, [lightingAttached, lightingUnavailable, smartCompositionActive, handleCameraError, restartCamera, videoBusy, videoMode, videoTrackingAvailable]);
+  }, [lightingAttached, suspendLighting, smartCompositionActive, handleCameraError, restartCamera, videoBusy, videoMode, videoTrackingAvailable]);
 
   /**
    * 套用情境
@@ -2219,9 +2227,12 @@ export function CameraScreen() {
           />
         </View>
 
-        {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" {...lightSlot} />}
+        {lightSlot && lightingEnabled && lightingUnavailableVisible && <LightingNotice state="unavailable" {...lightSlot} />}
         {(lightSlot || meterFace || meterLamp || meterDistance) && lightingAttached &&
-          <LightingGuide onFaces={distance.observe}
+          <LightingGuide onFaces={(faces, light) => {
+              streamFailures.current = 0;
+              distance.observe(faces, light);
+            }}
             key={`${device.id}-${landscapePhoto}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
             {...(lightSlot || {top: 0})}
             showHints={!!lightSlot && lightingEnabled}
@@ -2230,7 +2241,7 @@ export function CameraScreen() {
             exposureWarningsOnly={exposureWarningsOnly}
             tap={meterPoint}
             mirror={position === 'front'}
-            onUnavailable={lightingUnavailable}
+            onUnavailable={setLightingUnavailableVisible}
             sample={async (active, delay) => NativeModules.BFCamLighting.poll(
               active ? viewfinderSize.width / viewfinderSize.height : 0,
               !(smartCompositionActive && smartCompositionRuntimeRef.current.faceTracking),
@@ -2330,14 +2341,8 @@ export function CameraScreen() {
         onApply={applySmartRecommendation}
         />}
 
-        {!landscapePhoto && (showPoseCoaching ? <PoseCoaching
-          key={pose + ':' + poseCoachingRevision + ':' + position}
-          pose={selectedPose}
-          bottom={Platform.OS === 'android' ? filmBottom + (showFilms ? filmRowSpace : 0) : undefined}
-          hint={compositionHint}
-          checkPose={checkCoachingPose}
-          initiallyCollapsed
-        /> : <SmartCompositionHint text={compositionHint} bottom={Platform.OS === 'android' ? filmBottom + (showFilms ? filmRowSpace : 0) : undefined} />)}
+        {!landscapePhoto && !showPoseCoaching && <SmartCompositionHint text={compositionHint}
+          bottom={filmBottom + (showFilms ? filmRowSpace : 0)} />}
         </>}
         </>}
         </View>
@@ -2397,6 +2402,14 @@ export function CameraScreen() {
         onRetryCamera={restartCamera}
         onFlip={flipCamera}
       /> : <CameraControls
+        coaching={!remote && showPoseCoaching && !landscapePhoto && <PoseCoaching
+          key={pose + ':' + poseCoachingRevision + ':' + position}
+          pose={selectedPose}
+          bottom={filmBottom + (showFilms ? filmRowSpace : 0)}
+          hint={compositionHint}
+          checkPose={checkCoachingPose}
+          initiallyCollapsed
+        />}
         landscape={landscapePhoto ? {
           shutterEdge: landscapeShutterEdge,
           panelFrame: landscapePanelFrame,

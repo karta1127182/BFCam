@@ -569,3 +569,15 @@ test('comparison, stretching and focusing prompts are localized', () => {
     }
   }
 });
+
+test('camera save confirmation reserves the original-photo notice for imports', () => {
+  const camera = fs.readFileSync(require.resolve('../src/screens/CameraScreen/CameraScreen.tsx'), 'utf8');
+  const confirmation = camera.match(/Alert\.alert\('已儲存',\s*sourceKind === 'library'\s*\? '([^']+)'\s*: '([^']+)'\)/);
+  assert.ok(confirmation);
+  const [, imported, captured] = confirmation;
+  assert.match(imported, /原始相簿照片保持不變/);
+  assert.equal(captured, '已儲存至 BFCam 相簿');
+  for (const language of ['en', 'ja', 'ko']) {
+    for (const key of ['已儲存', imported, captured]) assert.notEqual(translate(key, language), key);
+  }
+});

@@ -78,6 +78,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const noop = jest.fn();
   const disposeFilterPreview = jest.fn();
   const props: React.ComponentProps<typeof CameraControls> = {
+    coaching: <Text testID="coaching">教學</Text>,
     sampleFilterPreview: async () => ({dispose: disposeFilterPreview}) as unknown as SkImage,
     lamp: {enabled: true, level: 1}, lampAdjustable: true, onLamp: jest.fn(), onFaceFill: jest.fn(), faceFill: {enabled: true, level: 2}, onToggleLighting: jest.fn(),
     foodComposition: null, onFoodComposition: noop, cameraReady: true, cameraError: '', activeScenarioId: null,
@@ -96,6 +97,10 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
   const slider = () => renderer!.root.findAllByType(View).find(node => node.props.accessibilityLabel === '濾鏡強度');
   try {
     await act(async () => {renderer = create(<CameraControls {...props} />);});
+    const coachingLayer = () => renderer!.root.findAllByType(View).find(node =>
+      node.props.pointerEvents === 'box-none' && node.props.children === props.coaching,
+    )!;
+    expect(StyleSheet.flatten(coachingLayer().props.style).display).toBeUndefined();
     expect(button('展開工具面板').props.accessibilityState.expanded).toBe(false);
     expect(button('智慧構圖')).toBeDefined();
     expect(button('濾鏡').findByType(CameraControlLabel).props.visible).toBe(true);
@@ -107,6 +112,7 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
       expect(StyleSheet.flatten(button(label).props.style({pressed: false}))).toMatchObject({flex: 1, minWidth: 0});
     }
     await act(async () => {button('光線').props.onPress();});
+    expect(StyleSheet.flatten(coachingLayer().props.style).display).toBe('none');
     await act(async () => {button('高').props.onPress();});
     expect(props.onLamp).toHaveBeenCalledWith(3);
     await act(async () => {renderer!.update(<CameraControls {...props} lampTwoLevels />);});

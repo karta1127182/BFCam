@@ -767,7 +767,7 @@
   "僅曝光警告": ["Exposure warnings only", "露出警告のみ", "노출 경고만"],
   "光線": ["Light", "光", "조명"],
   "光線適合拍攝": ["Lighting looks good.", "撮影に適した明るさです。", "촬영하기 좋은 빛이에요."],
-  "此相機模式暫不支援光線引導": ["Lighting guidance is unavailable in this mode.", "このモードでは光のヒントを利用できません。", "이 모드에서는 조명 안내를 사용할 수 없어요."],
+  "光線分析暫停，稍後自動重試": ["Lighting analysis paused. Retrying shortly.", "光の分析を一時停止しました。まもなく再試行します。", "조명 분석이 일시 중지됐어요. 잠시 후 다시 시도합니다."],
   "左側安全空間不足，人物往右一點。": ["Leave room on the left. Move the person right.", "左に余白を。人物を少し右へ。", "왼쪽 여백이 부족해요. 인물을 오른쪽으로 옮겨 주세요."],
   "右側安全空間不足，人物往左一點。": ["Leave room on the right. Move the person left.", "右に余白を。人物を少し左へ。", "오른쪽 여백이 부족해요. 인물을 왼쪽으로 옮겨 주세요."],
   "頭頂安全空間不足，人物往下一點。": ["Leave headroom. Move the person lower in the frame.", "頭上に余白を。人物を少し下へ。", "머리 위 공간이 부족해요. 인물을 화면 아래로 옮겨 주세요."],
@@ -4816,6 +4816,16 @@
     "{0} poses · Swipe to browse",
     "{0} ポーズ · 左右にスワイプ",
     "포즈 {0}개 · 좌우로 넘겨 선택"
+  ],
+  "已儲存": [
+    "Saved",
+    "保存しました",
+    "저장 완료"
+  ],
+  "照片已另存至 BFCam 相簿，原始相簿照片保持不變。": [
+    "A copy was saved to the BFCam album. The original photo is unchanged.",
+    "BFCam アルバムに別名で保存しました。元の写真は変更されていません。",
+    "BFCam 앨범에 사본을 저장했습니다. 원본 사진은 변경되지 않았습니다."
   ],
   "已儲存至 BFCam 相簿": [
     "Saved to the BFCam album",

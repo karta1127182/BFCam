@@ -54,7 +54,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     exposureTarget.current=value;
     if (exposureBusy.current) return;
     exposureBusy.current=true;
-    void (async () => {
+    (async () => {
       try {while (mounted.current && exposureTarget.current !== null) {
         const next=exposureTarget.current; exposureTarget.current=null;
         if (!await cameraRef.current?.exposureBFCamAsync(next)) throw new Error('unsupported');
@@ -106,12 +106,12 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
       }
       if (!current || cameraRef.current !== camera) return;
       if (filtered && !applied && attempt < 2) {
-        retry = setTimeout(() => {void apply(attempt + 1);}, 250);
+        retry = setTimeout(() => {apply(attempt + 1);}, 250);
         return;
       }
       setPreviewFilterUnavailable(filtered && !applied);
     };
-    void apply(0);
+    apply(0);
     return () => {
       current = false;
       if (retry !== undefined) clearTimeout(retry);
@@ -127,7 +127,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     zoomTarget.current = Math.max(capabilities.minimum, Math.min(capabilities.maximum, value));
     if (zoomBusy.current) return;
     zoomBusy.current = true;
-    void (async () => {
+    (async () => {
       try {
         while (mounted.current && zoomTarget.current !== null) {
           const next = zoomTarget.current;
@@ -239,7 +239,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     };
     // A slow native response should not leave the progress label over the subject.
     focusTimer.current = setTimeout(dismiss, 2500);
-    void (async () => {
+    (async () => {
       try {
         const accepted = lock || meteringLocked
           ? await cameraRef.current?.lockBFCamAsync(x, y, lock)
@@ -299,12 +299,13 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
       </Text>}
       {focusPoint && <FocusFrame {...focusPoint} {...previewSize} />}
       {meteringLocked && !controlError && !focusMessage && <Text pointerEvents="none" style={styles.focusMessage}>AE/AF 鎖定 · 點一下解除</Text>}
-      {exposure !== 0 && <Text pointerEvents="none" style={[styles.focusMessage,{top: '55%'}]}>EV {exposure > 0 ? '+' : ''}{exposure.toFixed(1)}</Text>}
+      {exposure !== 0 && <Text pointerEvents="none" style={[styles.focusMessage,styles.exposureMessage]}>EV {exposure > 0 ? '+' : ''}{exposure.toFixed(1)}</Text>}
       {!!(focusMessage || controlError) && <Text pointerEvents="none" style={styles.focusMessage}>{focusMessage || controlError}</Text>}
     </View>
   </GestureDetector>;
 }
 const styles = StyleSheet.create({
+  exposureMessage: {top: '55%'},
   previewFilterMessage: {position: 'absolute', bottom: 12, alignSelf: 'center', color: '#fff0cf', backgroundColor: 'rgba(0,0,0,.7)', padding: 8, borderRadius: 8},
   fill: {flex: 1},
   focusMessage: {position: 'absolute', top: '45%', alignSelf: 'center', color: '#fff0cf', backgroundColor: 'rgba(0,0,0,.65)', padding: 8, borderRadius: 8},

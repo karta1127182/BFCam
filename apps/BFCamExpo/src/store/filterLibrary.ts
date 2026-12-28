@@ -100,7 +100,7 @@ export async function loadFilterLibrary() {
 }
 
 export function useFilterLibrary() {
-  useEffect(() => {void loadFilterLibrary();}, []);
+  useEffect(() => {loadFilterLibrary();}, []);
   return useSyncExternalStore(subscribe, snapshot);
 }
 

@@ -5,6 +5,7 @@
   "scripts": {
     "android": "react-native run-android --port 8082",
     "ios": "react-native run-ios --port 8082",
+    "lint:platforms": "eslint --no-ignore src __tests__ apps/BFCamExpo/src --ext .ts,.tsx --max-warnings 0",
     "lint": "eslint .",
     "postinstall": "node scripts/patch-vision-camera-face-detector.js",
     "start": "react-native start --port 8082",
