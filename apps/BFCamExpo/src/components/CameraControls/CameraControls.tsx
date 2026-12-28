@@ -1,3 +1,4 @@
+import {counts, gaps, type Progress} from '../../hooks/useBurst';
 import {posePanelLayout} from './posePanelLayout';
 import {OutlineOptions} from './OutlineOptions';
 import {compositionThumbnail} from '../../utils/posePlacement';
@@ -49,6 +50,7 @@ import type {NormalizedPose} from '../../utils/poseDetection';
 
 
 type Props = {
+  distance?: import('../../hooks/usePoseDistance').Distance;
   remoteControl?: boolean;
   landscapePhoto?: boolean;
   landscapeShutterEdge?: 'left' | 'right';
@@ -125,6 +127,10 @@ type Props = {
   smartHint: string;
 
   onCapture: () => void;
+  onBurst?: (total: number, gap: number) => void;
+  onStopBurst?: () => void;
+  suggestedFilms?: string[];
+  burstProgress?: Progress | null;
   onLongPressShutter?: () => void;
   onStartRemoteVideo?: () => void;
   remoteRecording?: boolean;
@@ -213,6 +219,20 @@ export function CameraControls(
   const {landscapePhoto, landscapeToolsVisible, onDismissLandscapeTools, landscapeShutterEdge = 'right'} = props;
   const landscapeToolsEdge = landscapeShutterEdge === 'right' ? 'left' : 'right';
   const [toolsExpanded, setToolsExpanded] = useState(!isIOS);
+  const [count, setCount] = useState(1);
+  const [gap, setGap] = useState(2);
+  useEffect(() => {setCount(1); setGap(2);}, [props.remoteControl]);
+  const series = props.burstProgress;
+  const canBurst = props.onBurst && !props.remoteRecording && !props.remoteCancelsCountdown;
+  const longBurst = canBurst && props.remoteControl && !series;
+  const pressShutter = () => {
+    if (series) props.onStopBurst?.();
+    else if (canBurst && count > 1) props.onBurst?.(count, gap);
+    else props.onCapture();
+  };
+  const holdShutter = longBurst ? () => props.onBurst?.(count === 1 ? 3 : count, gap)
+    : series || props.remoteControl ? undefined : props.onLongPressShutter;
+  const burstLabel = series ? `${series.done}/${series.total}` : canBurst && count > 1 ? `×${count}` : '';
   const [panel, updatePanel] =
     useState<
       | 'scenario'
@@ -597,7 +617,7 @@ export function CameraControls(
             </ScrollView>
 
             <CameraPanelTransition key={filterCategory}>
-              <FilterStrip cameraCarousel
+              <FilterStrip suggested={props.suggestedFilms} cameraCarousel
                 category={filterCategory}
                 image={filterPreview}
                 disabled={props.isCapturing}
@@ -769,6 +789,15 @@ export function CameraControls(
           <View style={[styles.settings, landscapePhoto && styles.landscapeSettings]}>
             {landscapePhoto && <CameraFormOption compact={landscapePhoto} label="相簿" icon={Images} onPress={props.onOpenLibrary}
               disabled={props.isCapturing || props.isDetecting} />}
+            {props.onBurst && <>
+              <CameraFormOption compact={landscapePhoto} label="自動連拍" icon={Images}
+                value={count === 1 ? '關' : `×${count}`} disabled={!!series || props.isCapturing}
+                onPress={() => setCount(counts[(counts.indexOf(count) + 1) % counts.length])} />
+              {count > 1 && <Text style={styles.burstNote}>每張直接存入相簿並分別計次，再按快門停止。</Text>}
+              {(count > 1 || props.remoteControl) && <CameraFormOption compact={landscapePhoto} label="連拍間隔" icon={Timer}
+                value={`${gap} 秒`} disabled={!!series || props.isCapturing}
+                onPress={() => setGap(gaps[(gaps.indexOf(gap) + 1) % gaps.length])} />}
+            </>}
             {props.onCycleCaptureDelay && <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
               value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />}
             {props.onShowOnboarding && <CameraFormOption compact={landscapePhoto} label="快速上手" icon={BookOpen} onPress={props.onShowOnboarding} />}
@@ -870,25 +899,26 @@ export function CameraControls(
     <Animated.View style={{transform: [{scale: shutterScale}]}}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={props.remoteRecording ? '停止錄影' : props.remoteCancelsCountdown ? '取消自動快門倒數' : '拍照'}
-        accessibilityState={{disabled: props.remoteCancelsCountdown ? props.remoteCancelDisabled : shutterDisabled}}
-        disabled={props.remoteCancelsCountdown ? props.remoteCancelDisabled : shutterDisabled}
-        accessibilityHint={props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
-        accessibilityActions={props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
+        accessibilityLabel={series ? '停止連拍' : props.remoteRecording ? '停止錄影' : props.remoteCancelsCountdown ? '取消自動快門倒數' : '拍照'}
+        accessibilityState={{disabled: series ? false : props.remoteCancelsCountdown ? props.remoteCancelDisabled : shutterDisabled}}
+        disabled={series ? false : props.remoteCancelsCountdown ? props.remoteCancelDisabled : shutterDisabled}
+        accessibilityHint={series ? undefined : longBurst ? '長按開始連拍，再按停止' : props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
+        accessibilityActions={series ? undefined : longBurst ? [{name: 'longpress', label: '自動連拍'}] : props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
         onAccessibilityAction={event => {
-          if (event.nativeEvent.actionName === 'longpress') props.onLongPressShutter?.();
+          if (event.nativeEvent.actionName === 'longpress') holdShutter?.();
         }}
-        onPress={props.onCapture}
-        onLongPress={props.onLongPressShutter}
+        onPress={pressShutter}
+        onLongPress={holdShutter}
         onPressIn={() => animateShutter(0.9)}
         onPressOut={() => animateShutter(1)}
         style={[
           styles.shutterOuter,
           props.remoteRecording && styles.recordingShutterOuter,
           isIOS && styles.iosShutterOuter,
-          shutterDisabled && styles.disabled,
+          !series && shutterDisabled && styles.disabled,
         ]}>
         <View style={props.remoteRecording ? styles.stopSquare : styles.shutterInner}>
+          {!!burstLabel && <Text numberOfLines={1} adjustsFontSizeToFit style={styles.burstCount}>{burstLabel}</Text>}
           {props.remoteCancelsCountdown && <X size={25} color={colors.background} />}
         </View>
       </Pressable>
@@ -1384,6 +1414,8 @@ const styles =
       color: '#777',
     },
 
+    burstNote: {color: colors.textSecondary, fontSize: 12, paddingHorizontal: 6},
+    burstCount: {color: colors.background, fontWeight: '800', fontSize: 15, textAlign: 'center', alignSelf: 'center'},
     shutterOuter: {
       width: 78,
       height: 78,

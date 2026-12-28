@@ -23,6 +23,7 @@ export async function saveRemotePhoto(
   publish: (path: string) => Promise<Receipt>,
   recordExport: (photoId: string) => Promise<void>,
   removeOutput: (path: string) => void,
+  preview?: (path: string) => Promise<void>,
 ) {
   const film = selectPhotoFilter(filter.index, filter.strength);
   const retouch = {faces: [], healSpots: [], brushStrokes: [], warpStrokes: [], feather: 1};
@@ -31,6 +32,10 @@ export async function saveRemotePhoto(
   try {
     const {photoId, addedToAlbum} = await publish(output);
     const recorded = await recordExport(photoId).then(() => true, () => false);
+    // A thumbnail failure must never cause the saved photo to be written again.
+    if (preview) {
+      try { await preview(output); } catch { /* album write already succeeded */ }
+    }
     return {addedToAlbum, recorded};
   } finally {
     if (output !== source) removeOutput(output);

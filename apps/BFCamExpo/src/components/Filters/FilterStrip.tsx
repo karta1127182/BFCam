@@ -24,6 +24,7 @@ type Props = {
   selectedIndex: number;
   strength: number;
   adjustments?: PhotoAdjustments;
+  suggested?: string[];
   cameraCarousel?: boolean;
   onSelect: (index: number) => void;
 };
@@ -48,7 +49,7 @@ const FilterSwatch = memo(function FilterSwatch({image, index, strength, width, 
     })}</>;
 });
 
-export function FilterStrip({category, disabled, image, selectedIndex, strength, adjustments, cameraCarousel = false, onSelect}: Props) {
+export function FilterStrip({suggested, category, disabled, image, selectedIndex, strength, adjustments, cameraCarousel = false, onSelect}: Props) {
   const [thumbnailStrength, setThumbnailStrength] = useState(strength);
   useEffect(() => {
     if (!cameraCarousel) return;
@@ -219,7 +220,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
             {favorite && <Text pointerEvents="none" style={styles.star}>★</Text>}
           </View>
         </View>
-        <Text numberOfLines={1} style={[styles.label, selected && styles.selectedLabel]}>{item.name}</Text>
+        <Text numberOfLines={1} style={[styles.label, selected && styles.selectedLabel]} adjustsFontSizeToFit>{suggested?.includes(item.name) && '★ '}<Text>{item.name}</Text></Text>
       </Pressable>;
     }}
   />;

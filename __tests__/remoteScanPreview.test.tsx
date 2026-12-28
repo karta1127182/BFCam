@@ -1,3 +1,4 @@
+import {RemoteRoll} from '../src/components/RemoteCamera/RemoteRoll';
 import {CompositionScoreBadge} from '../src/components/CompositionScoreBadge/CompositionScoreBadge';
 import {createRemoteGuidance} from '../src/components/RemoteCamera/remoteGuidance';
 import {createRemoteGuidance as iosGuidance} from '../apps/BFCamExpo/src/components/RemoteCamera/remoteGuidance';
@@ -6,7 +7,7 @@ import {recommendationRevision} from '../src/components/RemoteCamera/remoteRecom
 import {bytesToBase64} from '../src/utils/base64';
 import React, {useSyncExternalStore} from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
-import {Image, Modal, PanResponder, StyleSheet, type GestureResponderEvent, type PanResponderCallbacks} from 'react-native';
+import {Vibration, Image, Modal, PanResponder, StyleSheet, type GestureResponderEvent, type PanResponderCallbacks} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {RemoteCameraViewer} from '../src/components/RemoteCamera/RemoteCameraViewer';
 import {RemoteOutlineGesture} from '../src/components/RemoteCamera/RemoteOutlineGesture';
@@ -20,7 +21,7 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: 'SafeAreaProvider',
   SafeAreaView: 'View',
 }));
-jest.mock('lucide-react-native', () => Object.fromEntries(['Camera', 'Focus', 'Grid3X3', 'ScanLine', 'SwitchCamera', 'Unplug'].map(name => [name, () => null])));
+jest.mock('lucide-react-native', () => Object.fromEntries(['PersonStanding', 'ChevronRight', 'Camera', 'Focus', 'Grid3X3', 'ScanLine', 'SwitchCamera', 'Unplug'].map(name => [name, () => null])));
 jest.mock('../src/components/GuideRenderer/GuideRenderer', () => ({GuideRenderer: () => null}));
 jest.mock('../src/components/CameraControls/CameraControls', () => ({CameraControls: () => null}));
 jest.mock('../src/components/Silhouette/Silhouette', () => ({LiveOutline: () => null, PoseDrawing: () => null}));
@@ -807,4 +808,33 @@ describe.each([createRemoteGuidance, iosGuidance])('remote composition stability
     expect(stabilize(undefined, 'b', 700)).toBeUndefined();
     expect(stabilize(left, 'b', 710)).toBe(left);
   });
+});
+
+test('recent shots use the paired transport, deduplicate receipts and leave the session open', async () => {
+  const vibrate = jest.spyOn(Vibration, 'vibrate').mockImplementation(() => {});
+  const transport = {requestRemote: jest.fn(async () => ({status: 200, jpeg: 'AAAA'})), scanFrame: jest.fn()};
+  const send = jest.fn();
+  const render = (receipt?: string) => <RemoteRoll pairing="paired" latency={25} transport={transport} send={send} disabled={false}
+    camera={{template: 'centered', templateIds: [], zoom: 1, zoomOptions: [1], minZoom: 1, maxZoom: 1,
+      facing: 'back', ultraWide: false, receipt, recent: receipt ? [receipt, '1234567890012', 'invalid'] : []}} />;
+  let tree!: ReactTestRenderer;
+  const button = (label: string) => tree.root.findAllByType(Pressable).find(node => node.props.accessibilityLabel === label)!;
+  try {
+    await act(async () => {tree = create(render());});
+    await act(async () => tree.update(render('1234567890013')));
+    await act(async () => tree.update(render('1234567890013')));
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(transport.requestRemote).toHaveBeenCalledTimes(2);
+    expect(transport.requestRemote).toHaveBeenCalledWith('paired', 'recent/1234567890013');
+    await act(async () => button('最近拍攝').props.onPress());
+    expect(tree.root.findAllByType(Modal)).toHaveLength(1);
+    await act(async () => button('關閉').props.onPress());
+    expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => button('下一個推薦姿勢').props.onPress());
+    expect(send).toHaveBeenCalledWith(expect.stringMatching(/^pose\//));
+  } finally {
+    await act(async () => tree.unmount());
+    vibrate.mockRestore();
+  }
 });

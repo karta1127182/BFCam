@@ -145,3 +145,28 @@ for (const [platform, Row, filters] of [
     expect(apply).not.toHaveBeenCalled();
   });
 }
+
+test('each pose has three distinct, available stocks on both platforms', () => {
+  const {selectablePoseCatalog} = require('../src/silhouettes/catalog') as typeof import('../src/silhouettes/catalog');
+  for (const {id} of selectablePoseCatalog) {
+    const result = android.poseStocks(id, []);
+    expect(result).toEqual(ios.poseStocks(id, []));
+    expect(new Set(result.map(f => f.name)).size).toBe(3);
+    expect(result.every(f => androidFilters.some(a => a.name === f.name) && iosFilters.some(a => a.name === f.name))).toBe(true);
+  }
+  expect(android.poseStocks('ref-acc-watch', [], true)[0].name).toBe('深夜 800T');
+});
+
+test.each([FilmRecommendation, IOSRow])('pose stock remains a suggestion until applied', async Row => {
+  const preview = jest.fn();
+  const apply = jest.fn();
+  const films = android.poseStocks('headshot', []);
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(<Row passive films={films} bottom={68} onHide={jest.fn()} disabled={false} onPreview={preview} onApply={apply} />);});
+  await act(async () => tree.root.findAllByType(Pressable)[0].props.onPress());
+  expect(preview.mock.calls.every(([value]) => value === null)).toBe(true);
+  expect(apply).not.toHaveBeenCalled();
+  await act(async () => tree.root.findAllByType(Pressable)[1].props.onPress());
+  expect(apply).toHaveBeenCalledWith(films[1]);
+  await act(async () => tree.unmount());
+});

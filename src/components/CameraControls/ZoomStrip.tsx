@@ -1,3 +1,4 @@
+import {distanceLabels} from '../../hooks/usePoseDistance';
 import {translate} from '../../i18n';
 import {poseZoom, visibleZoomOptions} from '../../silhouettes/poseZoom';
 import React, {useCallback, useLayoutEffect, useRef} from 'react';
@@ -11,6 +12,7 @@ const zoomStripPadding = 2;
 export const bottomAboveZoom = floatingZoomBottom + zoomTargetSize + 2 * zoomStripPadding + 10;
 
 type Props = {
+  distance?: import('../../hooks/usePoseDistance').Distance;
   recommendedPose?: string;
   remoteControl?: boolean;
   zoomLevel: number;
@@ -25,7 +27,7 @@ type Props = {
   onZoom: (value: number) => void;
 };
 
-export function ZoomStrip({recommendedPose, remoteControl, zoomLevel, zoomOptions: available, zoomDisplayFactor, cameraReady, isCapturing,
+export function ZoomStrip({distance, recommendedPose, remoteControl, zoomLevel, zoomOptions: available, zoomDisplayFactor, cameraReady, isCapturing,
   ultraWideActive, telephotoActive, onToggleUltraWide, onToggleTelephoto, onZoom}: Props) {
   const displayZoom = (value: number) => Number((value * zoomDisplayFactor).toFixed(1));
   const {options: zoomOptions, displayed} = visibleZoomOptions(available, zoomDisplayFactor, !!onToggleUltraWide, !!remoteControl);
@@ -82,6 +84,7 @@ export function ZoomStrip({recommendedPose, remoteControl, zoomLevel, zoomOption
       scrollEventThrottle={32} onScroll={event => {offset.current = event.nativeEvent.contentOffset.x;}}
       onContentSizeChange={width => {content.current = width; revealActive();}}
       style={styles.strip} contentContainerStyle={styles.row}>
+      {distance && Object.hasOwnProperty.call(distanceLabels, distance) && <Text style={styles.distance} maxFontSizeMultiplier={1.2} accessibilityLiveRegion="polite">{distanceLabels[distance]}</Text>}
       {onToggleUltraWide && button('超廣角', '.5', ultraWideSelected, onToggleUltraWide, suggested === .5)}
       {zoomOptions.map(value => {
         const display = displayZoom(value);
@@ -96,6 +99,7 @@ const styles = StyleSheet.create({
   strip: {flexGrow: 0, maxWidth: '100%', borderRadius: 24, backgroundColor: 'rgba(10,13,19,.88)'},
   row: {padding: zoomStripPadding, gap: 2},
   target: {minWidth: zoomTargetSize, height: zoomTargetSize, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, borderRadius: 22},
+  distance: {color: colors.text, alignSelf: 'center', fontWeight: '700', fontSize: 12, paddingHorizontal: 9},
   star: {position: 'absolute', top: 1, fontSize: 10, lineHeight: 12, color: '#FFDB85'},
   starActive: {color: colors.background},
   marked: {marginTop: 8},

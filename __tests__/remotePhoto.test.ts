@@ -17,6 +17,19 @@ describe.each([
 ])('$platform remote photo', ({save, render}) => {
   beforeEach(() => jest.clearAllMocks());
 
+  test('sends only the finished image and never retries a saved shot when its preview fails', async () => {
+    render.mockResolvedValueOnce('finished.jpg');
+    const publish = jest.fn(async () => ({photoId: 'one', addedToAlbum: true}));
+    const record = jest.fn(async () => {});
+    const preview = jest.fn(async () => {throw new Error('disconnected');});
+    const cleanup = jest.fn();
+    await expect(save('raw.jpg', filtered, publish, record, cleanup, preview)).resolves.toEqual({addedToAlbum: true, recorded: true});
+    expect(preview).toHaveBeenCalledWith('finished.jpg');
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(cleanup).toHaveBeenCalledWith('finished.jpg');
+  });
+
   test('consecutive unfiltered shots save original files and count only after each write', async () => {
     let usage: TrialUsage = {photoIds: []};
     const publish = jest.fn(async (path: string) => {

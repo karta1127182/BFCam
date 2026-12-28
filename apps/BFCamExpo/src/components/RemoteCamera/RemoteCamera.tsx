@@ -10,10 +10,12 @@ import {Alert, Pressable, Text, View} from '../../i18n/components';
 type Pairing = {url: string; id: string; qrImage: string};
 
 type RemoteCameraModule = RemoteViewerTransport & {
+  cacheShot?(session: string, key: string, path: string): Promise<boolean>;
+  cameraHealth?(): Promise<import('../../hooks/useShotSession').Health>;
   start(): Promise<Pairing>;
   stop(): Promise<void>;
   addListener(event: 'onAutoShutterCancel', listener: (event: {
-    sessionId: string; action: 'auto-shutter-off' | `auto-shutter-off/${string}`;
+    sessionId: string; action: 'burst-stop' | 'auto-shutter-off' | `auto-shutter-off/${string}`;
   }) => void): {remove(): void};
   hasRecentFrameRequest?(): Promise<boolean>;
   updateFrame(jpeg: string | null, guides: string, outline: string, cameraState: string): Promise<RemoteAction | null>;
@@ -21,7 +23,8 @@ type RemoteCameraModule = RemoteViewerTransport & {
 
 export const remoteCamera = requireOptionalNativeModule<RemoteCameraModule>('BFCamRemoteCamera');
 
-export function RemoteCamera({active: enabled, children, scannerAction, viewing, sample, capture, guides, readOutline, cameraState, onAdjustment, stopSampling}: {
+export function RemoteCamera({active: enabled, onSession, children, scannerAction, viewing, sample, capture, guides, readOutline, cameraState, onAdjustment, onViewerLost, stopSampling}: {
+  onSession?: (id?: string) => void;
   active: boolean;
   children: (action: React.ReactNode) => React.ReactNode;
   scannerAction: React.ReactNode;
@@ -32,6 +35,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
   onAdjustment: (action: Exclude<RemoteAction, 'shutter'>) => void;
   sample: () => Promise<string | null>;
   capture: () => Promise<void>;
+  onViewerLost?: () => void;
   stopSampling: () => void;
 }) {
   const [inBackground, setInBackground] = useState(AppState.currentState === 'background');
@@ -43,14 +47,18 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     return () => subscription.remove();
   }, []);
   const [pairing, setPairing] = useState<Pairing>();
+  useEffect(() => {
+    onSession?.(pairing?.id);
+    return () => onSession?.(undefined);
+  }, [onSession, pairing]);
   const [showPairing, setShowPairing] = useState(false);
   const [opening, setOpening] = useState(false);
   const openAttempt = useRef<{confirmed: boolean} | null>(null);
   const generation = useRef(0);
   const guideData = useRef('[]');
   useEffect(() => {guideData.current = JSON.stringify(guides);}, [guides]);
-  const callbacks = useRef({sample, capture, readOutline, cameraState, onAdjustment, stopSampling});
-  callbacks.current = {sample, capture, readOutline, cameraState, onAdjustment, stopSampling};
+  const callbacks = useRef({sample, capture, readOutline, cameraState, onAdjustment, onViewerLost, stopSampling});
+  callbacks.current = {sample, capture, readOutline, cameraState, onAdjustment, onViewerLost, stopSampling};
 
   useEffect(() => {
     if (!active) {
@@ -85,6 +93,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
         const requested = await camera.hasRecentFrameRequest?.() ?? true;
         if (stopped || current !== generation.current) return;
         if (!requested && sampling) callbacks.current.stopSampling();
+        if (!requested) callbacks.current.onViewerLost?.();
         sampling = requested;
         const frame = requested ? await callbacks.current.sample().catch(() => null) : null;
         if (stopped || current !== generation.current) return;
@@ -110,6 +119,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
       stopped = true;
       clearTimeout(next);
       cancels.remove();
+      callbacks.current.onViewerLost?.();
       callbacks.current.stopSampling();
     };
   }, [active, pairing]);
@@ -123,7 +133,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     const attempt = {confirmed: false};
     openAttempt.current = attempt;
     const current = generation.current;
-    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。另一支手機可掃碼取景及拍照，照片會自動存到這支手機的相簿。區網傳輸未加密。', [
+    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。遠端拍攝的照片會存入本機相簿。配對手機可查看最近 10 張遠端照片預覽、電量與剩餘容量。區網傳輸未加密。', [
       {text: '取消', style: 'cancel', onPress: () => {
         if (openAttempt.current === attempt && !attempt.confirmed) openAttempt.current = null;
       }},

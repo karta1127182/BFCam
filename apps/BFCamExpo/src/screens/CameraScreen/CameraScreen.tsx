@@ -1,3 +1,7 @@
+import {poseStocks} from '../../filters/filmRecommendation';
+import {usePoseDistance} from '../../hooks/usePoseDistance';
+import {parseBurst, useBurst} from '../../hooks/useBurst';
+import {useShotSession} from '../../hooks/useShotSession';
 import {PoseZoomProvider} from '../../components/CameraControls/PoseZoom';
 import {saveRemotePhoto, useRemotePhotoStatus} from '../../hooks/useRemotePhoto';
 import {useSharedValue} from 'react-native-reanimated';
@@ -253,7 +257,9 @@ export function CameraScreen() {
       {text: '取消', style: 'cancel'},
     ]);
   };
+  const [distanceUnavailable, setDistanceUnavailable] = useState(false);
   const lightingUnavailable = useCallback(() => {
+    setDistanceUnavailable(true);
     setFaceFill(previous => changeFill(previous, 0));
     setLightingEnabled(false);
     disableLamp();
@@ -809,8 +815,8 @@ export function CameraScreen() {
     setAdvisory('');
   }), []);
   const localCamera = !remote;
-  const {films, showFilms: filmsAvailable, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
-    smartCompositionActive && localCamera && !videoMode, position === 'front', flashEnabled,
+  const {films: sceneFilms, showFilms: filmsAvailable, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
+    (smartCompositionActive || (silhouetteVisible && poseSelectionRevision > 0)) && localCamera && !videoMode, position === 'front', flashEnabled,
   );
   const applyCameraFilter = (index: number) => {
     hideFilms();
@@ -1388,7 +1394,9 @@ export function CameraScreen() {
    * 拍照
    */
   const [remotePhoto, setRemotePhoto] = useRemotePhotoStatus();
-  const capture = useCallback(async (fromRemote = false) => {
+  const shots = useShotSession(remoteCamera);
+  const shotSaved = useRef(false);
+  const capture = useCallback(async (fromRemote = false, inBurst = false, share = fromRemote) => {
     if (!readyRef.current || captureLock.current) {
       return;
     }
@@ -1405,11 +1413,13 @@ export function CameraScreen() {
     Vibration.vibrate(12);
     shutterOpacity.stopAnimation();shutterOpacity.setValue(.6);
     Animated.timing(shutterOpacity,{toValue:0,duration:180,useNativeDriver:true}).start();
-    setSmartCompositionActive(false);
-    setSmartHint('');
-    setDetectedFaces([]); setTrackingScore(null);
-    setSubjectGeometry(null);
-    setRecommendations([]);
+    if (!inBurst) {
+      setSmartCompositionActive(false);
+      setSmartHint('');
+      setDetectedFaces([]); setTrackingScore(null);
+      setSubjectGeometry(null);
+      setRecommendations([]);
+    }
 
     try {
       const photo = await cameraRef.current?.takePictureAsync({
@@ -1423,7 +1433,8 @@ export function CameraScreen() {
 
       if (fromRemote) {
         try {
-          const {addedToAlbum, recorded} = await saveRemotePhoto(photo.uri, captureFilter, saveToBFCamAlbum, recordExport, deleteTemporaryPhoto);
+          const {addedToAlbum, recorded} = await saveRemotePhoto(photo.uri, captureFilter, saveToBFCamAlbum, recordExport, deleteTemporaryPhoto, share ? shots.preview : undefined);
+          if (inBurst) shotSaved.current = recorded;
           deleteTemporaryPhoto(photo.uri);
           setRemotePhoto(addedToAlbum ? 'saved' : 'library');
           if (!recorded) Alert.alert('照片已儲存，體驗紀錄未完成', '請重新讀取體驗紀錄後再輸出照片。');
@@ -1448,12 +1459,24 @@ export function CameraScreen() {
       captureLock.current = false;
       setIsCapturing(false);
     }
-  }, [openEditor, shutterOpacity, smartCompositionActive, recordExport, requireAccess, setRemotePhoto]);
+  }, [openEditor, shutterOpacity, smartCompositionActive, recordExport, requireAccess, setRemotePhoto, shots.preview]);
 
   /**
    * 儲存編輯完成照片
    */
+  const burst = useBurst({
+    enabled: appActive && cameraReady && !scanning && !remote && !videoMode && !pendingPhotoPath &&
+      !libraryVisible && !onboardingVisible && !premium.plansVisible && !countdown,
+    delay: captureDelaySeconds,
+    prepare: () => {
+      setAutoCaptureEnabled(false);
+      clearCountdown();
+    },
+    capture, saved: shotSaved, connected: shots.connected,
+  });
+
   const requestCapture = useCallback((automatic = false, fromRemote = false) => {
+    if (burst.active.current) return;
     if (countdownTimer.current) {
       if (!automatic) {
         if (autoCountdown.current) {
@@ -1822,6 +1845,11 @@ export function CameraScreen() {
     setMeterPoint(undefined);
   }, [lightingEnabled, position, landscapePhoto, appActive, videoMode, cameraSession, selectedLens]);
 
+  useEffect(() => {setDistanceUnavailable(false);}, [position, appActive]);
+  const meterDistance = !distanceUnavailable && (pose !== 'full-body' || poseSelectionRevision > 0) &&
+    silhouetteVisible && (!smartCompositionActive || !smartGuideOnly) && selectedPose.category === '人物' && !foodComposition &&
+    !scanning && !remote && !videoMode && !pendingPhotoPath && appActive && !isDetecting;
+  const distance = usePoseDistance(meterDistance && cameraReady, selectedPose, zoomLevel, outlinePlacementReader);
   const editor = pendingPhotoPath ? (
     <>
     <EditorScreen
@@ -1933,6 +1961,10 @@ export function CameraScreen() {
   ));
   const showRecommendationPanel = smartCompositionActive && smartStep !== 'tracking';
   const filmBottom = (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + bottomAboveZoom;
+  const suggestingPose = silhouetteVisible && (pose !== 'full-body' || poseSelectionRevision > 0);
+  const recommendedFilms = poseStocks(pose, sceneFilms, distance.dim);
+  const films = suggestingPose ? recommendedFilms : sceneFilms;
+  const filmNames = recommendedFilms.map(film => film.name);
   const roomForFilms = window.height - filmBottom - (landscapePhoto ? insets.top + 8 : photoHintTop)
     >= scoreHeight + 64 + filmRowSpace;
   const showFilms = filmsAvailable && roomForFilms && cameraReady && !isCapturing && !isDetecting &&
@@ -2275,7 +2307,7 @@ export function CameraScreen() {
         </View>
 
         {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" onVisibilityChange={setLightingVisible} {...lightSlot} />}
-        {((lightSlot && lightingEnabled) || meterFace || meterLamp) && isIOS && !premium.plansVisible && !libraryVisible && !onboardingVisible && <LightingGuide
+        {((lightSlot && lightingEnabled) || meterFace || meterLamp || meterDistance) && isIOS && !premium.plansVisible && !libraryVisible && !onboardingVisible && <LightingGuide onFaces={distance.observe}
             key={`${position}-${cameraSession}-${selectedLens}-${landscape}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
             {...(lightSlot || {top: 0})}
             showHints={!!lightSlot && lightingEnabled}
@@ -2291,7 +2323,7 @@ export function CameraScreen() {
               // Reuse a fresh composition result. Between ML samples, Vision
               // measures the current buffer instead of applying old coordinates.
               const faces = shared && performance.now() - time < 250 ? boxes : null;
-              return cameraRef.current?.lightingBFCamAsync(active, exposureWarningsOnly && !meterFace && !meterLamp ? [delay, -1] : [delay, ...(faces ?? [])]) ?? null;
+              return cameraRef.current?.lightingBFCamAsync(active, exposureWarningsOnly && !meterFace && !meterLamp && !meterDistance ? [delay, -1] : [delay, ...(faces ?? [])]) ?? null;
             }}
           />}
         <CompositionEdgeGuide
@@ -2379,7 +2411,7 @@ export function CameraScreen() {
           if (menu) remote.send(`recommend/${menu.revision}/${menu.choices.indexOf(choice)}`);
         }}
       />}
-      {showFilms && <FilmRecommendation films={films} bottom={filmBottom} onPreview={setFilmPreview}
+      {showFilms && <FilmRecommendation key={pose} passive={suggestingPose} films={films} bottom={filmBottom} onPreview={setFilmPreview}
           disabled={isCapturing || isDetecting || !!countdown} onHide={hideFilms}
           onApply={({name, strength}) => {
             const index = filters.findIndex(filter => filter.name === name);
@@ -2588,7 +2620,7 @@ export function CameraScreen() {
         canUseFlash={position === 'front' || zoomCapabilities.hasFlash}
         flashEnabled={flashEnabled || lampActive}
         guideVisible={guideVisible}
-        isCapturing={isCapturing}
+        isCapturing={isCapturing || !!burst.progress}
         isDetecting={isDetecting}
         overlayOpacity={
           overlayOpacity
@@ -2684,6 +2716,12 @@ export function CameraScreen() {
         }}
         onToggleSilhouetteLock={toggleOutlineLock}
         onToggleFollowZoom={toggleFollowZoom}
+        suggestedFilms={remote ? remote.camera?.filmNames : filmNames}
+        distance={remote ? remote.camera?.distance : distance.value}
+        burstProgress={remote ? remote.camera?.burst : burst.progress}
+        onBurst={remote ? (remote.camera?.burst !== undefined ? (n, gap) => remote.send(`burst/${n}/${gap}`) : undefined)
+          : (n, gap) => burst.start(n, gap, false)}
+        onStopBurst={remote ? () => remote.send('burst-stop') : burst.stop}
         {...remoteOverrides}
       />}
       {premiumPanel}
@@ -2697,7 +2735,11 @@ export function CameraScreen() {
       active={isIOS}
       guides={photoGuidesVisible ? template.guides : []}
       readOutline={readRemoteOutline}
+      onViewerLost={burst.stopRemote}
+      onSession={shots.changeSession}
       cameraState={{
+        filmNames, distance: distance.value,
+        burst: burst.progress ?? null, recent: shots.recent, receipt: shots.receipt, health: shots.health,
         remotePhoto,
         edge: showEdgeGuide && !remoteCapturePaused ? {
           alignment: displayAlignment ?? null, brightness: lineGuide.brightness,
@@ -2727,6 +2769,13 @@ export function CameraScreen() {
         scenario: activeScenarioId, pose, ultraWideActive: ultraWideActive, delay: captureDelaySeconds,
       }}
       onAdjustment={action => {
+        if (action === 'burst-stop') {burst.stopRemote(); return;}
+        if (burst.active.current) return;
+        const series = parseBurst(action);
+        if (series) {
+          if (!remoteCapturePaused && !videoMode) burst.start(series.total, series.gap, true);
+          return;
+        }
         if (action === 'video-stop') {
           if (video.state === 'recording') void video.stop();
           return;

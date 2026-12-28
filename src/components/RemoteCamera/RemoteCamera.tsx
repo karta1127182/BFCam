@@ -10,6 +10,8 @@ import {Alert, Text, View} from '../../i18n/components';
 type Pairing = {id: string; url: string; qrPath: string; qrSize: number};
 
 type RemoteCameraModule = RemoteViewerTransport & {
+  cacheShot?(session: string, key: string, path: string): Promise<boolean>;
+  cameraHealth?(): Promise<import('../../hooks/useShotSession').Health>;
   start(): Promise<Pairing>;
   stop(): void;
   hasRecentFrameRequest?(): Promise<boolean>;
@@ -18,7 +20,8 @@ type RemoteCameraModule = RemoteViewerTransport & {
 
 export const remoteCamera = NativeModules.BFCamRemoteCamera as RemoteCameraModule | undefined;
 
-export function RemoteCamera({active: enabled, children, scannerAction, viewing, sample, capture, onViewerLost, guides, readOutline, cameraState, onAdjustment}: {
+export function RemoteCamera({active: enabled, onSession, children, scannerAction, viewing, sample, capture, onViewerLost, guides, readOutline, cameraState, onAdjustment}: {
+  onSession?: (id?: string) => void;
   active: boolean;
   children: (action: React.ReactNode) => React.ReactNode;
   scannerAction: React.ReactNode;
@@ -40,6 +43,10 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     return () => subscription.remove();
   }, []);
   const [pairing, setPairing] = useState<Pairing>();
+  useEffect(() => {
+    onSession?.(pairing?.id);
+    return () => onSession?.(undefined);
+  }, [onSession, pairing]);
   const [showPairing, setShowPairing] = useState(false);
   const [opening, setOpening] = useState(false);
   const openAttempt = useRef<{confirmed: boolean} | null>(null);
@@ -118,7 +125,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     const attempt = {confirmed: false};
     openAttempt.current = attempt;
     const current = generation.current;
-    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。另一支手機可掃碼取景及拍照，照片會自動存到這支手機的相簿。區網傳輸未加密。', [
+    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。遠端拍攝的照片會存入本機相簿。配對手機可查看最近 10 張遠端照片預覽、電量與剩餘容量。區網傳輸未加密。', [
       {text: '取消', style: 'cancel', onPress: () => {
         if (openAttempt.current === attempt && !attempt.confirmed) openAttempt.current = null;
       }},

@@ -464,6 +464,23 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     for (const label of ['左轉 15°', '右轉 15°', '重設輪廓', '跟隨縮放']) {
       expect(button(label)).toBeUndefined();
     }
+    const onBurst = jest.fn();
+    const onStopBurst = jest.fn();
+    await act(async () => renderer!.update(<CameraControls {...props} onBurst={onBurst} onStopBurst={onStopBurst} />));
+    if (!button('自動連拍')) await act(async () => button('拍攝').props.onPress());
+    expect(button('自動連拍').props.accessibilityValue.text).toBe('關');
+    await act(async () => button('自動連拍').props.onPress());
+    expect(button('連拍間隔').props.accessibilityValue.text).toBe('2 秒');
+    await act(async () => button('拍照').props.onPress());
+    expect(onBurst).toHaveBeenCalledWith(3, 2);
+    await act(async () => renderer!.update(<CameraControls {...props} remoteControl onBurst={onBurst}
+      onStopBurst={onStopBurst} isCapturing burstProgress={{done: 1, total: 3}} />));
+    expect(button('停止連拍').props.disabled).toBe(false);
+    await act(async () => button('停止連拍').props.onPress());
+    expect(onStopBurst).toHaveBeenCalledTimes(1);
+    await act(async () => renderer!.update(<CameraControls {...props} remoteControl onBurst={onBurst} />));
+    await act(async () => button('拍照').props.onLongPress());
+    expect(onBurst).toHaveBeenCalledTimes(2);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();

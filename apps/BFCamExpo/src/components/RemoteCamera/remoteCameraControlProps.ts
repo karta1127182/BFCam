@@ -1,8 +1,25 @@
+import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
+import {selectablePoseCatalog} from '../../silhouettes/catalog';
+import {getReferencePose} from '../../silhouettes/referencePoses';
 import type {ComponentProps} from 'react';
 import type {CameraControls} from '../CameraControls/CameraControls';
 import {compositionTemplates, getCompositionTemplate} from '../../templates';
 import {filters} from '../../filters';
 import type {RemoteSessionControls} from './RemoteCameraSession';
+
+export function nextRemotePose(camera: RemoteSessionControls['camera']) {
+  const current = getReferencePose(camera?.pose ?? '');
+  const peers = current ? selectablePoseCatalog.filter(item => {
+    const other = getReferencePose(item.id);
+    return other?.group === current.group && other.subject === current.subject &&
+      other.guide?.groupPosture === current.guide?.groupPosture;
+  }) : [];
+  const suggestions = suggestedCompositionPoses(camera?.template ?? 'centered',
+    current?.subject === 'couple' ? 2 : camera?.recommendation?.personCount ?? 1);
+  const choices = peers.length > 1 ? peers : suggestions.length ? suggestions
+    : selectablePoseCatalog.filter(item => item.category === '人物' && getReferencePose(item.id)?.group === '站姿');
+  return choices[(choices.findIndex(item => item.id === camera?.pose) + 1) % choices.length]?.id;
+}
 
 export function remoteCameraControlProps(
   {camera, outlineMirrored, ready, busy, autoShutterReady, adjusting, toggleAdjustment, send}: RemoteSessionControls,

@@ -3,7 +3,7 @@ import {StyleSheet} from 'react-native';
 import {bottomAboveZoom} from '../CameraControls/ZoomStrip';
 import {Sun} from 'lucide-react-native';
 import {Text, View} from '../../i18n/components';
-import {createFaceExposure, createLightingRate, createLightingTracker, decodeLighting, type MeterPoint, type Lighting} from '../../utils/lighting';
+import {histogram, createFaceExposure, createLightingRate, createLightingTracker, decodeLighting, type MeterPoint, type Lighting} from '../../utils/lighting';
 
 declare const performance: {now(): number};
 
@@ -88,6 +88,7 @@ type NoticeLayout = {
 };
 
 type Props = NoticeLayout & {
+  onFaces?: (faces: {width: number; height: number}[], light: number) => void;
   exposureWarningsOnly?: boolean;
   showHints?: boolean;
   lampLevel?: 1 | 2 | 3;
@@ -100,9 +101,11 @@ type Props = NoticeLayout & {
   onUnavailable: () => void;
 };
 
-export function LightingGuide({onLamp, lampLevel = 1, exposureLimit = 0, onExposure, showHints = true, top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
+export function LightingGuide({onFaces, onLamp, lampLevel = 1, exposureLimit = 0, onExposure, showHints = true, top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
   const [state, setState] = useState<Lighting>('unknown');
   const activeExposure = useRef<ReturnType<typeof createFaceExposure> | undefined>(undefined);
+  const observer = useRef(onFaces);
+  observer.current = onFaces;
   const sampler = useRef(sample);
   sampler.current = sample;
   const fallback = useRef(onUnavailable);
@@ -147,6 +150,7 @@ export function LightingGuide({onLamp, lampLevel = 1, exposureLimit = 0, onExpos
           fallback.current();
           return;
         }
+        observer.current?.(frame.faces, histogram(frame.scene).p50);
         const faceStatus = guide(frame);
         const status = warnings ? warnings({...frame, faces: []}) : faceStatus;
         const warning = status === 'dark' || status === 'bright' || status === 'dim' || status === 'glare' || status === 'contrast';

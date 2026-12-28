@@ -1,4 +1,6 @@
 import CoreImage
+import ImageIO
+import UIKit
 import Darwin
 import ExpoModulesCore
 import Foundation
@@ -43,6 +45,39 @@ public final class BFCamRemoteCameraModule: Module {
       self.stopSharing()
     }
 
+    AsyncFunction("cameraHealth") { (promise: Promise) in
+      DispatchQueue.main.async {
+        let device = UIDevice.current
+        let monitoring = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        let battery = Int((device.batteryLevel * 100).rounded())
+        device.isBatteryMonitoringEnabled = monitoring
+        let free = (try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())[.systemFreeSize] as? NSNumber)?.doubleValue ?? -1
+        promise.resolve(["battery": Double(battery), "free": free])
+      }
+    }
+
+    AsyncFunction("cacheShot") { (sessionId: String, key: String, path: String, promise: Promise) in
+      DispatchQueue.global(qos: .utility).async {
+        let url = path.hasPrefix("file://") ? URL(string: path) : URL(fileURLWithPath: path)
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 960]
+        guard let url, url.isFileURL, let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let data = [0.65, 0.4, 0.2].lazy.compactMap({ UIImage(cgImage: image).jpegData(compressionQuality: CGFloat($0)) })
+                .first(where: { $0.count <= 270000 }) else {
+          promise.resolve(false)
+          return
+        }
+        self.queue.async {
+          guard let host = self.session, host.sessionId == sessionId else { promise.resolve(false); return }
+          host.shots.append((key, data))
+          if host.shots.count > 10 { host.shots.removeFirst() }
+          promise.resolve(true)
+        }
+      }
+    }
+
     AsyncFunction("hasRecentFrameRequest") { (promise: Promise) in
       self.queue.async {
         promise.resolve(self.session?.hasRecentFrameRequest() == true)
@@ -70,7 +105,7 @@ public final class BFCamRemoteCameraModule: Module {
             url.user == nil, url.password == nil, url.query == nil, url.path == "/",
             let token = url.percentEncodedFragment,
             token.range(of: "^[A-Za-z0-9_-]{32}$", options: .regularExpression) != nil,
-            action == "frame" || isRemoteAction(action) else {
+            action == "frame" || action.range(of: #"^recent/[0-9]{10,16}$"#, options: .regularExpression) != nil || isRemoteAction(action) else {
         promise.reject("REMOTE_REQUEST", "無效的配對網址或操作")
         return
       }
@@ -82,7 +117,7 @@ public final class BFCamRemoteCameraModule: Module {
         return
       }
       var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 1.5)
-      request.httpMethod = action == "frame" ? "GET" : "POST"
+      request.httpMethod = action == "frame" || action.hasPrefix("recent/") ? "GET" : "POST"
       request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
       request.setValue("app", forHTTPHeaderField: "X-BFCam-Client")
       self.client.dataTask(with: request) { data, response, error in
@@ -94,7 +129,7 @@ public final class BFCamRemoteCameraModule: Module {
         if action == "frame" && [200, 204].contains(response.statusCode) {
           result["cameraState"] = response.value(forHTTPHeaderField: "X-BFCam-Camera-State")
         }
-        if response.statusCode == 200 && action == "frame" {
+        if response.statusCode == 200 && (action == "frame" || action.hasPrefix("recent/")) {
           guard let data, (1...270_000).contains(data.count),
                 response.mimeType == "image/jpeg" else {
             promise.reject("REMOTE_REQUEST", "無效的取景影格")
@@ -141,7 +176,8 @@ private func isCancelAction(_ action: String) -> Bool {
 }
 
 private func isRemoteAction(_ action: String) -> Bool {
-  remoteActions.contains(action) || isCancelAction(action) || action.range(
+  action == "burst-stop" || action.range(of: #"^burst/(3|5|10)/[1235]$"#, options: .regularExpression) != nil ||
+    remoteActions.contains(action) || isCancelAction(action) || action.range(
     of: #"^(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|fill/[0-3]|lamp/[0-3]|zoom/[0-9]{1,3}(?:\.[0-9]{1,4})?|focus/[01](?:\.[0-9]{1,4})?/[01](?:\.[0-9]{1,4})?|placement/(?:[01](?:\.[0-9]{1,4})?/){2}[0-2](?:\.[0-9]{1,4})?)$"#,
     options: .regularExpression
   ) != nil
@@ -170,7 +206,8 @@ private final class RemoteCameraSession {
   private var cameraStateData = "{}"
   private var frameDeadline: DispatchTime?
   private var frameDemandUntil: DispatchTime?
-  private let sessionId = UUID().uuidString
+  var shots: [(String, Data)] = []
+  let sessionId = UUID().uuidString
   private let cancelShutter: (String, String) -> Void
   private var pendingCommand: (name: String, expiresAt: DispatchTime)?
   private var peers: [ObjectIdentifier: NWConnection] = [:]
@@ -293,12 +330,21 @@ private final class RemoteCameraSession {
     switch route {
     case _ where !authorized:
       status = "403 Forbidden"
+    case let route? where route.hasPrefix("GET /recent/"):
+      let photo = shots.first { $0.0 == String(route.dropFirst(12)) }
+      status = photo == nil ? "404 Not Found" : "200 OK"
+      type = "image/jpeg"
+      body = photo?.1 ?? Data()
     case "GET /frame":
       frameDemandUntil = .now() + .milliseconds(1500)
       let currentFrame = frameDeadline.map { $0 > .now() } == true ? frame : nil
       status = currentFrame == nil ? "204 No Content" : "200 OK"
       type = "image/jpeg"
       body = currentFrame ?? Data()
+    case "POST /burst-stop":
+      if pendingCommand?.name.hasPrefix("burst/") == true { pendingCommand = nil }
+      cancelShutter(sessionId, "burst-stop")
+      status = "202 Accepted"
     case let route? where route.hasPrefix("POST /") && isCancelAction(String(route.dropFirst(6))):
       if pendingCommand?.name == "auto-shutter-on" { pendingCommand = nil }
       cancelShutter(sessionId, String(route.dropFirst(6)))

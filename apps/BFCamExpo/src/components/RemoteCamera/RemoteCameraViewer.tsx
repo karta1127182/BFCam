@@ -1,3 +1,4 @@
+import {RemoteRoll} from './RemoteRoll';
 import {FocusFrame, validFocusPoint} from '../Camera/FocusFrame';
 import {validFill, type FaceFill} from '../../utils/faceFill';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
@@ -15,7 +16,7 @@ import {RemoteOutlineGesture} from './RemoteOutlineGesture';
 import type {RemoteRecommendations} from './remoteRecommendations';
 import type {RemoteCameraSession} from './RemoteCameraSession';
 
-export type RemoteAction = 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutter-off/${string}` | 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
+export type RemoteAction = import('../../hooks/useBurst').BurstCommand | 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutter-off/${string}` | 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
   | 'smart-dismiss' | 'smart-back' | 'smart-retry' | `recommend/${string}/${number}`
   | 'flash' | 'smart' | 'opacity' | 'follow' | 'mirror-guide' | 'reset-outline' | 'rotate-left' | 'rotate-right' | 'delay'
   | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}` | `fill/${number}` | `lamp/${number}`
@@ -33,12 +34,17 @@ function validEdge(edge?: RemoteEdge) {
 }
 
 export type RemoteCameraState = {
+  distance?: import('../../hooks/usePoseDistance').Distance;
   edge?: RemoteEdge;
   remoteVideo?: 'available' | 'recording' | 'paused';
   template: string;
   templateIds: string[];
   zoom: number;
   fastZoom?: boolean;
+  burst?: import('../../hooks/useBurst').Progress | null;
+  health?: import('../../hooks/useShotSession').Health;
+  recent?: string[];
+  receipt?: string;
   remotePhoto?: import('../../hooks/useRemotePhoto').RemotePhotoStatus;
   autoShutter?: boolean;
   autoShutterPriority?: boolean;
@@ -62,6 +68,7 @@ export type RemoteCameraState = {
   opacity?: number;
   smart?: boolean;
   recommendation?: RemoteRecommendations;
+  filmNames?: string[];
   filterIndex?: number;
   faceFill?: FaceFill;
   lamp?: FaceFill;
@@ -88,7 +95,7 @@ export type RemoteOutline = {
 
 export type RemoteViewerTransport = {
   scanFrame(jpeg: string): Promise<string | null>;
-  requestRemote(pairing: string, action: RemoteAction | 'frame'): Promise<{
+  requestRemote(pairing: string, action: RemoteAction | 'frame' | `recent/${string}`): Promise<{
     status: number;
     jpeg?: string;
     frameZoom?: number;
@@ -177,6 +184,10 @@ function readCameraState(value?: string): RemoteCameraState | undefined {
     const camera = JSON.parse(value ?? 'null') as RemoteCameraState | null;
     if (!camera || typeof camera.template !== 'string' || !Number.isFinite(camera.zoom) ||
         !Array.isArray(camera.zoomOptions) || !Array.isArray(camera.templateIds)) return;
+    if (!Array.isArray(camera.filmNames) || camera.filmNames.length > 3 ||
+      !camera.filmNames.every(name => typeof name === 'string')) delete camera.filmNames;
+    if (camera.burst && (!Number.isInteger(camera.burst.done) || ![3, 5, 10].includes(camera.burst.total) ||
+      camera.burst.done < 0 || camera.burst.done >= camera.burst.total)) delete camera.burst;
     if (!validFill(camera.lamp)) delete camera.lamp;
     if (!validFill(camera.faceFill)) delete camera.faceFill;
     if (camera.recommendation && (!Array.isArray(camera.recommendation.choices) ||
@@ -217,6 +228,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   const [preview, setPreview] = useState<Preview>({});
   const frameId = useRef(0);
   const [status, setStatus] = useState('');
+  const latency = useRef(0);
   const [camera, setCamera] = useState<RemoteCameraState>();
   const fastZoom = useRef(false);
   const pinching = useRef(false);
@@ -318,6 +330,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
         } else {
           const response = await transport.requestRemote(pairing, 'frame');
           if (stopped) return;
+          latency.current = Math.max(0, Date.now() - start);
           if ((response.status === 200 || response.status === 204) && response.cameraState !== cameraStateRaw.current) {
             cameraStateRaw.current = response.cameraState;
             const state = readCameraState(response.cameraState);
@@ -436,7 +449,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       : action === 'auto-shutter-on' || action === 'auto-shutter-off' ? 'autoShutter' : 'controls';
     const menuAction = action.startsWith('recommend/') || action.startsWith('pose/') ||
       action === 'smart-back' || action === 'smart-dismiss' || action === 'smart-retry';
-    if (!activePairing || !(sendAllowed.current[control] || (menuAction && sendAllowed.current.recommendation))) return;
+    if (!activePairing || !(action === 'burst-stop' || sendAllowed.current[control] || (menuAction && sendAllowed.current.recommendation))) return;
     sendAllowed.current = {controls: false, recommendation: false, stopVideo: false, autoShutter: false};
     setCommandError('');
     setSending(true);
@@ -642,6 +655,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
   useLayoutEffect(() => {
     session.publishPreview(pairing ? <View style={StyleSheet.absoluteFill}>
       <GestureDetector gesture={viewfinderGesture}>{monitor}</GestureDetector>
+      {camera?.burst !== undefined && <RemoteRoll send={send} disabled={!canSend} key={pairing} camera={camera} pairing={pairing} transport={transport} latency={latency.current} />}
       {autoShutterCountdown !== null && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoShutterOverlay]}>
         <Text style={styles.autoShutterCount} accessibilityLiveRegion="polite">{autoShutterCountdown}</Text>
       </View>}

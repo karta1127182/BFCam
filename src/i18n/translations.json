@@ -1,4 +1,13 @@
 {
+  "自動連拍": ["Auto burst", "自動連写", "자동 연속 촬영"],
+  "連拍間隔": ["Shot interval", "連写間隔", "촬영 간격"],
+  "停止連拍": ["Stop burst", "連写を停止", "연속 촬영 중지"],
+  "長按開始連拍，再按停止": ["Hold to start a burst. Tap again to stop.", "長押しで連写、もう一度タップで停止", "길게 눌러 연속 촬영을 시작하고 다시 눌러 중지하세요"],
+  "下一個推薦姿勢": ["Next suggested pose", "次のおすすめポーズ", "다음 추천 포즈"],
+  "距離剛好": ["Distance looks good", "ちょうど良い距離", "적당한 거리"],
+  "最近拍攝": ["Recent shots", "最近の写真", "최근 촬영"],
+  "每張直接存入相簿並分別計次，再按快門停止。": ["Each shot saves directly to Photos and counts separately. Tap the shutter again to stop.", "各写真はアルバムに保存され、1枚ずつカウントされます。もう一度シャッターを押すと停止します。", "각 사진은 앨범에 바로 저장되며 한 장씩 집계됩니다. 셔터를 다시 누르면 중지됩니다."],
+  "請使用信任的 Wi-Fi。遠端拍攝的照片會存入本機相簿。配對手機可查看最近 10 張遠端照片預覽、電量與剩餘容量。區網傳輸未加密。": ["Use trusted Wi-Fi. Remote shots save to this phone. The paired phone can preview the last 10 remote shots and see battery and free space. Local traffic is unencrypted.", "信頼できる Wi-Fi を使用してください。リモート写真はこの端末に保存され、接続先には直近10枚のプレビュー、電池残量と空き容量が表示されます。通信は暗号化されません。", "신뢰하는 Wi-Fi를 사용하세요. 원격 사진은 이 기기에 저장됩니다. 연결된 기기에서 최근 원격 사진 10장 미리보기, 배터리 및 남은 용량을 볼 수 있습니다. 로컬 통신은 암호화되지 않습니다."],
   "已儲存至照片圖庫": ["Saved to Photos", "写真ライブラリに保存しました", "사진 보관함에 저장했습니다"],
   "未儲存，請查看拍攝端": ["Not saved. Check the camera phone.", "未保存です。撮影側の端末を確認してください", "저장되지 않았습니다. 촬영 기기를 확인하세요"],
   "已儲存至拍攝端相簿": ["Saved on the camera phone", "撮影側の端末に保存しました", "촬영 기기의 앨범에 저장했습니다"],

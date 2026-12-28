@@ -6,6 +6,7 @@ import {colors} from '../../theme';
 
 type Choice = {name: string; strength: number};
 type Props = {
+  passive?: boolean;
   films: Choice[];
   bottom: number;
   onHide: () => void;
@@ -16,7 +17,7 @@ type Props = {
 
 export const filmRowSpace = 50;
 
-export function FilmRecommendation({films, bottom, onHide, disabled, onPreview, onApply}: Props) {
+export function FilmRecommendation({passive, films, bottom, onHide, disabled, onPreview, onApply}: Props) {
   // Keep the list the user started browsing until they cycle back to the first item.
   const [browse, setBrowse] = useState<{list: Choice[]; index: number}>();
   const [pressedList, setPressedList] = useState<Choice[]>();
@@ -27,9 +28,10 @@ export function FilmRecommendation({films, bottom, onHide, disabled, onPreview, 
   const strength = shown?.strength;
   useLayoutEffect(() => () => onPreview(null), [onPreview]);
   useLayoutEffect(() => {
+    if (passive) {onPreview(null); return;}
     const filterIndex = filters.findIndex(filter => filter.name === name);
     onPreview(filterIndex < 0 || strength === undefined ? null : {index: filterIndex, strength});
-  }, [name, strength, onPreview]);
+  }, [name, strength, onPreview, passive]);
   const cycle = () => {
     setBrowse(index + 1 < list.length ? {list, index: index + 1} : undefined);
   };
@@ -40,7 +42,7 @@ export function FilmRecommendation({films, bottom, onHide, disabled, onPreview, 
         onPressIn={() => setPressedList(list)} onPressOut={() => setPressedList(undefined)}
         style={styles.cycle} onPress={cycle}>
         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>推薦濾鏡</Text>
-        <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit>{shown.name}</Text>
+        <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit>{passive && '★ '}<Text>{shown.name}</Text></Text>
         <Text style={styles.detail}>{Math.round(shown.strength * 100)}%</Text>
         <Text style={styles.rank}>{index + 1}/{list.length} ›</Text>
       </Pressable>
