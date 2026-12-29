@@ -131,6 +131,7 @@ type Props = {
   onStopBurst?: () => void;
   suggestedFilms?: string[];
   burstProgress?: Progress | null;
+  onPrepareVideo?: () => void;
   onLongPressShutter?: () => void;
   onStartRemoteVideo?: () => void;
   remoteRecording?: boolean;
@@ -800,6 +801,9 @@ export function CameraControls(
             </>}
             {props.onCycleCaptureDelay && <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
               value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />}
+            {!props.remoteControl && props.onPrepareVideo && <CameraFormOption compact={landscapePhoto}
+              label="錄影" icon={Video} onPress={props.onPrepareVideo}
+              disabled={props.isCapturing || props.isDetecting || !!series} />}
             {props.onShowOnboarding && <CameraFormOption compact={landscapePhoto} label="快速上手" icon={BookOpen} onPress={props.onShowOnboarding} />}
             {!isIOS && button('Pro 體驗與方案', props.onOpenPlans)}
           </View>

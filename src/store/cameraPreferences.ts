@@ -1,3 +1,4 @@
+import {normalizeFoodComposition, type FoodComposition} from '../utils/foodComposition';
 import {defaultFill, validFill, type FaceFill} from '../utils/faceFill';
 import type {PoseStyle} from '../utils/smartPoseRecommendation';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -13,6 +14,7 @@ export const CAMERA_PREFERENCES_KEY = '@bfcam/camera-preferences/v1';
 export type RecordingResolution = '1080p' | '720p';
 
 export type CameraPreferences = {
+  foodComposition?: FoodComposition | null;
   version: 1;
   poseRecommendationStyle: PoseStyle;
   exposureWarningsOnly: boolean;
@@ -40,6 +42,7 @@ export const defaultCameraPreferences: CameraPreferences = {
   lightingIntroduced: false,
   recordingResolution: '1080p',
   templateId: compositionTemplates[0].id,
+  foodComposition: null,
   pose: compositionTemplates[0].silhouette.variant,
   filterName: filters[0].name,
   filterStrength: 1,
@@ -91,6 +94,8 @@ export function parseCameraPreferences(value: unknown): CameraPreferences {
     silhouetteVisible: typeof input.silhouetteVisible === 'boolean' ? input.silhouetteVisible : defaultCameraPreferences.silhouetteVisible,
     overlayOpacity: clamp(input.overlayOpacity, defaultCameraPreferences.overlayOpacity),
     followZoom: typeof input.followZoom === 'boolean' ? input.followZoom : defaultCameraPreferences.followZoom,
+    foodComposition: input.foodComposition && typeof input.foodComposition === 'object'
+      ? normalizeFoodComposition(input.foodComposition) : null,
     activeScenarioId: scenario?.id ?? guidedScene?.id ?? null,
   };
 }

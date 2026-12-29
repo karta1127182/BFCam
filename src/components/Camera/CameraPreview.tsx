@@ -23,9 +23,9 @@ type Props = {
   onLampError?: () => void;
   scanning?: boolean;
   scanFocus?: number;
- faceExposureSteps?: number; onMetering?: (x?: number, y?: number) => void; onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>; previewRef?: React.RefObject<CameraRef | null>};
+ onManualExposure?: () => void; faceExposureSteps?: number; onMetering?: (x?: number, y?: number) => void; onConfigured: () => void; onStopped: () => void; onError: (error: Error) => void; onZoomCapabilities: (capabilities: ZoomCapabilities) => void; onLiveFacesDetected: (faces: TrackedFace[]) => void; onLiveFaceDetectionError: (error: Error) => void; liveFaceDetectionEnabled: boolean; device: CameraDevice; photoOutput: CameraPhotoOutput; videoOutput?: CameraVideoOutput; pinchGesture: GestureType; torchEnabled: boolean; zoom: SharedValue<number>; isActive: boolean; filterIndex?: number; filterStrength?: number; remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>; previewRef?: React.RefObject<CameraRef | null>};
 
-export function CameraPreview({lampLevel = 0, onLampError, scanning = false, scanFocus = 0, faceExposureSteps = 0, onMetering, onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, remoteFocusRef, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
+export function CameraPreview({lampLevel = 0, onLampError, scanning = false, scanFocus = 0, faceExposureSteps = 0, onManualExposure, onMetering, onConfigured, onStopped, onError, onZoomCapabilities, onLiveFacesDetected, onLiveFaceDetectionError, liveFaceDetectionEnabled, device, photoOutput, videoOutput, pinchGesture, torchEnabled, zoom, isActive, filterIndex = 0, filterStrength = 1, restartRequest = 0, lockConfiguration = false, remoteFocusRef, previewRef}: Props & {restartRequest?: number; lockConfiguration?: boolean}) {
   const localCameraRef = useRef<CameraRef>(null);
   const cameraRef = previewRef ?? localCameraRef;
   const filteredCameraRef = useRef<FilteredCameraRef>(null);
@@ -129,6 +129,14 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     isActive, configuration, restartRequest,
     onStarted: reportStarted, onStopped, onError: reportError,
   });
+  const [lockedBias, setLockedBias] = useState<number | null>(null);
+  const [manualBias, setManualBias] = useState<number | null>(null);
+  const startBias = useRef(0);
+  const exposureBias = lockedBias ?? manualBias ?? faceExposureSteps;
+  useEffect(() => {
+    setLockedBias(null);
+    setManualBias(null);
+  }, [device.id, isActive, restartCount, scanning]);
   const focusRequest = useRef(0);
   useEffect(() => {
     setFocusPoint(null);
@@ -178,7 +186,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     const retry = setTimeout(() => focus(true), 1050);
     return () => {clearTimeout(first); clearTimeout(retry);};
   }, [scanFocus, scanning, cameraStarted, isActive, activeCameraRef, device.supportsFocusMetering, previewSize]);
-  const focusAt = useCallback((x: number, y: number) => {
+  const focusAt = useCallback((x: number, y: number, lock = false) => {
     if (!cameraStarted || !isActive) return;
     if (!validFocusPoint(x, y) || !device.supportsFocusMetering || previewSize.width <= 0 || previewSize.height <= 0) return;
     const point = {x: x * previewSize.width, y: y * previewSize.height};
@@ -186,11 +194,15 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
     const request = ++focusRequest.current;
     setFocusPoint({x, y});
     if (focusTimer.current) clearTimeout(focusTimer.current);
-    focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
-    activeCameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: 'continuous', autoResetAfter: 3}).catch(() => {
-      if (request === focusRequest.current) setFocusPoint(null);
+    setLockedBias(lock ? exposureBias : null);
+    if (!lock) {
+      setManualBias(null);
+      focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
+    }
+    activeCameraRef.current?.focusTo(point, {responsiveness: 'snappy', adaptiveness: lock ? 'locked' : 'continuous', autoResetAfter: lock ? null : 3}).catch(() => {
+      if (request === focusRequest.current) {setFocusPoint(null); setLockedBias(null);}
     });
-  }, [onMetering, activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive, previewSize]);
+  }, [exposureBias, onMetering, activeCameraRef, cameraStarted, device.supportsFocusMetering, isActive, previewSize]);
   useEffect(() => {
     if (!remoteFocusRef) return;
     remoteFocusRef.current = focusAt;
@@ -199,7 +211,22 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
   const tapGesture = useMemo(() => Gesture.Tap().runOnJS(true).onEnd((event, success) => {
     if (success) focusAt(event.x / previewSize.width, event.y / previewSize.height);
   }), [focusAt, previewSize]);
-  const cameraGesture = useMemo(() => Gesture.Simultaneous(pinchGesture, tapGesture), [pinchGesture, tapGesture]);
+  const lockGesture = useMemo(() => Gesture.LongPress().minDuration(550).runOnJS(true)
+    .onStart(event => focusAt(event.x / previewSize.width, event.y / previewSize.height, true)), [focusAt, previewSize]);
+  const exposureGesture = useMemo(() => Gesture.Pan().maxPointers(1).activeOffsetY([-12, 12]).runOnJS(true)
+    .enabled(!scanning && cameraStarted && isActive && device.maxExposureBias > device.minExposureBias)
+    .onStart(() => {
+      startBias.current = exposureBias;
+      onManualExposure?.();
+      onMetering?.();
+    }).onUpdate(event => {
+      const next = Math.max(device.minExposureBias, Math.min(device.maxExposureBias,
+        Math.round(startBias.current - event.translationY / 40)));
+      setManualBias(next);
+      setLockedBias(previous => previous === null ? null : next);
+    }), [scanning, cameraStarted, isActive, device.maxExposureBias, device.minExposureBias, exposureBias, onManualExposure, onMetering]);
+  const cameraGesture = useMemo(() => Gesture.Simultaneous(pinchGesture,
+    Gesture.Exclusive(lockGesture, tapGesture), exposureGesture), [pinchGesture, lockGesture, tapGesture, exposureGesture]);
   const sessionKey = `${restartRequest}:${restartCount}`;
   const previewProps = {
     onConfigured: handleConfigured,
@@ -225,7 +252,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
           <FilterPreviewSurface style={styles.fill} colorMatrix={Platform.OS === 'android' ? colorMatrix : undefined}>
             <Camera {...previewProps} key={sessionKey} ref={cameraRef} implementationMode="compatible"
               exposure={cameraStarted && device.maxExposureBias > device.minExposureBias
-                ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, faceExposureSteps)) : undefined}
+                ? Math.max(device.minExposureBias, Math.min(device.maxExposureBias, exposureBias)) : undefined}
               resizeMode="cover" getInitialZoom={getInitialZoom}
               // Attach the live updater after CameraX has started.
               zoom={cameraStarted ? zoom : undefined} />
@@ -233,6 +260,9 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
         )}
         {wantsIOSFilter && iosFilterFailed && <View pointerEvents="none" style={styles.filterNotice}>
           <Text accessibilityLiveRegion="polite" style={styles.filterNoticeText}>濾鏡將於拍照後套用</Text>
+        </View>}
+        {lockedBias !== null && <View pointerEvents="none" style={styles.filterNotice}>
+          <Text style={styles.filterNoticeText}>AE/AF 鎖定 · 點一下解除</Text>
         </View>}
         {focusPoint && <FocusFrame {...focusPoint} {...previewSize} />}
       </View>

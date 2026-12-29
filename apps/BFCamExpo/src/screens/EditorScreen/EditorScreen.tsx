@@ -44,6 +44,7 @@ type Props = {
   sharing: boolean;
   exportProgress: number;
   trialPanel?: React.ReactNode;
+  importedPhoto?: boolean;
   saveLabel: string;
   initialFilterIndex: number;
   initialFilterStrength: number;
@@ -98,7 +99,7 @@ function ReshapeLayerStack({uniforms, screenScale, children}: {screenScale: numb
   </Group></>;
 }
 
-export function EditorScreen({trialPanel, photoId, usedSmartComposition, requirePremiumAccess, path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
+export function EditorScreen({importedPhoto, trialPanel, photoId, usedSmartComposition, requirePremiumAccess, path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
   const insets = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
   const [section, setSection] = useState<'filters' | 'retouch' | 'adjust' | 'crop' | 'stretch'>('filters');
@@ -398,45 +399,48 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     setEditZoom(1);
     setEditPan({x: 0, y: 0});
   };
+  const draftWarning = useRef(false);
   const hasUnsavedChanges = edit !== initialState || exportQuality !== initialExportQuality || exportMaxDimension !== initialExportMaxDimension || preserveMetadata !== initialPreserveMetadata || includeLocation !== initialIncludeLocation;
   useEffect(() => {
-    if (!hasUnsavedChanges || saving || sharing) return;
-    const timer = setTimeout(() => saveEditorDraft({version: 3, path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, updatedAt: Date.now()}).catch(() => undefined), 350);
+    if (saving || sharing) return;
+    const timer = setTimeout(() => saveEditorDraft({version: 3, path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, updatedAt: Date.now() }).catch(() => {
+      if (!draftWarning.current) Alert.alert('無法保存草稿', '編輯仍保留在畫面，請釋放儲存空間後重試。');
+      draftWarning.current = true;
+    }), 350);
     return () => clearTimeout(timer);
   }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, photoId, usedSmartComposition, preserveMetadata, saving, sharing]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active' && hasUnsavedChanges) saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
+      if (state !== 'active' && !saving && !sharing && !discardPromptOpen.current) saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
     });
     return () => subscription.remove();
-  }, [path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, hasUnsavedChanges]);
+  }, [path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, saving, sharing]);
   const submittingExport = useRef(false);
   const submitExport = async (operation: 'save' | 'share') => {
-    if (saving || sharing || submittingExport.current || colorDraft || stretchDraft) return;
+    if (saving || sharing || submittingExport.current || discardPromptOpen.current || colorDraft || stretchDraft) return;
     submittingExport.current = true;
     try {
-      await saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()});
+      // Recovery storage can fail independently of Photos or the share sheet.
+      await saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
       const options={quality:exportQuality,maxDimension:exportMaxDimension,preserveMetadata,includeLocation};
       (operation === 'save' ? onSave : onShare)(matrix,geometry,retouchSettings,{...options, film});
-    } catch {
-      Alert.alert('無法保存草稿', '編輯仍保留在畫面，請釋放儲存空間後重試。');
     } finally {
       submittingExport.current = false;
     }
   };
   const requestCancel = useCallback(() => {
     if (saving || sharing || submittingExport.current || discardPromptOpen.current) return;
-    if (!hasUnsavedChanges) {
+    if (importedPhoto && !initialDraft && !hasUnsavedChanges) {
       onCancel();
       return;
     }
     discardPromptOpen.current = true;
     const closePrompt = () => {discardPromptOpen.current = false;};
-    Alert.alert('放棄目前修改？', '尚未儲存的修圖內容會消失。', [
+    Alert.alert('照片尚未儲存', importedPhoto ? '離開後，這次編輯的內容會消失。' : '離開後，這張照片和編輯內容都會消失。', [
       {text: '繼續編輯', style: 'cancel', onPress: closePrompt},
-      {text: '放棄修改', style: 'destructive', onPress: () => {closePrompt(); onCancel();}},
+      {text: importedPhoto ? '放棄編輯' : '放棄照片', style: 'destructive', onPress: () => {closePrompt(); onCancel();}},
     ], {onDismiss: closePrompt});
-  }, [hasUnsavedChanges, onCancel, saving, sharing]);
+  }, [hasUnsavedChanges, importedPhoto, initialDraft, onCancel, saving, sharing]);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {requestCancel(); return true;});
     return () => subscription.remove();
@@ -546,6 +550,11 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     if (edit.oneTapEnabled) {commit({...edit, oneTapEnabled: false}); return;}
     if (!retouchFaces.length) return;
     commit({...edit, retouchByFace: oneTapRetouchValues(beautyScope), oneTapEnabled: true});
+  };
+  const applyBeautyPreset = (intensity: number) => {
+    if (!retouchFaces.length || !requirePremiumAccess(photoId)) return;
+    commit({...edit, beautyIntensity: intensity, oneTapEnabled: true,
+      retouchByFace: oneTapRetouchValues(beautyScope, selectedFaceIndex, intensity)});
   };
   const changeBeautyScope = (scope: 'all' | 'selected') => {
     setBeautyScope(scope);
@@ -978,6 +987,10 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       )}
       {retouchSettingsOpen && <View style={styles.retouchToolsContent}>
         {manualToolPanel}
+        <View style={styles.healActions}>{[.6, 1, 1.2].map(value => button(
+          value === .6 ? '輕柔美顏' : value === 1 ? '自然美顏' : '明亮美顏',
+          () => applyBeautyPreset(value), edit.oneTapEnabled && edit.beautyIntensity === value, faceAnalysis !== 'ready',
+        ))}</View>
         {retouchFaces.length > 1 && <View style={styles.beautyScopeRow}><Text style={styles.sliderLabel}>美顏範圍</Text><View style={styles.healActions}>{button('全部人臉', () => changeBeautyScope('all'), beautyScope === 'all')}{button(`目前：臉 ${selectedFaceIndex + 1}`, () => changeBeautyScope('selected'), beautyScope === 'selected')}</View></View>}
         <View style={styles.retouchSlider}><View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>自然程度</Text><Text style={styles.sliderValue}>{Math.round(edit.beautyIntensity * 100)}%</Text></View><View accessibilityRole="adjustable" accessibilityLabel="一鍵美顏自然程度" accessibilityValue={{min: 0, max: 150, now: Math.round(edit.beautyIntensity * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => {const intensity = Math.max(0, Math.min(1.5, edit.beautyIntensity + (event.nativeEvent.actionName === 'increment' ? .1 : -.1))); commit({...edit, beautyIntensity: intensity, retouchByFace: edit.oneTapEnabled ? oneTapRetouchValues(beautyScope, selectedFaceIndex, intensity) : edit.retouchByFace});}} onLayout={event => setBeautyBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => beginBeautyIntensity(event.nativeEvent.locationX)} onResponderMove={event => updateBeautyIntensity(event.nativeEvent.locationX)} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${edit.beautyIntensity / 1.5 * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${edit.beautyIntensity / 1.5 * 100}%`}]} /></View></View>
         <View style={styles.retouchSlider}><View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>筆刷羽化</Text><Text style={styles.sliderValue}>{Math.round(edit.feather * 100)}%</Text></View><View accessibilityRole="adjustable" accessibilityLabel="筆刷羽化" accessibilityValue={{min: 0, max: 100, now: Math.round(edit.feather * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => commit({...edit, feather: Math.max(0, Math.min(1, edit.feather + (event.nativeEvent.actionName === 'increment' ? .05 : -.05)))})} onLayout={event => setFeatherBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => {setUndoStack(stack => appendEditorHistory(stack, edit)); setRedoStack([]); setEdit(current => ({...current, feather: Math.max(0, Math.min(1, event.nativeEvent.locationX / featherBarWidth))}));}} onResponderMove={event => setEdit(current => ({...current, feather: Math.max(0, Math.min(1, event.nativeEvent.locationX / featherBarWidth))}))} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${edit.feather * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${edit.feather * 100}%`}]} /></View></View>

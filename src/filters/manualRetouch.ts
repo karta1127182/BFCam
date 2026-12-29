@@ -174,3 +174,8 @@ export function clipRetouchRegion(region: FaceRegion, width: number, height: num
   return {x, y, width: Math.max(0, Math.min(width, region.x + region.width) - x),
     height: Math.max(0, Math.min(height, region.y + region.height) - y)};
 }
+
+export function featherLayerOpacity(opacity: number, layerIndex: number, layerCount: number, feather: number) {
+  const amount = Math.max(0, Math.min(1, Number.isFinite(feather) ? feather : 1));
+  return layerIndex === layerCount - 1 ? opacity : opacity * amount;
+}

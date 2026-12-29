@@ -102,3 +102,13 @@ test('face lighting defaults off, remembers disabled intensity and rejects inval
   expect(parseCameraPreferences({faceFill: {enabled: false, level: 3}}).faceFill).toEqual({enabled: false, level: 3});
   expect(parseCameraPreferences({faceFill: {enabled: true, level: 99}}).faceFill.enabled).toBe(false);
 });
+
+test.each([parseCameraPreferences, require('../apps/BFCamExpo/src/store/cameraPreferences').parseCameraPreferences])(
+  'restores food layout and migrates retired pet poses on platform %#', parse => {
+    const foodComposition = {plates: 3, cups: 2, arrangement: 'staggered', angle: 'angled'};
+    expect(parse(JSON.parse(JSON.stringify({foodComposition}))).foodComposition).toEqual(foodComposition);
+    expect(parse({foodComposition: {...foodComposition, cups: -1}}).foodComposition).toEqual({...foodComposition, arrangement: 'auto', cups: 0});
+    expect(parse({pose: 'dog-front'}).pose).toBe('ref-pet-dog-pet-hands');
+    expect(parse({pose: 'dog-sitting'}).pose).toBe('ref-pet-dog-sit-together');
+    expect(parse({pose: 'cat-resting'}).pose).toBe('ref-pet-cat-face-to-face');
+  });

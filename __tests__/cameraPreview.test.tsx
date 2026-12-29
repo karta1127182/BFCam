@@ -13,7 +13,11 @@ jest.mock('react-native-vision-camera', () => ({Camera: () => null}));
 jest.mock('../src/components/Camera/IOSFilteredCamera', () => ({IOSFilteredCamera: () => null}));
 jest.mock('react-native-vision-camera-face-detector', () => ({createFaceDetectorOutput: jest.fn(() => ({}))}));
 jest.mock('react-native-gesture-handler', () => ({
-  Gesture: {Tap: () => ({runOnJS: () => ({onEnd: jest.fn()})}), Simultaneous: jest.fn()},
+  Gesture: {
+    LongPress: () => ({minDuration() {return this;}, runOnJS() {return this;}, onStart: jest.fn()}),
+    Pan: () => ({maxPointers() {return this;}, activeOffsetY() {return this;}, runOnJS() {return this;},
+      enabled() {return this;}, onStart() {return this;}, onUpdate: jest.fn()}),
+    Exclusive: jest.fn(), Tap: () => ({runOnJS: () => ({onEnd: jest.fn()})}), Simultaneous: jest.fn()},
   GestureDetector: ({children}: {children: React.ReactNode}) => children,
 }));
 
@@ -138,7 +142,7 @@ test('a late Android focus failure leaves the newest tap visible and uses exact 
   const focusTo = jest.fn().mockImplementationOnce(() => new Promise((_, reject) => {
     rejectFirst = reject;
   })).mockResolvedValue(undefined);
-  const remoteFocusRef = {current: null as null | ((x: number, y: number) => void)};
+  const remoteFocusRef = {current: null as null | ((x: number, y: number, lock?: boolean) => void)};
   const props = {
     device: {id: 'rear', position: 'back', supportsFocusMetering: true},
     previewRef: {current: {focusTo}}, remoteFocusRef, zoom: {get: () => 1}, photoOutput: {}, pinchGesture: {},
@@ -163,6 +167,10 @@ test('a late Android focus failure leaves the newest tap visible and uses exact 
     expect(focusTo.mock.calls.map(call => call[0])).toEqual([{x: 180, y: 250}, {x: 360, y: 5}]);
     await act(async () => rejectFirst(new Error('focus superseded')));
     expect(renderer!.root.findByType(FocusFrame).props).toMatchObject({x: 1, y: .01});
+    await act(async () => remoteFocusRef.current!(.25, .5, true));
+    expect(focusTo).toHaveBeenLastCalledWith({x: 90, y: 250}, expect.objectContaining({adaptiveness: 'locked', autoResetAfter: null}));
+    await act(async () => remoteFocusRef.current!(.25, .5));
+    expect(focusTo).toHaveBeenLastCalledWith({x: 90, y: 250}, expect.objectContaining({adaptiveness: 'continuous', autoResetAfter: 3}));
     await act(async () => renderer!.update(<CameraPreview {...props} isActive={false} />));
     expect(renderer!.root.findAllByType(FocusFrame)).toHaveLength(0);
   } finally {

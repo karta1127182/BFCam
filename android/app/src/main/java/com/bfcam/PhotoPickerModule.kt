@@ -137,6 +137,87 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
     }
   }
 
+  private val draftFile get() = File(context.noBackupFilesDir, "editor-draft.jpg")
+
+  // Serialize source replacement and cleanup with imports and exports.
+  @ReactMethod
+  fun pinDraft(path: String, promise: Promise) {
+    executor.execute {
+      val file = draftFile
+      val stage = File(file.parentFile, "editor-draft.tmp")
+      try {
+        val source = File(path.removePrefix("file://")).canonicalFile
+        check(source.isFile && source.length() > 0)
+        if (source != file.canonicalFile) {
+          check(source.parentFile == context.cacheDir.canonicalFile ||
+            source.parentFile == File(System.getProperty("java.io.tmpdir") ?: context.cacheDir.path).canonicalFile)
+          source.copyTo(stage, overwrite = true)
+          check(stage.renameTo(file))
+        }
+        promise.resolve(file.absolutePath)
+      } catch (error: Exception) {
+        stage.delete()
+        promise.reject("DRAFT_SOURCE_FAILED", error)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun clearDraftSource() {
+    executor.execute { draftFile.delete() }
+  }
+
+  // Only allow descriptive capture fields. Never copy orientation, thumbnails
+  // or pixel dimensions from the unedited file into rendered pixels.
+  private fun transferTags(input: ExifInterface, target: File, location: Boolean) {
+    val output = ExifInterface(target.path)
+    val capture = listOf("Make", "Model", "DateTime", "DateTimeOriginal", "DateTimeDigitized",
+      "FNumber", "ExposureTime", "FocalLength", "PhotographicSensitivity", "Flash", "WhiteBalance")
+    val gps = listOf("GPSLatitude", "GPSLatitudeRef", "GPSLongitude", "GPSLongitudeRef",
+      "GPSAltitude", "GPSAltitudeRef", "GPSDateStamp", "GPSTimeStamp")
+    for (key in capture) input.getAttribute(key)?.let { output.setAttribute(key, it) }
+    for (key in gps) output.setAttribute(key, if (location) input.getAttribute(key) else null)
+    output.saveAttributes()
+  }
+
+  @ReactMethod
+  fun captureMetadata(source: String, destination: String, promise: Promise) {
+    executor.execute {
+      val original = File(source.removePrefix("file://"))
+      try {
+        val target = File(destination.removePrefix("file://")).canonicalFile
+        val temp = File(System.getProperty("java.io.tmpdir") ?: context.cacheDir.path).canonicalFile
+        check(original.canonicalFile.parentFile == temp && original.name.startsWith("VisionCamera_"))
+        try {
+          check(target.name.startsWith("nitro_image_") && target.extension == "jpg" &&
+            (target.parentFile == temp || target.parentFile == context.cacheDir.canonicalFile))
+          transferTags(ExifInterface(original.path), target, false)
+        } finally {
+          original.delete()
+        }
+        promise.resolve(null)
+      } catch (error: Exception) {
+        promise.reject("CAPTURE_METADATA_FAILED", error)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun copyMetadata(source: String, destination: String, location: Boolean, promise: Promise) {
+    executor.execute {
+      try {
+        val target = File(destination.removePrefix("file://")).canonicalFile
+        check(target.name.startsWith("nitro_image_") && target.extension == "jpg" &&
+          (target.parentFile == context.cacheDir.canonicalFile ||
+            target.parentFile == File(System.getProperty("java.io.tmpdir") ?: context.cacheDir.path).canonicalFile))
+        transferTags(ExifInterface(source.removePrefix("file://")), target, location)
+        promise.resolve(true)
+      } catch (error: Exception) {
+        promise.reject("METADATA_FAILED", error)
+      }
+    }
+  }
+
   private fun libraryPhotoId(input: java.io.InputStream): String {
     val digest = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(64 * 1024)
@@ -170,6 +251,12 @@ class PhotoPickerModule(private val context: ReactApplicationContext) : ReactCon
         check(output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 97, it) })
       } finally {
         bitmap.recycle()
+      }
+      // An import is normalized to JPEG. Keep available metadata on this
+      // private working copy so the user can opt in at export time.
+      val normalized = checkNotNull(output)
+      runCatching {
+        context.contentResolver.openInputStream(uri)?.use { transferTags(ExifInterface(it), normalized, true) }
       }
       promise.resolve(Arguments.createMap().apply {
         putString("path", output.absolutePath)

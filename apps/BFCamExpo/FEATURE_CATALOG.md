@@ -1,6 +1,6 @@
 # BFCamExpo 功能分類與同步狀態
 
-更新：2026-12-02。新版以本機 BFCam 1.1.4（`64f632c`）為同步基準。功能編號沿用 BFCam 的 FEATURE_CATALOG.md。
+更新：2026-12-28。新版以本機 BFCam 1.1.4（`64f632c`）為同步基準。功能編號沿用 BFCam 的 FEATURE_CATALOG.md。
 
 這份表記錄程式位置與差異，不代表 iOS 已完成實機或商店驗收。編號只用於文件，不加入 App；新增續編、不重排、不重用。輪廓調整 OVL-001 與照片參數 EDT-003 分開處理。
 
@@ -12,9 +12,9 @@
 | CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 啟動預設 1×，虛擬鏡頭依主鏡頭切換點換算。拍照倍率依裝置支援範圍顯示廣角端及 1、2、3、5、10×。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 遠端取景（CAM-011）按顯示倍率去重。若拍攝端提供獨立超廣角，0.5× 優先切換鏡頭，否則保留拍攝端支援的數值倍率。 |
 | CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 手動閃光優先，操作時停用自動補燈。 |
 | CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 相機主畫面的「濾鏡」捷徑可直接開關濾鏡，工具列收合時也能使用（EDT-002、CAM-008）。輪廓可從相機主畫面進入調整、旋轉與重設，選單可垂直捲動。 「光線」調整自動補燈、臉部自動曝光與提示。「構圖」控制構圖線及反轉。「姿勢」（橫拍為「輪廓」）控制輪廓與透明度。「拍攝」提供倒數、快速上手和橫拍相簿。 |
-| CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
+| CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 保存美食構圖並轉換舊寵物姿勢。 |
 | CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 收合／展開按鈕只顯示箭頭，保留 VoiceOver 操作標籤與展開狀態。收合工具仍可使用取景上的浮動倍率；Android 收合工具時同步收起倍率。 |
-| CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。停止錄影後回到拍照，並短暫顯示儲存結果。錄影時隱藏上方模式切換。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 |
+| CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。停止錄影後回到拍照，並短暫顯示儲存結果。錄影時隱藏上方模式切換。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 直橫向從「拍攝」選「錄影」，起始靜音，錄前可開啟收音。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 清單沒有可存取的照片時提供系統設定及重試入口，方便更新個別照片授權後重新讀取。 重新匯入時沿用同一相簿項目的識別（PRO-001）。 |
 | CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[BFCamRemoteCameraModule.swift](modules/bfcam-pose-detector/ios/BFCamRemoteCameraModule.swift) | iPhone 直拍畫面的遠端拍攝按鈕產生 QR code。遠端單拍與兩端的定時連拍直接存入拍攝手機相簿。拍攝手機本機單拍及原有智慧自動快門仍進修圖。另一台手機加入同一個 Wi-Fi 後，可從 BFCam 掃碼看取景、構圖線及參考姿勢輪廓，並遙控拍照、選構圖、拖曳縮放參考輪廓、切鏡頭及調倍率。掃碼成功後關閉掃描視窗，既有相機畫面直接切換取景及工具列目的地；中斷即恢復本機相機。配對期間提高取景更新頻率。直橫轉換、照片編輯與錄影時保留配對，暫時收不到取景時繼續重試。任一端可手動斷線，App 到背景時關閉該端連線。iPhone 控制端在直向及橫向都可點按快門旁的錄影按鈕開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。區網 HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 智慧構圖時由拍攝端傳送方向、強度及四邊色調，遙控端於取景解碼後繪製金色邊光、遠近箭頭及對齊綠光，並觸發對齊震動。等待影格、清除、停止連線或舊版未提供狀態時隱藏邊光（CMP-011、CMP-013）。 本機與遙控切換濾鏡均讀取拍攝手機記住的各款強度（含 0%），並更新拍攝端最近使用紀錄。遙控端拖曳時先更新滑桿與數字，放開後送出最終強度，由拍攝端套用並記住。拍攝端暫停取景（204）時保留配對。配對失效（403）立即離開，連續 8 秒未收到取景或暫停回應即退回本機，橫向上方可手動中斷。 智慧構圖分數及方向隨已解碼影格更新，短暫方向變化保留原指示（CMP-007、CMP-013）。 配對碼上限放大至 288 點。掃碼時暫用後置主鏡頭、獨立 1.5× 倍率，關閉濾鏡和補光。相機就緒或點按掃碼框時，先對中央單次對焦，接著連續追焦。退出或配對成功後取消排程並切回拍照鏡頭及倍率。 控制端首次取景失敗維持原頻率，連續失敗兩次後等待 160 毫秒重試，第三次起等待 200 毫秒。收到有效影格或 204 即恢復原頻率，403 立即斷線。僅在同次配對重用未改變的構圖線及輪廓解析結果。 |
 | CAM-012 | 即時光線引導 | [LightingGuide.tsx](src/components/Camera/LightingGuide.tsx)、[lighting.ts](src/utils/lighting.ts)、[原生取樣與驗收](../../docs/adr/lighting-frame-source.md) | 「光線 → 光線提示」預設關閉，從提示模式選人像與場景或僅曝光警告。記住模式與開關。點選主臉，提示過暗、過亮、高反差、疑似逆光、側光亮側、面光均勻、臉部陰影及多人光照差異。避開評分與倍率，空間不足時縮短或隱藏。人像與場景模式中，光線良好時綠色提示持續顯示，觸控穿透至取景區。 暖機期間同步確認候選，首個提示至少三筆且穩定 400 ms，切換冷卻 600 ms。 取樣中斷自動重試，保留光線、曝光與補燈設定。只開姿勢距離或補光時不顯示光線警告。 |
@@ -51,23 +51,23 @@
 | POS-002 | 基本動作自動判定 | [src/utils/poseReadiness.ts](src/utils/poseReadiness.ts) | 同步基本動作判定；連續兩次符合才到位；坐姿／多人／對鏡等不支援項目請自行確認。 |
 | POS-003 | 原生關節、標籤與物件辨識 | [src/utils/poseDetection.ts](src/utils/poseDetection.ts) | 已有 Expo ML Kit 原生辨識；本次擴充分享、提醒與 iOS CoreMotion 水平儀。 |
 | POS-004 | 姿勢教學收合與展開 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | iOS 可將教學縮成取景右側 48 點人形按鈕，保留教學步驟與已開啟的姿勢判定；展開接續原步驟。 |
-| EDT-001 | 編輯器分頁與互動 | [EditorHeader.tsx](src/components/Filters/EditorHeader.tsx)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 底部分頁列固定保留安全區空間，照片預覽正下方的箭頭收合或展開工具。預覽隨可用高度調整，工具內容可捲動。  拍後工具預設收合，可直接儲存，也可點編輯或分頁展開。 從更多編輯操作進入輸出設定，可調整畫質、尺寸及定位資料。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。橫向安全區可用寬度至少 600 且大於可用高度時，左側顯示預覽與歷史操作，右側顯示捲動工具及固定分頁。 |
+| EDT-001 | 編輯器分頁與互動 | [EditorHeader.tsx](src/components/Filters/EditorHeader.tsx)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 底部分頁列固定保留安全區空間，照片預覽正下方的箭頭收合或展開工具。預覽隨可用高度調整，工具內容可捲動。  拍後工具預設收合，可直接儲存，也可點編輯或分頁展開。 從更多編輯操作進入輸出設定，可調整畫質、尺寸及定位資料。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。橫向安全區可用寬度至少 600 且大於可用高度時，左側顯示預覽與歷史操作，右側顯示捲動工具及固定分頁。 [草稿](src/store/editorDraft.ts)與[中斷輸出](src/store/exportRecovery.ts)保存照片身分及編輯設定。 |
 | EDT-002 | 濾鏡與強度 | [film.ts](src/filters/film.ts)、[filmRender.tsx](src/filters/filmRender.tsx)、[src/components/Filters/FilterStrip.tsx](src/components/Filters/FilterStrip.tsx)、[src/filters/index.ts](src/filters/index.ts)、[scripts/native-camera/BFCamCameraExtensions.swift](scripts/native-camera/BFCamCameraExtensions.swift) | 拍照濾鏡縮圖從左側開始，可點選或左右滑動停靠套用，保留原圖入口與分類。縮圖自動取樣，取樣暫不可用時顯示色票。iOS 拍照取景以 Metal 逐幀套用與照片輸出共用的濾鏡矩陣，單一滑桿調整 0～100% 強度；切回原圖則恢復一般取景。取景首次套用失敗時自動重試；強度為 0% 時切換到不同的非原圖濾鏡，從 100% 開始。 相機取景即時套用強度；相機濾鏡縮圖在強度停止變動 120 毫秒後才同步更新。 相機強度滑桿每個畫面更新週期最多送出一次拖曳值，放手時立即套用最後的強度。 iPhone 濾鏡取景長邊上限為 1080 像素；Android 重用已綁定的預覽畫布，矩陣相同時略過更新。 101 款濾鏡（含 24 款底片）的影像縮圖、拍後編輯與輸出共用[完整調色](../../docs/film-filters.md)。主取景使用即時矩陣預覽。 |
 | EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 以固定起點換算色彩滑桿拖動位置，滑塊和填色裝飾不攔截觸控。iPhone 原版可重現曝光向右微拖卻跳到 -64%。修正版 TypeScript、57 項 Expo 測試、裝置版建置和簽章通過。iPhone 實機從 0% 小幅右拖顯示 +24%，重設後向左拖顯示 -20%，再次重設顯示 0%。對比小幅右拖顯示 +24%，重設後向左拖顯示 -18%，再重設回 0%。七個參數改為直接點選，共用同一條滑桿。新版簽章、安裝、啟動及實機互動通過，抽測曝光 +16%、對比 +17%、飽和 -12%、色溫 +19%、高光 -12%、陰影 +16%、褪色 -17%。重設褪色後色溫仍為 +19%，再逐項重設。雙平台匯出程式以 Mac CanvasKit 執行，七項色彩參數矩陣各自一致。將上述七個測試值套於同一張正側臉，兩平台 2848×4288 PNG 的 SHA-256 一致；皮膚抽樣區垂直細節對比約為中性輸出的 111.4%，此數值包含對比調整本身。iPhone 實機另以同幅戴眼鏡照比對中性及七項調整 JPEG，兩份均為 4284×5712。皮膚、鏡框鼻橋及遠端背景的垂直細節對比約為中性輸出的 107.0%、104.5%、108.1%，其中包含對比調整本身。測試調整已還原。未存測試調整。 |
 | EDT-004 | 裁切與幾何變換 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | iPhone 實機可拖動垂直透視至 +23% 並復原，發現水平校正軌道收縮至零寬度。全寬水平校正軌道的輔助操作可達 ±15°。iPhone 實機右拖至 +3.5°、左拖至 -3.2°，重設回 0.0°。新版把九宮格固定在裁切畫布。建置、簽章、安裝和啟動通過；iPhone 實機從 0° 調到 +5.8°，再旋轉 90°，兩次皆確認格線與可見裁切框對齊。同一張 4284×5712 戴眼鏡照以 +5.8° 校正後旋轉 90°，實機匯出橫向 5712×4284 JPEG，方向已寫入像素。目視四邊未見校正留白，測試變更已復原，未另存相簿。分數角度校正、透視與非 1:1 縮放的匯出使用與預覽相同的線性取樣。TypeScript 通過；Mac CanvasKit 純 90° 旋轉在 884 個對應取樣點 RGB 完全一致，+5.8° 校正加旋轉的參考輸出維持 4288×2848。新版建置、簽章與安裝通過；iPhone 鎖定，尚未啟動驗證。 |
-| EDT-005 | 一鍵美顏 | [src/utils/oneTapBeauty.ts](src/utils/oneTapBeauty.ts) | 接上免費額度檢查與來源美顏參數；缺少詳細膚質輪廓時降低強度。 一鍵美顏以提亮為主，五官保護遮罩完整才做低強度磨皮。 |
+| EDT-005 | 一鍵美顏 | [src/utils/oneTapBeauty.ts](src/utils/oneTapBeauty.ts) | 接上免費額度檢查與來源美顏參數；缺少詳細膚質輪廓時降低強度。 一鍵美顏以提亮為主，五官保護遮罩完整才做低強度磨皮。 輕柔、自然、明亮，可調 0–150% 及指定人臉。 |
 | EDT-006 | 磨皮與膚色處理 | [src/filters/skinSmoothing.ts](src/filters/skinSmoothing.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 預覽與輸出共用保護遮罩規則；內縮臉緣，擴大五官與眼鏡區域的保護範圍，重疊仍保留排除，嘴角與唇緣保留較寬的保護範圍。磨皮預覽與輸出直接取樣照片。膚質濾鏡優先平滑色差，降低跨亮度邊界的取樣權重，保留鏡框與髮絲常見的高反差邊緣。低強度磨皮保有最小取樣半徑，以利用鄰近皮膚的色彩資料。頭部偏轉達 65° 時不套用臉部磨皮，避免使用被遮住的五官推測點。 |
 | EDT-007 | 五官與臉型調整 | [src/filters/faceReshape.ts](src/filters/faceReshape.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-008 | 黑眼圈與局部修飾 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 黑眼圈在預覽與輸出皆以四層羽化局部提亮處理，手動黑眼圈筆刷共用同一色彩曲線。預覽與存檔使用相同的眼下、眼睛與牙齒提亮順序，並統一眼睛提亮的遮罩弧度。 |
-| EDT-009 | 手動筆刷與局部變形 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 手動磨皮的預覽與存檔共用臉部保護遮罩，輪廓不足或未定位時仍可手動磨皮，由使用者在皮膚區域落筆，並避開已辨識到的五官。實機操作與輸出品質待驗收。 |
+| EDT-009 | 手動筆刷與局部變形 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 手動磨皮的預覽與存檔共用臉部保護遮罩，輪廓不足或未定位時仍可手動磨皮，由使用者在皮膚區域落筆，並避開已辨識到的五官。實機操作與輸出品質待驗收。 可調筆刷羽化，預覽和輸出共用計算。 |
 | EDT-010 | 編輯畫面縮放與平移 | [src/utils/editorViewport.ts](src/utils/editorViewport.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。修容工具提供 100% 原始像素檢視，依螢幕像素密度換算倍率，在 Skia 畫布內以原始尺寸影像繪製。需要時才載入原尺寸影像，切換影像時保留目前的臉部定位與選取。已定位人臉時對準目前選取的人臉，可按住比較原圖。分割比較依可見畫布寬度定位，放大及旋轉後仍可左右比較。 |
 | EDT-011 | 復原、重做與重設 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-012 | 拍後局部拉長 | [verticalStretchModel.ts](src/filters/verticalStretchModel.ts)、[VerticalStretchControls.tsx](src/components/Filters/VerticalStretchControls.tsx) | 拍後「拉長」用兩條水平線框選部位，拖動滑桿調整高度；預覽與匯出共用垂直映射，框外分別依螢幕實體像素和輸出像素整列平移，維持框外比例及輸出像素尺寸，原圖上下邊緣合計最多裁去高度的 6%。可復原、重做與比較原圖。 |
 | EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[CompareHandle.tsx](src/components/Filters/CompareHandle.tsx)、[OriginalCompareButton.tsx](src/components/Filters/OriginalCompareButton.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線、把手和標籤只用於預覽。可用滑桿或拖曳照片下半部的把手，靠近中央時把手吸附，點百分比置中。修容、拉長、展開裁切及過小畫布保留滑桿，避免搶手勢。 |
 | EDT-014 | 智慧濾鏡推薦 | [推薦規則](src/filters/filmRecommendation.ts)、[取景狀態](src/hooks/useFilmRecommendation.ts)、[推薦列](src/components/RecommendationPanel/FilmRecommendation.tsx)、[相機](src/screens/CameraScreen/CameraScreen.tsx) | 開啟智慧構圖後從 24 款中單列輪看三款底片與強度，第一款出現和切換時皆即時預覽，點套用後才用於拍攝。漏幀保留上次推薦。[雙平台驗證](../../docs/film-filters.md) |
 | EDT-015 | 姿勢搭配濾鏡 | [poseStocks](src/filters/filmRecommendation.ts)、[FilterStrip](src/components/Filters/FilterStrip.tsx)、[FilmRecommendation](src/components/RecommendationPanel/FilmRecommendation.tsx) | [濾鏡測試](../../__tests__/filmRecommendation.test.tsx) | 每項姿勢提供三款不同濾鏡，依人物、配件、取景、場景和可用光線資料調整。濾鏡名稱前加星號。姿勢推薦需手動套用，遠端顯示拍攝手機的推薦。 |
-| EDT-016 | 未儲存照片離開提醒 | [EditorScreen](src/screens/EditorScreen/EditorScreen.tsx) | 修改照片或輸出設定後離開會詢問是否放棄修改，未修改則直接離開。 |
-| OUT-001 | 輸出渲染與照片儲存 | [src/filters/saveFilteredPhoto.ts](src/filters/saveFilteredPhoto.ts) | 成功相簿保存才計次；若體驗紀錄保存失敗，單獨提示，避免誤報照片儲存失敗。 照片已進相簿時，草稿清理失敗不影響相簿儲存結果。 新拍與草稿顯示儲存成功，僅匯入照片另提示保留原始照片。 |
+| EDT-016 | 未儲存照片離開提醒 | [EditorScreen](src/screens/EditorScreen/EditorScreen.tsx) | 新拍及還原草稿離開均需確認。未改的相簿匯入可直接離開。 |
+| OUT-001 | 輸出渲染與照片儲存 | [src/filters/saveFilteredPhoto.ts](src/filters/saveFilteredPhoto.ts) | 成功相簿保存才計次；若體驗紀錄保存失敗，單獨提示，避免誤報照片儲存失敗。 照片已進相簿時，草稿清理失敗不影響相簿儲存結果。 新拍與草稿顯示儲存成功，僅匯入照片另提示保留原始照片。 渲染進度與取消。拍攝資訊及位置預設關閉。 |
 | OUT-002 | 系統分享 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | iOS 原生完成回報：取消不扣次。Android 分享面板正常交接後計次，系統不回報收件 App 的實際完成。 |
 | PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts) | 免費體驗共 20 張，iOS 取景左上角 Pro 旁以「剩餘／總張數」顯示額度，例如 20/20。一般照片與 Pro 照片皆在首次成功輸出時扣一張，同張重複輸出不另扣。自 1.0.7（98）起以本機快取及裝置限定 Keychain 合併摘要，重裝時若鑰匙圈資料仍在則保留餘額。（99）起另以 [iosTrial.ts](src/services/iosTrial.ts) 同步後端，裝置識別碼保存在 Keychain，連線核對後取較少餘額。草稿保留照片識別與智慧構圖使用狀態。 |
 | PRO-002 | 方案、購買與恢復 | [src/hooks/useStoreBilling.ts](src/hooks/useStoreBilling.ts) | iOS 相機取景左上角的 Pro 按鈕直接開啟方案。支援 RevenueCat 月／年／買斷、恢復／管理／退款／兌換；iOS 已接入 RevenueCat 公開 SDK key，三個 Apple 商品已對應至 `bfcam_pro`。月／年／買斷皆設定全球供應，月／年已設定台灣 3 天試用，商品仍待 Sandbox 驗收與 Apple 審查。 |
@@ -75,6 +75,7 @@
 | PRO-004 | 測試存取與版本資格 | [src/store/testingAccess.ts](src/store/testingAccess.ts) | 以原生編譯旗標決定不限張數；預設與 production 為 false；closedTesting profile 明確啟用。 |
 | SYS-001 | 多語系與文字元件 | [src/i18n/index.ts](src/i18n/index.ts) | 同步繁中／英／日／韓字典與顯示邊界；不翻譯儲存 ID。 |
 | SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts)<br>[app.json](app.json) | 保留 Expo 共用主題，新功能沿用其配色。iOS 主畫面與啟動畫面使用 BFCam 金色 B 相機圖示，系統顯示名稱為「BFCam-男友相機」。 |
+| SYS-003 | 首次啟動導覽 | [QuickStart](src/components/Camera/LibraryAndOnboarding.tsx) | 完成後保存本機紀錄，可從拍攝面板重開。 |
 | REL-001 | Android APK 建置 | [Android 建置紀錄](../../ANDROID_RELEASE.md) | 由根目錄 Android 專案建置，APK 與 AAB 分別驗證。 |
 | REL-002 | Google Play AAB 與版本 | [android/app/build.gradle](android/app/build.gradle) | 保留 EAS production，新增 closedTesting；本次未產 AAB、未上傳／送審。 |
 | REL-003 | 簽章與安裝相容性 | [android/app/build.gradle](android/app/build.gradle) | 保留 com.bfcam.expo 測試識別與既有簽章；未更換金鑰或卸載 App。 |
@@ -746,3 +747,9 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 ## 2026-12-28 POS-004、CAM-017、OUT-001、EDT-016 回歸修正
 
 相關 CAM-003、CAM-006、EDT-011、SYS-001、SYS-002、REL-001～003。Android 調整教學觸控層，iOS 補齊連拍狀態依賴、區分儲存提示。新增 `lint:platforms` 檢查雙平台來源。原 Android 目錄重號的離開提醒改列 EDT-016，EDT-011 保留給復原、重做與重設，歷史紀錄不追改。見[複測報告](../../docs/qa-retest-2026-12-28.md)。
+
+## 2026-12-28 雙平台功能對照修正
+
+主要 CAM-009、EDT-001、EDT-016、OUT-001，相關 CAM-001、003、006、007、010、013、014，CMP-006、007、013、014，EDT-004、005、008、009，OUT-002、PRO-001、SYS-001、003、REL-001～003。
+
+兩端統一智慧快門前資格檢查、錄影前設定、未存退出確認與美顏操作。Android 在支援的鏡頭長按鎖焦、滑動調曝光補償，增加構圖提示、個別重設、私有草稿及輸出選項。相簿、分享、硬體補光與本機防重置保留平台實作。詳見[本輪程式、建置與待實機驗收紀錄](../../docs/qa-parity-2026-12-28.md)。

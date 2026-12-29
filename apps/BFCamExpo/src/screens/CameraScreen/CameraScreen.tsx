@@ -1393,8 +1393,8 @@ export function CameraScreen() {
       return;
     }
 
-    if (fromRemote && !requireAccess()) {
-      setRemotePhoto('failed');
+    if ((fromRemote || smartCompositionActive) && !requireAccess()) {
+      if (fromRemote) setRemotePhoto('failed');
       return;
     }
     captureLock.current = true;
@@ -1535,7 +1535,7 @@ export function CameraScreen() {
     setBusy(true); let output: string | null = null;
     let retryMessage: string | undefined;
     try {
-      await markExportStarted(operation, pendingPhotoPath);
+      await markExportStarted(operation, pendingPhotoPath).catch(() => undefined);
       if (!await editorRuntime?.beginExport?.(operation === 'save' ? '正在儲存照片' : '正在準備分享')) throw new Error('無法啟動輸出保護，請更新 App 並在前景重試。');
       output = await saveEditedPhoto(pendingPhotoPath, edit, geometry, retouch, options, {onProgress: setExportProgress, signal: exportAbort.current.signal});
       if (exportAbort.current.signal.aborted) throw new Error('已取消輸出');
@@ -1861,6 +1861,7 @@ export function CameraScreen() {
       initialDraft={restoredDraft}
       exportProgress={exportProgress}
       onCancelExport={() => exportAbort.current?.abort()}
+      importedPhoto={sourceKind === 'library'}
       saveLabel={sourceKind === 'camera' ? '儲存' : '另存副本'}
       saving={isSavingEdit}
       sharing={isSharingEdit}
@@ -2648,6 +2649,7 @@ export function CameraScreen() {
         }
 
         onCapture={() => requestCapture()}
+        onPrepareVideo={() => changeCaptureMode(true)}
         onLongPressShutter={isIOS && !landscapePhoto && !modeLocked ? () => changeCaptureMode(true, true) : undefined}
         captureDelaySeconds={captureDelaySeconds}
         onCycleCaptureDelay={() => setCaptureDelaySeconds(value => value === 0 ? 3 : value === 3 ? 10 : 0)}

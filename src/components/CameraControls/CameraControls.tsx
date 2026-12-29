@@ -129,6 +129,7 @@ type Props = {
   captureDelaySeconds?: 0 | 3 | 10;
   onCycleCaptureDelay?: () => void;
   onVideoMode?: () => void;
+  onPrepareVideo?: () => void;
   onLongPressShutter?: () => void;
   remoteRecording?: boolean;
   remoteCancelsCountdown?: boolean;
@@ -771,7 +772,10 @@ export function CameraControls(
             </>}
             {props.onCycleCaptureDelay && <CameraFormOption compact={landscapePhoto} label="倒數" icon={Timer} onPress={props.onCycleCaptureDelay}
               value={props.captureDelaySeconds ? `${props.captureDelaySeconds} 秒` : '關'} disabled={props.isCapturing} />}
-            {landscapePhoto && !props.remoteControl && props.onVideoMode && <CameraFormOption compact={landscapePhoto} label="錄影" icon={Video} onPress={props.onVideoMode} disabled={smartDisabled} />}
+
+            {!props.remoteControl && props.onPrepareVideo && <CameraFormOption compact={landscapePhoto}
+              label="錄影" icon={Video} onPress={props.onPrepareVideo}
+              disabled={props.isCapturing || props.isDetecting || !!series} />}
             {props.onShowOnboarding && <CameraFormOption compact={landscapePhoto} label="快速上手" icon={BookOpen} onPress={props.onShowOnboarding} />}
           </View>
         )}

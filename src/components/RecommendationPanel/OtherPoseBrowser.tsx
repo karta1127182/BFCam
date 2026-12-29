@@ -1,3 +1,4 @@
+import {shutterLabel} from './shutterLabel';
 import {PoseZoom} from '../CameraControls/PoseZoom';
 import React, {useMemo, useState} from 'react';
 import {FlatList, ScrollView, StyleSheet} from 'react-native';
@@ -52,7 +53,7 @@ export function OtherPoseBrowser({onSelect}: {
       renderItem={({item}) => <Pressable accessibilityRole="button" accessibilityLabel={item.name}
         onPress={() => onSelect(item.id)} style={styles.pose}>
         <View style={styles.thumbnail}><PoseThumbnail variant={item.id} /></View>
-        <Text numberOfLines={3} adjustsFontSizeToFit minimumFontScale={.88} style={styles.label}>{item.name}<PoseZoom id={item.id} /></Text>
+        <Text numberOfLines={3} adjustsFontSizeToFit minimumFontScale={.88} style={styles.label}>{item.name}<PoseZoom id={item.id} />{'\n'}{shutterLabel(item.id)}</Text>
       </Pressable>} />
   </View>;
 }

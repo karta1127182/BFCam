@@ -1,3 +1,4 @@
+import {VideoControls} from '../src/components/Camera/VideoControls';
 import {PoseCatalogNavigation} from '../src/components/CameraControls/PoseCatalogNavigation';
 import {OutlineOptions} from '../src/components/CameraControls/OutlineOptions';
 import React from 'react';
@@ -472,8 +473,11 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     }
     const onBurst = jest.fn();
     const onStopBurst = jest.fn();
-    await act(async () => renderer!.update(<CameraControls {...props} onBurst={onBurst} onStopBurst={onStopBurst} />));
+    const onPrepareVideo = jest.fn();
+    await act(async () => renderer!.update(<CameraControls {...props} onPrepareVideo={onPrepareVideo} onBurst={onBurst} onStopBurst={onStopBurst} />));
     if (!button('自動連拍')) await act(async () => button('拍攝').props.onPress());
+    await act(async () => button('錄影').props.onPress());
+    expect(onPrepareVideo).toHaveBeenCalledTimes(1);
     expect(button('自動連拍').props.accessibilityValue.text).toBe('關');
     await act(async () => button('自動連拍').props.onPress());
     expect(button('連拍間隔').props.accessibilityValue.text).toBe('2 秒');
@@ -745,5 +749,31 @@ test('zoom keeps visible presets still, reveals clipped ones and merges identica
     expect(onZoom).not.toHaveBeenCalled();
   } finally {
     await act(async () => tree.unmount());
+  }
+});
+
+test('video audio is opt-in before capture and locked while recording or requesting permission', async () => {
+  const props = {
+    state: 'idle' as const, ready: true, audio: false, resolution: '1080p' as const,
+    guides: true, error: '', cameraError: false, bottom: 0,
+    onToggleAudio: jest.fn(), onChooseResolution: jest.fn(), onLayout: jest.fn(), onCapture: jest.fn(),
+    onPhoto: jest.fn(), onToggleGuides: jest.fn(), onRetryCamera: jest.fn(), onFlip: jest.fn(),
+  };
+  let renderer!: ReactTestRenderer;
+  await act(async () => {renderer = create(<VideoControls {...props} />);});
+  const control = (label: string) => renderer.root.findAllByType(Pressable).find(item => item.props.accessibilityLabel === label)!.props;
+  try {
+    expect(control('麥克風').accessibilityState.checked).toBe(false);
+    await act(async () => control('麥克風').onPress());
+    expect(props.onToggleAudio).toHaveBeenCalledTimes(1);
+    await act(async () => renderer.update(<VideoControls {...props} changingMicrophone />));
+    expect(control('開始錄影').disabled).toBe(true);
+    expect(control('錄影解析度 1080p').disabled).toBe(true);
+    await act(async () => renderer.update(<VideoControls {...props} audio state="recording" />));
+    expect(control('麥克風').disabled).toBe(true);
+    expect(control('麥克風').accessibilityState.checked).toBe(true);
+    expect(control('停止錄影').disabled).toBe(false);
+  } finally {
+    await act(async () => renderer.unmount());
   }
 });

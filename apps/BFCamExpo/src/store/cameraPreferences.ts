@@ -60,6 +60,9 @@ const clamp = (value: unknown, fallback: number) =>
 const retiredPoseReplacements = new Map<string, CameraPreferences['pose']>([
   ['male-stair-step', 'ref-photo-stairs-rail'],
   ['female-stair-step', 'ref-photo-stairs-side'],
+  ['dog-front', 'ref-pet-dog-pet-hands'],
+  ['dog-sitting', 'ref-pet-dog-sit-together'],
+  ['cat-resting', 'ref-pet-cat-face-to-face'],
 ]);
 
 export function parseCameraPreferences(value: unknown): CameraPreferences {

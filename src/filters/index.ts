@@ -121,7 +121,7 @@ export type ManualWarpTool = 'slimFace' | 'chin' | 'largeEyes' | 'smallNose';
 export type ManualBrushStroke = {tool: ManualBrushTool; points: RetouchPoint[]; radius: number; strength: number};
 export type ManualWarpStroke = {tool: ManualWarpTool; x: number; y: number; dx: number; dy: number; radius: number; strength: number};
 export type FaceRetouchSettings = {region: FaceRegion; skinMask?: SkinMask; eyes: FaceRegion[]; nose?: FaceRegion; mouth?: FaceRegion; underEyes: FaceRegion[]; smoothing: number; whitening: number; rosy: number; brightEyes: number; teethWhitening: number; darkCircle: number; slimFace: number; chin: number; largeEyes: number; smallNose: number};
-export type RetouchSettings = {faces: FaceRetouchSettings[]; healSpots: HealSpot[]; brushStrokes: ManualBrushStroke[]; warpStrokes: ManualWarpStroke[]};
+export type RetouchSettings = {feather?: number; faces: FaceRetouchSettings[]; healSpots: HealSpot[]; brushStrokes: ManualBrushStroke[]; warpStrokes: ManualWarpStroke[]};
 export function outputDimensions(width: number, height: number, maxDimension: 2048 | 4096 | null) {
   const safeWidth = Math.max(1, Math.round(Number.isFinite(width) ? width : 1));
   const safeHeight = Math.max(1, Math.round(Number.isFinite(height) ? height : 1));

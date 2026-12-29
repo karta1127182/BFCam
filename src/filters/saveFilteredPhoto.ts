@@ -8,7 +8,7 @@ import {Images} from 'react-native-nitro-image';
 import type {Photo} from 'react-native-vision-camera';
 import {darkCircleMatrix, orientedCropRect, localizedBrightnessMatrix, localizedRosyMatrix, outputDimensions, straightenCoverScale, type FaceRegion, type PhotoGeometry, type RetouchSettings} from './index';
 import {makeFaceReshapeLayers} from './faceReshape';
-import {isSkinBrush, addBrushDabs, clipRetouchRegion, darkCircleLayers, BRUSH_FEATHER_LAYERS, healBlendLayers, smoothingBlurRadius} from './manualRetouch';
+import {isSkinBrush, addBrushDabs, clipRetouchRegion, darkCircleLayers, BRUSH_FEATHER_LAYERS, featherLayerOpacity, healBlendLayers, smoothingBlurRadius} from './manualRetouch';
 import {automaticSmoothingParameters, makeSkinSmoothingShader} from './skinSmoothing';
 
 export async function saveFilteredPhoto(photo: Photo, matrix: number[]) {
@@ -41,6 +41,9 @@ export async function saveFilteredPhoto(photo: Photo, matrix: number[]) {
 }
 
 export type PhotoExportOptions = {
+  preserveMetadata?: boolean;
+  includeLocation?: boolean;
+  checkpoint?: (progress: number) => Promise<void>;
   film?: import('./film').Film;
   quality: 85 | 95 | 100;
   maxDimension: 2048 | 4096 | null;
@@ -70,6 +73,7 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
   const source = await Images.loadFromFileAsync(sourcePath);
   const owned: Array<typeof source> = [];
   try {
+    await options.checkpoint?.(.1);
     let transformed = source;
     let faces = retouch.faces.map(face => ({...face, region: {...face.region}, eyes: face.eyes.map(region => ({...region})), nose: face.nose ? {...face.nose} : undefined, mouth: face.mouth ? {...face.mouth} : undefined, skinMask: mapSkinMask(face.skinMask, point => ({...point})), underEyes: face.underEyes.map(region => ({...region}))}));
     let healSpots = retouch.healSpots.map(spot => ({...spot}));
@@ -103,6 +107,7 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
     }
     // Keep pixels outside the final crop available to heal, smoothing and reshape.
     const crop = orientedCropRect(source.width, source.height, geometry);
+    await options.checkpoint?.(.25);
     const inputPng = await transformed.toEncodedImageDataAsync('png');
     const data = Skia.Data.fromBytes(new Uint8Array(inputPng.buffer));
     const image = Skia.Image.MakeImageFromEncoded(data);
@@ -234,12 +239,12 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
             : stroke.tool === 'teethWhitening' ? makeBrushFeaturePath(faces, 'teeth') : null;
           try {
             strokePaint.setColorFilter(strokeColorFilter); if (strokeSmoothing) strokePaint.setShader(strokeSmoothing);
-            for (const layer of BRUSH_FEATHER_LAYERS) {
+            for (const [layerIndex, layer] of BRUSH_FEATHER_LAYERS.entries()) {
               let strokePath = Skia.Path.Make();
               try {
                 addBrushDabs(strokePath, stroke.points, stroke.radius * layer.radius);
                 strokePath = clipBrushToFeature(protectBrushPath(strokePath, protectedAreas), feature);
-                strokePaint.setAlphaf((strokeSmoothing ? 1 : Math.min(.78, stroke.strength * .78)) * layer.opacity);
+                strokePaint.setAlphaf((strokeSmoothing ? 1 : Math.min(.78, stroke.strength * .78)) * featherLayerOpacity(layer.opacity, layerIndex, BRUSH_FEATHER_LAYERS.length, retouch.feather ?? 1));
                 canvas.save();
                 canvas.clipPath(strokePath, ClipOp.Intersect, true);
                 if (strokeSmoothing) canvas.drawRect(Skia.XYWHRect(0, 0, regionWidth, regionHeight), strokePaint);
@@ -255,7 +260,7 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           const healColorFilter = Skia.ColorFilter.MakeMatrix(matrix);
           try {
             healPaint.setColorFilter(healColorFilter);
-            for (const layer of healBlendLayers(1, spot.strength)) {
+            for (const layer of healBlendLayers(retouch.feather ?? 1, spot.strength)) {
               const radius = spot.radius * layer.radius;
               healPaint.setAlphaf(layer.opacity);
               canvas.save();
@@ -329,6 +334,7 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           if (stretched !== snapshot) stretched.dispose();
           snapshot.dispose();
         }
+        await options.checkpoint?.(.75);
         const result = await Images.loadFromEncodedImageDataAsync(encoded);
         try { return await result.saveToTemporaryFileAsync('jpg', options.quality); }
         finally { result.dispose(); }

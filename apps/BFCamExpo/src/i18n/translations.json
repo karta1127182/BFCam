@@ -6572,5 +6572,120 @@
   "女生扶帽回眸": ["Hoodie glance back", "フードに手を添えて振り向く", "후드를 잡고 뒤돌아보기"],
   "左腳在前踩穩，右腳在後，腳尖朝前、腳跟微抬。": ["Plant your left foot forward. Keep the right foot behind with toes forward and heel slightly lifted.", "左足を前に置き、右足を後ろに引いてつま先を前に向け、かかとを少し浮かせます。", "왼발을 앞에 딛고 오른발을 뒤로 빼서 발끝은 앞으로, 뒤꿈치는 살짝 드세요."],
   "手指輕勾肩旁的帽沿，手肘自然垂下。": ["Hook your fingers over the hood near your shoulder, elbow down.", "肩の近くでフードの縁をつまみ、肘を下ろします。", "어깨 옆 후드 끝을 살짝 잡고 팔꿈치를 내리세요."],
-  "肩膀微轉，從肩上回望鏡頭。": ["Turn your shoulders slightly and look back over one shoulder.", "肩を少し回し、肩越しにレンズを見ます。", "어깨를 살짝 돌려 어깨너머로 카메라를 보세요."]
+  "肩膀微轉，從肩上回望鏡頭。": ["Turn your shoulders slightly and look back over one shoulder.", "肩を少し回し、肩越しにレンズを見ます。", "어깨를 살짝 돌려 어깨너머로 카메라를 보세요."],
+  "自然程度": [
+    "Intensity",
+    "自然さ",
+    "자연스러움"
+  ],
+  "一鍵美顏自然程度": [
+    "One-tap beauty intensity",
+    "ワンタップ美肌の強さ",
+    "원터치 뷰티 강도"
+  ],
+  "筆刷羽化": [
+    "Brush feathering",
+    "ブラシのぼかし",
+    "브러시 가장자리 흐림"
+  ],
+  "美顏範圍": [
+    "Apply beauty to",
+    "美肌の適用範囲",
+    "뷰티 적용 범위"
+  ],
+  "全部人臉": [
+    "All faces",
+    "すべての顔",
+    "모든 얼굴"
+  ],
+  "目前人臉": [
+    "Selected face",
+    "選択中の顔",
+    "선택한 얼굴"
+  ],
+  "重設水平": [
+    "Reset straightening",
+    "水平をリセット",
+    "수평 재설정"
+  ],
+  "重設裁切位置": [
+    "Reset crop position",
+    "切り抜き位置をリセット",
+    "자르기 위치 재설정"
+  ],
+  "重設透視": [
+    "Reset perspective",
+    "遠近補正をリセット",
+    "원근 재설정"
+  ],
+  "取消輸出": [
+    "Cancel export",
+    "書き出しをキャンセル",
+    "내보내기 취소"
+  ],
+  "正在輸出照片": [
+    "Exporting photo",
+    "写真を書き出し中",
+    "사진 내보내는 중"
+  ],
+  "保留拍攝資訊": [
+    "Keep photo metadata",
+    "撮影情報を保持",
+    "촬영 정보 유지"
+  ],
+  "包含拍攝位置": [
+    "Include location",
+    "撮影場所を含める",
+    "촬영 위치 포함"
+  ],
+  "分享照片時可能暴露 GPS 位置": [
+    "Sharing may reveal GPS location",
+    "共有時に位置情報が公開される場合があります",
+    "공유 시 GPS 위치가 노출될 수 있습니다"
+  ],
+  "已恢復編輯": [
+    "Edits restored",
+    "編集を復元しました",
+    "편집 복원 완료"
+  ],
+  "上次輸出未完成，請重新儲存或分享。": [
+    "Export was interrupted. Save or share again.",
+    "書き出しが中断されました。再度保存または共有してください。",
+    "내보내기가 중단되었습니다. 다시 저장하거나 공유하세요."
+  ],
+  "無法保存草稿": [
+    "Could not save draft",
+    "下書きを保存できません",
+    "임시 저장 실패"
+  ],
+  "編輯仍保留在畫面，請釋放儲存空間後重試。": [
+    "Your edits are still here. Free some space and retry.",
+    "編集は画面に残っています。空き容量を増やして再試行してください。",
+    "편집 내용은 남아 있습니다. 공간을 확보하고 다시 시도하세요."
+  ],
+  "草稿無法恢復": [
+    "Could not restore draft",
+    "下書きを復元できません",
+    "임시 저장본을 복원할 수 없습니다"
+  ],
+  "無法保留照片資訊": [
+    "Could not preserve photo details",
+    "写真情報を保持できません",
+    "사진 정보를 유지할 수 없습니다"
+  ],
+  "已取消輸出": [
+    "Export cancelled",
+    "書き出しをキャンセルしました",
+    "내보내기 취소됨"
+  ],
+  "手動工具依落點作用；一鍵美顏可選全部或目前人臉": [
+    "Manual tools apply where you touch. Use beauty on all faces or the selected face.",
+    "手動ツールはタッチした位置に適用されます。美肌補正は全員または選択中の顔に適用できます。",
+    "수동 도구는 터치한 곳에 적용됩니다. 뷰티 효과는 모든 얼굴 또는 선택한 얼굴에 적용할 수 있습니다."
+  ],
+  "所有人臉": [
+    "All faces",
+    "すべての顔",
+    "모든 얼굴"
+  ]
 }

@@ -1,3 +1,4 @@
+import {shutterLabel} from './shutterLabel';
 import {PoseZoom} from '../CameraControls/PoseZoom';
 import React from 'react';
 import {StyleSheet} from 'react-native';
@@ -22,7 +23,7 @@ export function CompositionPoseSuggestions({templateId, personCount, onSelect}: 
       {poses.map(pose => <Pressable key={pose.id} accessibilityRole="button" accessibilityLabel={pose.name}
         onPress={() => onSelect(pose.id)} style={styles.choice}>
         <View style={styles.thumbnail}><PoseThumbnail variant={pose.id} /></View>
-        <Text style={styles.label} numberOfLines={2}>{pose.name}<PoseZoom id={pose.id} /></Text>
+        <Text style={styles.label} numberOfLines={4} adjustsFontSizeToFit>{pose.name}<PoseZoom id={pose.id} />{'\n'}{shutterLabel(pose.id)}</Text>
       </Pressable>)}
     </View>
   </View>;
