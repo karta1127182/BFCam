@@ -109,7 +109,7 @@ export function RecommendationPanel(props: Props) {
           return <Pressable key={pose.id} accessibilityRole="button" onPress={() => props.onSelectPose(pose.id)} style={styles.option}>
             <View style={styles.thumbnail}><PoseThumbnail variant={pose.id} /></View>
             <View style={styles.copy}>
-              <Text style={styles.optionTitle}>{pose.name}<PoseZoom id={pose.id} /></Text>
+              <Text style={styles.optionTitle}>{pose.name}<PoseZoom id={pose.id} templateId={props.templateId} /></Text>
               <Text style={styles.copyText}>{supported ? '支援構圖自動快門' : '手動快門'}</Text>
             </View>
             <ChevronRight size={18} color={colors.textSecondary} />

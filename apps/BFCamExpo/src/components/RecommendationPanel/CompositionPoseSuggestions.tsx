@@ -22,7 +22,7 @@ export function CompositionPoseSuggestions({templateId, personCount, onSelect}: 
       {poses.map(pose => <Pressable key={pose.id} accessibilityRole="button" accessibilityLabel={pose.name}
         onPress={() => onSelect(pose.id)} style={styles.choice}>
         <View style={styles.thumbnail}><PoseThumbnail variant={pose.id} /></View>
-        <Text style={styles.label} numberOfLines={2}>{pose.name}<PoseZoom id={pose.id} /></Text>
+        <Text style={styles.label} numberOfLines={2}>{pose.name}<PoseZoom id={pose.id} templateId={templateId} /></Text>
       </Pressable>)}
     </View>
   </View>;

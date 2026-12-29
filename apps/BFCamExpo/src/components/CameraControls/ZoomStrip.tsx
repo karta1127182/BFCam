@@ -1,6 +1,7 @@
 import {distanceLabels} from '../../hooks/usePoseDistance';
 import {translate} from '../../i18n';
-import {poseZoom, visibleZoomOptions} from '../../silhouettes/poseZoom';
+import {usePoseZoom} from './PoseZoom';
+import {visibleZoomOptions} from '../../silhouettes/poseZoom';
 import React, {useCallback, useLayoutEffect, useRef} from 'react';
 import {ScrollView, StyleSheet} from 'react-native';
 import {Pressable, Text} from '../../i18n/components';
@@ -31,7 +32,7 @@ export function ZoomStrip({distance, recommendedPose, remoteControl, zoomLevel, 
   ultraWideActive, telephotoActive, onToggleUltraWide, onToggleTelephoto, onZoom}: Props) {
   const displayZoom = (value: number) => Number((value * zoomDisplayFactor).toFixed(1));
   const {options: zoomOptions, displayed} = visibleZoomOptions(available, zoomDisplayFactor, !!onToggleUltraWide, !!remoteControl);
-  const suggested = recommendedPose ? poseZoom(recommendedPose, displayed) : undefined;
+  const suggested = usePoseZoom(recommendedPose, displayed);
   const disabled = !cameraReady || isCapturing;
   const current = displayZoom(zoomLevel);
   const ultraWideSelected = !!ultraWideActive ||

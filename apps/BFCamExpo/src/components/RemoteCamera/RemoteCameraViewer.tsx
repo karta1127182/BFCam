@@ -1,3 +1,4 @@
+import {RemoteFilm, appliedRemoteMatrix} from './RemoteFilm';
 import {RemoteRoll} from './RemoteRoll';
 import {FocusFrame, validFocusPoint} from '../Camera/FocusFrame';
 import {validFill, type FaceFill} from '../../utils/faceFill';
@@ -69,6 +70,7 @@ export type RemoteCameraState = {
   smart?: boolean;
   recommendation?: RemoteRecommendations;
   filmNames?: string[];
+  filmSource?: 'scene' | 'pose';
   filterIndex?: number;
   faceFill?: FaceFill;
   lamp?: FaceFill;
@@ -125,13 +127,12 @@ function promoteFrame(preview: Preview, visible: VisibleFrame): Preview {
   return {visible, wider};
 }
 
-function PreviewImage({frame, visible, wider, target, onLoad, onError}: {
+function PreviewLayer({frame, visible, wider, target, children}: {
   frame: PendingFrame;
   visible?: VisibleFrame;
   wider?: VisibleFrame;
   target: SharedValue<number>;
-  onLoad: (source: VisibleFrame['source']) => void;
-  onError: () => void;
+  children: React.ReactNode;
 }) {
   const isLive = frame.id === visible?.id;
   const isWider = frame.id === wider?.id;
@@ -147,10 +148,7 @@ function PreviewImage({frame, visible, wider, target, onLoad, onError}: {
     };
   });
   return <Animated.View style={[StyleSheet.absoluteFill, style]}>
-    <Image style={StyleSheet.absoluteFill} source={{uri: 'data:image/jpeg;base64,' + frame.jpeg}}
-      resizeMode="contain" fadeDuration={0}
-      onLoad={({nativeEvent}) => onLoad(nativeEvent.source)}
-      onError={onError} />
+    {children}
   </Animated.View>;
 }
 const emptySize = {width: 0, height: 0};
@@ -626,17 +624,25 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     .onFinalize(() => {multipleFocusTouches.current = false;}), [focusEnabled, previewTarget, send]);
   const viewfinderGesture = useMemo(() => Gesture.Race(pinch, tap), [pinch, tap]);
 
+  const matrix = pairing ? appliedRemoteMatrix(camera) : undefined;
   const scanTargetSize = Math.max(0, Math.min(220, size.width * .62, size.height - 16));
   const monitor = <View collapsable={false} style={styles.monitor} onLayout={({nativeEvent: {layout}}) => setSize(previous =>
       previous.width === layout.width && previous.height === layout.height ? previous : layout)}>
   <View pointerEvents="none" style={[styles.overlay, width > 0 && height > 0 ? previewBounds : StyleSheet.absoluteFill]}>
     {[preview.wider, preview.visible, preview.pending].map(candidate => candidate &&
-      <PreviewImage key={candidate.id} frame={candidate} visible={preview.visible} wider={preview.wider}
-        target={previewTarget}
-        onLoad={loadedSource => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
-          ? promoteFrame(currentPreview, {...candidate, source: loadedSource}) : currentPreview)}
-        onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
-          ? {...currentPreview, pending: undefined} : currentPreview)} />)}
+      <PreviewLayer key={candidate.id} frame={candidate} visible={preview.visible} wider={preview.wider} target={previewTarget}>
+        <Image style={StyleSheet.absoluteFill} source={{uri: 'data:image/jpeg;base64,' + candidate.jpeg}}
+          resizeMode="contain" fadeDuration={0}
+          onLoad={({nativeEvent: {source: loadedSource}}) => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
+            ? promoteFrame(currentPreview, {...candidate, source: loadedSource}) : currentPreview)}
+          onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
+            ? {...currentPreview, pending: undefined} : currentPreview)} />
+      </PreviewLayer>)}
+    {matrix && [preview.visible, preview.wider].map(candidate => candidate &&
+      <PreviewLayer key={candidate === preview.visible ? 'live' : 'wide'} frame={candidate}
+        visible={preview.visible} wider={preview.wider} target={previewTarget}>
+        <RemoteFilm jpeg={candidate.jpeg} matrix={matrix} width={width} height={height} />
+      </PreviewLayer>)}
   </View>
   {!pairing && <View pointerEvents="none" style={[styles.scanTarget, {width: scanTargetSize, height: scanTargetSize}]} />}
   {!pairing && onScanFocus && <Pressable accessibilityRole="button" accessibilityLabel="重新對焦"

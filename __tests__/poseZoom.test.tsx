@@ -1,3 +1,6 @@
+import {PoseZoom, PoseZoomProvider} from '../src/components/CameraControls/PoseZoom';
+import {compositionTemplates} from '../src/templates';
+import {compositionTemplates as iosTemplates} from '../apps/BFCamExpo/src/templates';
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {Pressable} from '../src/i18n/components';
@@ -53,4 +56,52 @@ test.each([false, true])('changing poses only moves the marker (remote %s)', asy
   await act(async () => tree.update(render()));
   expect(suggested()).toHaveLength(0);
   await act(async () => tree.unmount());
+});
+
+test('all composition and pose pairs agree by template ID across platforms', () => {
+  const templates = compositionTemplates.map(t => t.id);
+  expect(new Set(templates)).toEqual(new Set(iosTemplates.map(t => t.id)));
+  for (const template of templates) {
+    const android = selectablePoseCatalog.map(p => poseZoom(p.id, undefined, template));
+    expect(android).toEqual(selectablePoseCatalog.map(p => iosZoom(p.id, undefined, template)));
+    expect(android.every(value => [.5, 1, 2, 3].includes(value))).toBe(true);
+  }
+});
+
+test('composition changes framing without losing subject-specific constraints', () => {
+  expect(poseZoom('ref-male-a-01', undefined, 'wide-scene-person')).toBe(.5);
+  expect(poseZoom('ref-male-a-01', [1, 2, 3], 'wide-scene-person')).toBe(1);
+  expect(poseZoom('ref-male-a-05', undefined, 'centered')).toBe(2);
+  expect(poseZoom('ref-male-a-01', undefined, 'centered')).toBe(1);
+  expect(poseZoom('ref-acc-watch', undefined, 'centered')).toBe(3);
+  expect(poseZoom('ref-quartet-row', undefined, 'fill-frame')).toBe(.5);
+  expect(poseZoom('ref-male-selfie-collar', undefined, 'fill-frame')).toBe(1);
+  expect(poseZoom('ref-male-a-01', undefined, 'unknown')).toBe(1);
+});
+
+test.each([true, false])('badges and stars follow composition without switching lenses (remote %s)', async remote => {
+  const onZoom = jest.fn(), onToggleUltraWide = jest.fn();
+  const render = (templateId: string) => <PoseZoomProvider templateId={templateId}
+    options={[1, 2, 3]} factor={1} ultraWide remote={remote}>
+    <PoseZoom id="ref-male-a-01" badge />
+    <PoseZoom id="ref-male-a-01" templateId="centered" />
+    <ZoomStrip recommendedPose="ref-male-a-01" remoteControl={remote} zoomLevel={1} zoomOptions={[1, 2, 3]}
+      zoomDisplayFactor={1} cameraReady isCapturing={false} onZoom={onZoom} onToggleUltraWide={onToggleUltraWide} />
+  </PoseZoomProvider>;
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(render('wide-scene-person'));});
+  try {
+    for (const [templateId, zoom] of [['wide-scene-person', .5], ['fill-frame', 2]] as const) {
+      await act(async () => tree.update(render(templateId)));
+      const buttons = tree.root.findAllByType(Pressable);
+      expect(buttons.filter(b => b.props.accessibilityHint).map(b => b.props.accessibilityHint)).toEqual([`推薦 ${zoom}×`]);
+      expect(buttons.find(b => b.props.accessibilityState.selected)?.props.accessibilityLabel).toBe('1 倍');
+      expect(tree.root.findAllByProps({accessibilityLabel: `推薦 ${zoom}×`}).length).toBeGreaterThan(0);
+      expect(tree.root.findAllByProps({accessibilityLabel: '推薦 1×'}).length).toBeGreaterThan(0);
+    }
+    expect(onZoom).not.toHaveBeenCalled();
+    expect(onToggleUltraWide).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => tree.unmount());
+  }
 });

@@ -1,3 +1,4 @@
+import {RemoteFilm, appliedRemoteMatrix} from './RemoteFilm';
 import {RemoteRoll} from './RemoteRoll';
 import {FocusFrame, validFocusPoint} from '../Camera/FocusFrame';
 import {validFill, type FaceFill} from '../../utils/faceFill';
@@ -67,6 +68,7 @@ export type RemoteCameraState = {
   smart?: boolean;
   recommendation?: RemoteRecommendations;
   filmNames?: string[];
+  filmSource?: 'scene' | 'pose';
   filterIndex?: number;
   faceFill?: FaceFill;
   lamp?: FaceFill;
@@ -553,6 +555,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
     send(`focus/${Number(x.toFixed(4))}/${Number(y.toFixed(4))}`);
   };
 
+  const matrix = pairing ? appliedRemoteMatrix(camera) : undefined;
   const scanTargetSize = Math.max(0, Math.min(220, size.width * .62, size.height - 16));
   const monitor = <View {...(pairing ? zoomResponder.panHandlers : {})} style={styles.monitor} onLayout={({nativeEvent: {layout}}) => setSize(previous =>
       previous.width === layout.width && previous.height === layout.height ? previous : layout)}>
@@ -568,6 +571,7 @@ export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, se
       }}
       onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
         ? {visible: currentPreview.visible} : currentPreview)} />)}
+  {matrix && frame && <RemoteFilm jpeg={frame.jpeg} matrix={matrix} width={size.width} height={size.height} />}
   {!pairing && <View pointerEvents="none" style={[styles.scanTarget, {width: scanTargetSize, height: scanTargetSize}]} />}
   {!pairing && onScanFocus && <Pressable accessibilityRole="button" accessibilityLabel="重新對焦"
     style={StyleSheet.absoluteFill} onPress={onScanFocus} />}

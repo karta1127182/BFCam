@@ -17,6 +17,7 @@ import {compositionTemplates} from '../src/templates';
 import {createRemoteCameraSession, RemotePreviewSlot, RemoteScannerButton, type RemoteCameraSession} from '../src/components/RemoteCamera/RemoteCameraSession';
 import {remoteCameraControlProps} from '../src/components/RemoteCamera/remoteCameraControlProps';
 
+jest.mock('@shopify/react-native-skia', () => ({}));
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: 'SafeAreaProvider',
   SafeAreaView: 'View',

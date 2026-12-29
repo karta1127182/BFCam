@@ -1,5 +1,6 @@
 import {accessoryCrops} from './accessoryCrops';
-import {poseCatalog} from './catalog';
+import {hasOpenEdge} from '../utils/posePlacement';
+import {isAccessoryGroup, matchesSilhouetteCategory, poseCatalog} from './catalog';
 import {getReferencePose} from './referencePoses';
 
 // These crops differ from the usual framing of their collection.
@@ -37,10 +38,79 @@ function framingZoom({id, category, width, height}: typeof poseCatalog[number]) 
   }
 }
 
-const targets = new Map<string, number>(poseCatalog.map(item => [item.id, framingZoom(item)]));
+// Classify once, outside the live preview render loop. Keep the pose-only
+// value for callers such as film selection that do not have a composition.
+function describePose(item: typeof poseCatalog[number]) {
+  const pose = getReferencePose(item.id);
+  const group = pose?.group;
+  const base = framingZoom(item);
+  return {
+    base,
+    category: item.category,
+    selfie: pose?.mirrorSelfie || pose?.guide?.scenes.includes('selfie'),
+    detail: isAccessoryGroup(group) || group === '餐桌吃飯' || item.category === '商品',
+    multiple: matchesSilhouetteCategory(item, '多人'),
+    cropped: hasOpenEdge(item.id) || base >= 2,
+    compact: group === '蹲姿' || ((group === '坐姿' || group === '趴姿') && item.width < .8),
+    standing: group === '站姿' || group === '背影' || item.id === 'full-body',
+  };
+}
 
-export function poseZoom(id: string, presets?: readonly number[]) {
-  const target = targets.get(id) ?? 1;
+const targets = new Map<string, ReturnType<typeof describePose>>(poseCatalog.map(item => [item.id, describePose(item)]));
+
+function compositionZoom(pose: ReturnType<typeof describePose>, templateId?: string) {
+  const {base, category, selfie, detail, multiple, cropped, compact, standing} = pose;
+  if (!templateId || selfie || base < 1) return base;
+  const scenic = category === '風景' || category === '建築';
+  // A close crop still needs a readable subject. A group needs room at both edges.
+  switch (templateId) {
+    case 'wide-scene-person':
+    case 'minimal-space':
+    case 'layered-landscape':
+    case 'horizon':
+      if (detail || cropped) return Math.max(1, base - 1);
+      return scenic || standing || multiple ? .5 : 1;
+    case 'low-angle':
+    case 'leading-lines':
+    case 'reflection':
+      if (detail || cropped) return base;
+      return scenic || standing || multiple ? .5 : 1;
+    case 'negative-space':
+    case 'gaze-space':
+    case 'frame':
+    case 'foreground':
+    case 'symmetry':
+    case 's-curve':
+    case 'diagonal':
+      if (multiple && !cropped) return .5;
+      return scenic ? .5 : base;
+    case 'fill-frame':
+      if (multiple) return cropped ? 2 : 1;
+      if (scenic) return base;
+      return cropped ? 3 : 2;
+    case 'high-angle':
+    case 'triangle':
+    case 'golden-spiral':
+      if (multiple || detail || scenic) return base;
+      return category === '人物' || category === '美食' || category === '寵物' ? Math.max(2, base) : base;
+    case 'centered':
+    case 'rule-of-thirds':
+    case 'golden-ratio':
+      if (detail || multiple) return base;
+      return compact || cropped ? Math.max(2, base) : base;
+    case 'overhead-flatlay':
+    case 'food-triangle':
+      return category === '商品' || category === '美食' ? 1 : base;
+    case 'high-low-subjects':
+      return category === '寵物' ? 1 : base;
+    default:
+      return base;
+  }
+}
+
+export function poseZoom(id: string, presets?: readonly number[], templateId?: string) {
+  const pose = targets.get(id);
+  const target = pose ? compositionZoom(pose, templateId) : 1;
   if (!presets) return target;
   if (!presets.length) return 1;
   // Prefer a wider frame over cropping out the subject when a preset is missing.

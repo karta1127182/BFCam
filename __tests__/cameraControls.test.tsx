@@ -509,9 +509,18 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
       suggestedFilms={['東京 400', '不支援', '巴黎 400']} onRemoteFilm={onRemoteFilm} />));
     const row = renderer!.root.findByType(FilmRecommendation);
     expect(row.props.films).toEqual([{name: '東京 400', strength: .7}, {name: '巴黎 400', strength: .7}]);
+    const buttons = row.findAllByType(Pressable);
+    await act(async () => buttons[0].props.onPress());
     expect(onRemoteFilm).not.toHaveBeenCalled();
-    await act(async () => row.props.onApply(row.props.films[1]));
+    await act(async () => buttons[1].props.onPress());
     expect(onRemoteFilm).toHaveBeenCalledWith(filters.findIndex(filter => filter.name === '巴黎 400'));
+    await act(async () => renderer!.update(<CameraControls {...props} remoteControl sceneFilmSuggestions
+      suggestedFilms={['奶油 160', '東京 400']} onRemoteFilm={onRemoteFilm} />));
+    const scene = renderer!.root.findByType(FilmRecommendation);
+    expect(scene.props.poseBased).toBe(false);
+    expect(onRemoteFilm).toHaveBeenCalledTimes(1);
+    await act(async () => scene.findAllByType(Pressable)[1].props.onPress());
+    expect(onRemoteFilm).toHaveBeenLastCalledWith(filters.findIndex(filter => filter.name === '奶油 160'));
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();

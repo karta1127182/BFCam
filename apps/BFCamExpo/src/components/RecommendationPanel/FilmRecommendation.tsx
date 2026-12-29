@@ -1,37 +1,27 @@
-import React, {useLayoutEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
-import {filters} from '../../filters';
 import {colors} from '../../theme';
 
 type Choice = {name: string; strength: number};
 type Props = {
-  passive?: boolean;
+  poseBased?: boolean;
   films: Choice[];
   bottom: number;
   onHide: () => void;
   disabled: boolean;
-  onPreview: (preview: {index: number; strength: number} | null) => void;
   onApply: (choice: Choice) => void;
 };
 
 export const filmRowSpace = 50;
 
-export function FilmRecommendation({passive, films, bottom, onHide, disabled, onPreview, onApply}: Props) {
+export function FilmRecommendation({poseBased, films, bottom, onHide, disabled, onApply}: Props) {
   // Keep the list the user started browsing until they cycle back to the first item.
   const [browse, setBrowse] = useState<{list: Choice[]; index: number}>();
   const [pressedList, setPressedList] = useState<Choice[]>();
   const list = pressedList ?? browse?.list ?? films;
   const index = browse?.index ?? 0;
   const shown = list[index];
-  const name = shown?.name;
-  const strength = shown?.strength;
-  useLayoutEffect(() => () => onPreview(null), [onPreview]);
-  useLayoutEffect(() => {
-    if (passive) {onPreview(null); return;}
-    const filterIndex = filters.findIndex(filter => filter.name === name);
-    onPreview(filterIndex < 0 || strength === undefined ? null : {index: filterIndex, strength});
-  }, [name, strength, onPreview, passive]);
   const cycle = () => {
     setBrowse(index + 1 < list.length ? {list, index: index + 1} : undefined);
   };
@@ -42,7 +32,7 @@ export function FilmRecommendation({passive, films, bottom, onHide, disabled, on
         onPressIn={() => setPressedList(list)} onPressOut={() => setPressedList(undefined)}
         style={styles.cycle} onPress={cycle}>
         <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>推薦濾鏡</Text>
-        <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit>{passive && '★ '}<Text>{shown.name}</Text></Text>
+        <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit>{poseBased && '★ '}<Text>{shown.name}</Text></Text>
         <Text style={styles.detail}>{Math.round(shown.strength * 100)}%</Text>
         <Text style={styles.rank}>{index + 1}/{list.length} ›</Text>
       </Pressable>

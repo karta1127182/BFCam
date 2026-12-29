@@ -373,10 +373,6 @@ export function CameraScreen() {
     useState<string | null>(null);
 
   const [filterStrength, setFilterStrength] = useState(1);
-  // Preview only. Capture, editor and saved preferences use the applied filter.
-  const [filmPreview, setFilmPreview] = useState<{index: number; strength: number} | null>(null);
-  const previewIndex = filmPreview?.index ?? filterIndex;
-  const previewStrength = filmPreview?.strength ?? filterStrength;
   // A paired controller can select a filter before this phone opens its filter panel.
   useEffect(() => { loadFilterLibrary(); }, []);
   const shutterFilter = useRef({index: filterIndex, strength: filterStrength});
@@ -384,8 +380,8 @@ export function CameraScreen() {
     shutterFilter.current = {index: filterIndex, strength: filterStrength};
   }, [filterIndex, filterStrength]);
   const previewFilterMatrix = useMemo(() =>
-    videoMode || previewIndex === 0 || previewStrength === 0 ? [] : filterMatrix(previewIndex, previewStrength),
-  [previewIndex, previewStrength, videoMode]);
+    videoMode || filterIndex === 0 || filterStrength === 0 ? [] : filterMatrix(filterIndex, filterStrength),
+  [filterIndex, filterStrength, videoMode]);
   const [position, setPosition] =
     useState<'back' | 'front'>('back');
 
@@ -807,11 +803,13 @@ export function CameraScreen() {
     setAdvisory('');
   }), []);
   const localCamera = !remote;
+  const suggestingPose = !smartCompositionActive || (silhouetteVisible && smartPose !== null);
+  const filmSession = `${smartCompositionActive}/${suggestingPose}/${templateIndex}/${pose}/${poseSelectionRevision}`;
   const {films: sceneFilms, showFilms: filmsAvailable, hideFilms, filmScene, observeFilm} = useFilmRecommendation(
-    (smartCompositionActive || (silhouetteVisible && poseSelectionRevision > 0)) && localCamera && !videoMode, position === 'front', flashEnabled,
+    localCamera && !videoMode && !scannerOpen, position === 'front', flashEnabled, filmSession,
   );
   const applyCameraFilter = (index: number) => {
-    hideFilms();
+    if (!suggestingPose) hideFilms();
     const next = selectCameraFilter(index, shutterFilter.current);
     shutterFilter.current = next;
     setFilterIndex(index);
@@ -819,7 +817,7 @@ export function CameraScreen() {
     setActiveScenarioId(null);
   };
   const applyCameraStrength = (strength: number) => {
-    hideFilms();
+    if (!suggestingPose) hideFilms();
     shutterFilter.current = {...shutterFilter.current, strength};
     setFilterStrength(strength);
     setActiveScenarioId(null);
@@ -1955,10 +1953,8 @@ export function CameraScreen() {
   ));
   const showRecommendationPanel = smartCompositionActive && smartStep !== 'tracking';
   const filmBottom = (landscapePhoto ? Math.max(insets.bottom, 12) : photoDockHeight) + bottomAboveZoom;
-  const suggestingPose = silhouetteVisible && (pose !== 'full-body' || poseSelectionRevision > 0);
-  const recommendedFilms = poseStocks(pose, sceneFilms, distance.dim);
-  const films = suggestingPose ? recommendedFilms : sceneFilms;
-  const filmNames = recommendedFilms.map(film => film.name);
+  const films = suggestingPose ? poseStocks(pose, sceneFilms, distance.dim) : sceneFilms;
+  const filmNames = films.map(film => film.name);
   const roomForFilms = window.height - filmBottom - (landscapePhoto ? insets.top + 8 : photoHintTop)
     >= scoreHeight + 64 + filmRowSpace;
   const showFilms = filmsAvailable && roomForFilms && cameraReady && !isCapturing && !isDetecting &&
@@ -2255,7 +2251,8 @@ export function CameraScreen() {
   const remoteCapturePaused = !appActive || Boolean(editor || libraryVisible || onboardingVisible || premium.plansVisible);
   const samplePausedPreview = async () => null;
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
-    <PoseZoomProvider options={remoteOverrides?.zoomOptions ?? zoomOptions}
+    <PoseZoomProvider templateId={remote ? remote.camera?.template : baseTemplate.id}
+      options={remoteOverrides?.zoomOptions ?? zoomOptions}
       factor={remoteOverrides?.zoomDisplayFactor ?? zoomDisplayFactor} remote={!!remoteOverrides}
       ultraWide={!!(remoteOverrides ? remoteOverrides.onToggleUltraWide : toggleUltraWide)}>
     <View style={styles.container}>
@@ -2699,7 +2696,7 @@ export function CameraScreen() {
         }}
         onToggleSilhouetteLock={toggleOutlineLock}
         onToggleFollowZoom={toggleFollowZoom}
-        filmOverlay={!remote && showFilms && <FilmRecommendation key={pose} passive={suggestingPose} films={films} bottom={filmBottom} onPreview={setFilmPreview}
+        filmOverlay={!remote && showFilms && <FilmRecommendation key={filmSession} poseBased={suggestingPose} films={films} bottom={filmBottom}
           disabled={isCapturing || isDetecting || !!countdown} onHide={hideFilms}
           onApply={({name, strength}) => {
             const index = filters.findIndex(filter => filter.name === name);
@@ -2709,8 +2706,9 @@ export function CameraScreen() {
             setFilterIndex(index);
             setFilterStrength(strength);
             setActiveScenarioId(null);
-            hideFilms();
+            if (!suggestingPose) hideFilms();
           }} />}
+        sceneFilmSuggestions={remote?.camera?.filmSource === 'scene'}
         onRemoteFilm={remote ? index => remote.send(`film/${index}`) : undefined}
         suggestedFilms={remote ? remote.camera?.filmNames : filmNames}
         distance={remote ? remote.camera?.distance : distance.value}
@@ -2734,7 +2732,7 @@ export function CameraScreen() {
       onViewerLost={burst.stopRemote}
       onSession={shots.changeSession}
       cameraState={{
-        filmNames, distance: distance.value,
+        filmNames, filmSource: suggestingPose ? 'pose' : 'scene', distance: distance.value,
         burst: burst.progress ?? null, recent: shots.recent, receipt: shots.receipt, health: shots.health,
         remotePhoto,
         edge: showEdgeGuide && !remoteCapturePaused ? {

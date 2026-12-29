@@ -127,6 +127,7 @@ type Props = {
   onBurst?: (total: number, gap: number) => void;
   onStopBurst?: () => void;
   suggestedFilms?: string[];
+  sceneFilmSuggestions?: boolean;
   onRemoteFilm?: (index: number) => void;
   filmOverlay?: React.ReactNode;
   burstProgress?: Progress | null;
@@ -217,7 +218,7 @@ export function CameraControls(
   const series = props.burstProgress;
   const canBurst = props.onBurst && !props.remoteRecording && !props.remoteCancelsCountdown;
   const [filmsHidden, hideRemoteFilms] = useState(false);
-  useEffect(() => hideRemoteFilms(false), [props.remoteControl, props.template.id]);
+  useEffect(() => hideRemoteFilms(false), [props.remoteControl, props.template.id, props.template.silhouette.variant, props.sceneFilmSuggestions]);
   const remoteFilms = recommendedStocks(props.suggestedFilms ?? []);
   const showRemoteFilms = props.remoteControl && props.onRemoteFilm && !filmsHidden &&
     !props.remoteRecording && remoteFilms.length > 0;
@@ -960,10 +961,10 @@ export function CameraControls(
         </View>}
       {!panel && !adjustingOutline && !props.cameraError && <>
         {props.filmOverlay}
-        {showRemoteFilms && <FilmRecommendation passive films={remoteFilms}
+        {showRemoteFilms && <FilmRecommendation key={`${props.template.id}/${props.template.silhouette.variant}/${props.sceneFilmSuggestions}`} poseBased={!props.sceneFilmSuggestions} films={remoteFilms}
           bottom={(landscapePhoto ? insets.bottom : dockHeight) + bottomAboveZoom + 98}
           disabled={!props.cameraReady || props.isCapturing || !!series}
-          onHide={() => hideRemoteFilms(true)} onPreview={ignoreFilmPreview}
+          onHide={() => hideRemoteFilms(true)}
           onApply={({name}) => {
             const index = filters.findIndex(filter => filter.name === name);
             if (index > 0) props.onRemoteFilm?.(index);
@@ -1567,5 +1568,3 @@ function CompositionFigure({template, variant, mirrored}: {
     </>
   );
 }
-
-function ignoreFilmPreview() {}
