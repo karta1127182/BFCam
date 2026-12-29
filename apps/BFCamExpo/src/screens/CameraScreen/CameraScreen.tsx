@@ -15,7 +15,7 @@ import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPose
 import {analysisNow, compositionAnalysisUnavailable, compositionResultTtl, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
 import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
 import {supportsLineAlignment} from '../../utils/compositionAlignment';
-import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
+import {alignmentFromFramingHint, poseDistanceAlignment, withoutDistanceHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
 import {OutlineRail} from '../../components/CameraControls/OutlineRail';
@@ -1945,7 +1945,7 @@ export function CameraScreen() {
   const headerBottom = captureHeaderTop + captureHeaderHeight + 8;
   const photoHintTop = isIOS ? headerBottom + 6 : insets.top + 70;
   const videoDockBottom = Math.max(videoDockHeight, insets.bottom);
-  const modeLocked = changingMicrophone || isCapturing || countdown > 0 || ['recording', 'stopping', 'saving'].includes(video.state);
+  const modeLocked = changingMicrophone || isCapturing || countdown > 0 || ['starting', 'recording', 'stopping', 'saving'].includes(video.state);
   const videoAspect = landscape ? 16 / 9 : 9 / 16;
   const videoWidth = Math.max(1, Math.min(
     window.width - insets.left - insets.right,
@@ -2249,6 +2249,10 @@ export function CameraScreen() {
       </View>
   );
   const remoteCapturePaused = !appActive || Boolean(editor || libraryVisible || onboardingVisible || premium.plansVisible);
+  const poseCue = !remoteCapturePaused && (!smartCompositionActive || showEdgeGuide)
+    ? distance.value : undefined;
+  const guideAlignment = (showEdgeGuide ? displayAlignment : null) ??
+    poseDistanceAlignment(poseCue, smartCompositionActive);
   const samplePausedPreview = async () => null;
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
     <PoseZoomProvider templateId={remote ? remote.camera?.template : baseTemplate.id}
@@ -2281,6 +2285,7 @@ export function CameraScreen() {
             key={scanning ? "qr-scan" : `${position}-${cameraSession}-${selectedLens ?? "default"}-${videoMode ? "video" : appActive}-${videoAudio && videoMode}-${videoMode ? recordingResolution : ""}`}
             cameraRef={cameraRef}
             remoteFocusRef={remoteFocusRef}
+            onRecordingProgress={video.onProgress}
             videoQuality={videoMode ? recordingResolution : undefined}
             mode={videoMode ? 'video' : 'picture'}
             mute={videoMode && !(videoAudio && microphone?.granted)}
@@ -2322,8 +2327,8 @@ export function CameraScreen() {
           brightness={lineGuide.brightness}
           safeTop={insets.top}
           top={landscapePhoto ? insets.top + 12 : photoHintTop + 4}
-          visible={showEdgeGuide}
-          alignment={showEdgeGuide ? displayAlignment : null}
+          visible={showEdgeGuide || !!guideAlignment}
+          alignment={guideAlignment}
           onLayout={lineGuide.onLayout}
           scanLines={smartCompositionActive ? lineGuide.scanLines : []}
         />
@@ -2388,7 +2393,7 @@ export function CameraScreen() {
         personCount={remote.camera.recommendation.personCount ?? 1}
         templateId={remote.camera.template}
         autoCapture={false}
-        hint={remote.camera.recommendation.hint}
+        hint={withoutDistanceHint(remote.camera.recommendation.hint ?? '')}
         fixedFrame={landscapePhoto}
         {...(landscapePhoto ? landscapePanelFrame : {
           top: photoHintTop + 56, bottom: photoDockHeight + 12, left: insets.left + 14, right: insets.right + 14,
@@ -2409,7 +2414,7 @@ export function CameraScreen() {
         personCount={smartPersonCount}
         templateId={compositionTemplates[templateIndex].id}
         autoCapture={autoCaptureEnabled}
-        hint={smartHint}
+        hint={withoutDistanceHint(smartHint)}
         fixedFrame={landscapePhoto}
         {...(landscapePhoto ? landscapePanelFrame : {
           top: photoHintTop + (isIOS ? 56 : 0),
@@ -2711,7 +2716,6 @@ export function CameraScreen() {
         sceneFilmSuggestions={remote?.camera?.filmSource === 'scene'}
         onRemoteFilm={remote ? index => remote.send(`film/${index}`) : undefined}
         suggestedFilms={remote ? remote.camera?.filmNames : filmNames}
-        distance={remote ? remote.camera?.distance : distance.value}
         burstProgress={remote ? remote.camera?.burst : burst.progress}
         onBurst={remote ? (remote.camera?.burst !== undefined ? (n, gap) => remote.send(`burst/${n}/${gap}`) : undefined)
           : (n, gap) => burst.start(n, gap, false)}
@@ -2732,11 +2736,11 @@ export function CameraScreen() {
       onViewerLost={burst.stopRemote}
       onSession={shots.changeSession}
       cameraState={{
-        filmNames, filmSource: suggestingPose ? 'pose' : 'scene', distance: distance.value,
+        filmNames, filmSource: suggestingPose ? 'pose' : 'scene', distance: poseCue,
         burst: burst.progress ?? null, recent: shots.recent, receipt: shots.receipt, health: shots.health,
         remotePhoto,
         edge: showEdgeGuide && !remoteCapturePaused ? {
-          alignment: displayAlignment ?? null, brightness: lineGuide.brightness,
+          alignment: guideAlignment, brightness: lineGuide.brightness,
           score: smartGuideOnly ? undefined : displayScore?.total ?? null,
         } : undefined,
         autoShutter: !videoMode && !remoteCapturePaused && !manualCapturePose ? autoCaptureEnabled : undefined,

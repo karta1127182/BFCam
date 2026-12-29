@@ -7,7 +7,6 @@ import {spacePeople} from '../utils/spaceFraming';
 type Face = {width: number; height: number};
 type Box = Parameters<typeof portraitFaceTarget>[1];
 export type Distance = 'closer' | 'back' | 'good';
-export const distanceLabels = {closer: '靠近一點', back: '退後一點', good: '距離剛好'};
 
 export function poseDistance(pose: SilhouetteCatalogItem, box: Box, faces: Face[], stable?: Distance): Distance | undefined {
   if (!box || pose.category !== '人物' || faces.length !== spacePeople(pose) ||

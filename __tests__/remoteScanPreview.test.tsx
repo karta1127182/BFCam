@@ -628,7 +628,7 @@ test('remote edge guidance follows decoded frames, clears stale cues and gives o
   const onAligned = jest.fn();
   const brightness = {left: 'warm', right: 'bright', up: 'dark', down: 'dark'};
   const state = {template: 'centered', templateIds: ['centered'], zoom: 1, zoomOptions: [1],
-    facing: 'back', smart: true, edge: {brightness, score: 67, alignment: {direction: 'farther', strength: .8}} as unknown};
+    facing: 'back', smart: true, distance: 'closer' as string | undefined, edge: {brightness, score: 67, alignment: {direction: 'farther', strength: .8}} as unknown};
   let status = 200;
   const transport = {
     scanFrame: jest.fn().mockResolvedValue('bfcam-remote://192.168.1.10:30000/#' + 'b'.repeat(32)),
@@ -695,6 +695,23 @@ test('remote edge guidance follows decoded frames, clears stale cues and gives o
     state.smart = false;
     state.facing = 'front';
     await tick();
+    expect(guide().props.visible).toBe(false);
+    await decode();
+    expect(guide().props.alignment.direction).toBe('closer');
+    expect(tree.root.findAllByType(CompositionScoreBadge)).toHaveLength(0);
+    state.distance = 'back';
+    await tick();
+    await decode();
+    await tick();
+    await decode();
+    expect(guide().props.alignment.direction).toBe('farther');
+    state.distance = undefined;
+    await tick();
+    await decode();
+    expect(guide().props.visible).toBe(false);
+    state.distance = 'invalid';
+    await tick();
+    await decode();
     expect(guide().props.visible).toBe(false);
     status = 403;
     await tick();

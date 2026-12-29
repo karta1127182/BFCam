@@ -82,3 +82,11 @@ test('controls distinguish an older host from a supported host with delay off', 
   expect(send).toHaveBeenCalledWith('delay');
   expect(props(10).captureDelaySeconds).toBe(10);
 });
+
+test('remote presets skip extreme digital zoom limits while preserving small lens limits', () => {
+  const options = (maxZoom: number) => remoteCameraControlProps({
+    camera: {zoomOptions: [.5, 1, 2, 3], minZoom: .5, maxZoom}, send: jest.fn(),
+  } as unknown as Parameters<typeof remoteCameraControlProps>[0], jest.fn()).zoomOptions;
+  expect(options(189)).toEqual([.5, 1, 2, 3, 5, 10]);
+  expect(options(6)).toEqual([.5, 1, 2, 3, 5, 6]);
+});

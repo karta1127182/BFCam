@@ -75,7 +75,8 @@ export function remoteCameraControlProps(
     followZoom: !!camera?.followZoom,
     zoomLevel: camera?.zoom ?? 1,
     zoomOptions: camera ? [...new Set([...camera.zoomOptions,
-      ...[1, 2, 3, 5, camera.maxZoom].filter(value => value >= camera.minZoom && value <= camera.maxZoom)]
+      // The native digital limit can exceed 100×. Keep it available to pinch only.
+      ...[1, 2, 3, 5, Math.min(camera.maxZoom, 10)].filter(value => value >= camera.minZoom && value <= camera.maxZoom)]
       .map(value => Number(value.toFixed(2))))].sort((a, b) => a - b) : [],
     zoomDisplayFactor: 1,
     onZoom: value => send(`zoom/${Number(value.toFixed(4))}`),

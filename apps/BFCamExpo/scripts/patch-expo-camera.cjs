@@ -46,6 +46,14 @@ function patch(file, before, after) {
   }
   pending.set(target, source.slice(0, first) + after + source.slice(first + before.length));
 }
+// AVFoundation can report zero recordedDuration until the first fragment flushes.
+// Emit the start of the timeline from didStartRecordingTo, before timer ticks.
+const recordingStart = `  func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL, from connections: [AVCaptureConnection]) {
+    DispatchQueue.main.async { [weak self, weak output] in`;
+patch('ios/Current/CameraVideoRecording.swift', recordingStart, `${recordingStart}
+      if self?.isProgressActive == true, output?.isRecording == true {
+        self?.delegate?.onRecordingProgress(["duration": 0.0, "fileSize": 0])
+      }`);
 const androidView = 'android/src/main/java/expo/modules/camera/ExpoCameraView.kt';
 patch(androidView, '  var lensFacing = CameraType.BACK', `  // BFCam: select a CameraX-enumerated lens, and preserve actual zoom ratios.
   var bfcamSelectedLens: String? = null

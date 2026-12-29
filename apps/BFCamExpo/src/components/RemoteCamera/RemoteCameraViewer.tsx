@@ -11,6 +11,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import type {Guide, SilhouetteDefinition} from '../../types/composition';
 import {CompositionEdgeGuide} from '../CompositionEdgeGuide/CompositionEdgeGuide';
 import {CompositionScoreBadge} from '../CompositionScoreBadge/CompositionScoreBadge';
+import {poseDistanceAlignment} from '../../utils/compositionAlignment';
 import {createRemoteGuidance, type RemoteEdge} from './remoteGuidance';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {RemoteOutlineGesture} from './RemoteOutlineGesture';
@@ -24,7 +25,7 @@ export type RemoteAction = import('../../hooks/useBurst').BurstCommand | 'auto-s
   | `zoom/${number}` | `focus/${number}/${number}` | `placement/${string}`;
 
 const guidanceKey = (state?: RemoteCameraState) =>
-  [state?.facing, state?.template, state?.pose, state?.scenario, state?.zoom].join('/');
+  [state?.smart, state?.facing, state?.template, state?.pose, state?.scenario, state?.zoom].join('/');
 const ignoreLayout = () => {};
 const directions = ['left', 'right', 'up', 'down', 'rotate-left', 'rotate-right', 'closer', 'farther', 'aligned'];
 function validEdge(edge?: RemoteEdge) {
@@ -194,6 +195,15 @@ function readCameraState(value?: string): RemoteCameraState | undefined {
     }
     if (camera.smart !== true || camera.remoteVideo === 'recording' || camera.remoteVideo === 'paused' ||
         !validEdge(camera.edge)) delete camera.edge;
+    // Older hosts send pose distance separately. Bind the cue to the decoded frame.
+    if (camera.remoteVideo !== 'recording' && camera.remoteVideo !== 'paused') {
+      const cue = poseDistanceAlignment(camera.distance, camera.smart);
+      if (cue && !camera.smart) {
+        camera.edge = {alignment: cue, brightness: {left: 'dark', right: 'dark', up: 'dark', down: 'dark'}};
+      } else if (cue && camera.edge && !camera.edge.alignment) {
+        camera.edge.alignment = cue;
+      }
+    }
     const score = camera.edge?.score;
     if (camera.edge && score != null && (!Number.isInteger(score) || score < 0 || score > 100)) {
       delete camera.edge.score;

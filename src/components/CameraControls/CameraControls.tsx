@@ -51,7 +51,6 @@ import {colors} from '../../theme';
 
 type Props = {
   coaching?: React.ReactNode;
-  distance?: import('../../hooks/usePoseDistance').Distance;
   remoteControl?: boolean;
   landscape?: {
     shutterEdge: 'left' | 'right';

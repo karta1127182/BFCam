@@ -17,6 +17,7 @@ type Props = {
   mode?: 'picture' | 'video';
   mute?: boolean;
   videoQuality?: VideoQuality;
+  onRecordingProgress?: (event: {duration: number}) => void;
   remoteFocusRef?: React.RefObject<((x: number, y: number) => void) | null>;
   cameraRef: React.RefObject<CameraView | null>;
   faceExposureSteps?: number; onManualExposure?: () => void; onMetering?: (x?: number, y?: number) => void;
@@ -33,7 +34,7 @@ type Props = {
   previewFilterMatrix: number[];
 };
 
-export function CameraPreview({lampLevel = 0, onLampError, scanning = false, scanFocus = 0, faceExposureSteps = 0, onManualExposure, onMetering, cameraRef, remoteFocusRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, previewFilterMatrix}: Props) {
+export function CameraPreview({lampLevel = 0, onLampError, scanning = false, scanFocus = 0, faceExposureSteps = 0, onManualExposure, onMetering, cameraRef, remoteFocusRef, onConfigured, onStopped, onError, onZoomCapabilities, position, selectedLens, pinchGesture, torchEnabled, zoom, isActive, mode = 'picture', mute = false, videoQuality, onRecordingProgress, previewFilterMatrix}: Props) {
   const [cameraStarted, setCameraStarted] = useState(false);
   const [capabilities, setCapabilities] = useState(fallbackCameraCapabilities);
   const [expoZoom, setExpoZoom] = useState(0);
@@ -292,6 +293,7 @@ export function CameraPreview({lampLevel = 0, onLampError, scanning = false, sca
         zoom={capabilities.nativeControls ? undefined : expoZoom}
         enableTorch={cameraStarted && position === 'back' && capabilities.hasFlash && torchEnabled}
         flash={mode === 'picture' && torchEnabled ? position === 'front' ? 'screen' : capabilities.hasFlash ? 'on' : 'off' : 'off'}
+        onRecordingProgress={mode === 'video' ? onRecordingProgress : undefined}
         onCameraReady={handleStarted}
         onMountError={event => {setCameraStarted(false); onError(new Error(event.message));}} />}
       {previewFilterMatrix.length > 0 && previewFilterUnavailable && <Text pointerEvents="none" style={styles.previewFilterMessage}>

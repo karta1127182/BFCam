@@ -1,3 +1,4 @@
+import {withoutDistanceHint} from '../../utils/compositionAlignment';
 import {waitingForPerson} from '../../utils/trackingDisplay';
 import {Pressable, Text, View} from '../../i18n/components';
 import React from 'react';
@@ -26,7 +27,7 @@ export function CompositionScoreBadge({onHeightChange, score, jointScore, showPe
   if (value === undefined && !showPending) return null;
   const label = !score && jointScore !== undefined ? '關節辨識' : '構圖';
   const hint = score?.hint ?? (trackingHint || (jointScore === undefined ? waitingForPerson : '依可見關節評估'));
-  const primaryHint = trackingHint || hint;
+  const primaryHint = withoutDistanceHint(trackingHint || hint);
   return <View onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}
     pointerEvents={autoCaptureToggle ? 'auto' : 'none'} style={[styles.badge, top !== undefined && {top},
     left !== undefined ? {left, right: undefined} : right !== undefined && {right}, maxWidth !== undefined && {maxWidth}]}>
@@ -45,7 +46,7 @@ export function CompositionScoreBadge({onHeightChange, score, jointScore, showPe
       <Text style={styles.hint}>{autoCaptureThreshold}/100</Text>
     </View>}
     {!compact && autoCaptureStatus && <Text style={styles.hint}>{autoCaptureStatus}</Text>}
-    {!compact && <Text style={styles.hint}>{primaryHint}</Text>}
+    {!compact && !!primaryHint && <Text style={styles.hint}>{primaryHint}</Text>}
   </View>;
 }
 

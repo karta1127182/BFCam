@@ -52,7 +52,6 @@ import type {NormalizedPose} from '../../utils/poseDetection';
 
 
 type Props = {
-  distance?: import('../../hooks/usePoseDistance').Distance;
   remoteControl?: boolean;
   landscapePhoto?: boolean;
   landscapeShutterEdge?: 'left' | 'right';

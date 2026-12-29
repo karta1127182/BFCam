@@ -23,7 +23,7 @@ import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Came
 import {Vibration} from 'react-native';
 import {supportsLineAlignment} from '../../utils/compositionAlignment';
 import {decodeCompositionFrame} from '../../utils/compositionFrame';
-import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
+import {alignmentFromFramingHint, poseDistanceAlignment, withoutDistanceHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
 import {recommendationRevision} from '../../components/RemoteCamera/remoteRecommendations';
@@ -2248,10 +2248,14 @@ export function CameraScreen() {
   const compositionHint = autoCountdown > 0 ? '' : isDetecting ? '偵測中…'
     : sceneDetectionNotice === compositionAnalysisUnavailable ? sceneDetectionNotice
     : poseConfirmed ? '構圖穩定，姿勢已對齊。'
-    : smartCompositionActive ? displayHint || sceneDetectionNotice || '請依構圖參考線調整取景'
+    : smartCompositionActive ? withoutDistanceHint(displayHint || sceneDetectionNotice || '請依構圖參考線調整取景')
     : guideVisible && (silhouetteLocked || !silhouetteVisible) ? selectedGuidedScene?.hint ?? '' : '';
 
   const remoteCapturePaused = !appActive || Boolean(editor || trial.plansVisible);
+  const poseCue = !remoteCapturePaused && (!smartCompositionActive || showEdgeGuide)
+    ? distance.value : undefined;
+  const guideAlignment = (showEdgeGuide ? displayAlignment : null) ??
+    poseDistanceAlignment(poseCue, smartCompositionActive);
   const viewfinderTop = landscapePhoto || inlineTrial ? 0 : bannerHeight + 8;
   const scoreTop = Platform.OS === 'android'
     ? Math.max(insets.top, landscapePhoto ? 0 : captureHeaderBottom, viewfinderTop) - viewfinderTop + 8
@@ -2315,7 +2319,7 @@ export function CameraScreen() {
             landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
             step={remote.camera.recommendation.step}
             analyzing={remote.camera.recommendation.analyzing}
-            hint={remote.camera.recommendation.hint}
+            hint={withoutDistanceHint(remote.camera.recommendation.hint ?? '')}
             recommendations={remote.camera.recommendation.choices}
             personCount={remote.camera.recommendation.personCount}
             templateId={remote.camera.template}
@@ -2393,8 +2397,8 @@ export function CameraScreen() {
           brightness={lineGuide.brightness}
           safeTop={insets.top}
           top={scoreTop === undefined ? undefined : scoreTop + 4}
-          visible={showEdgeGuide}
-          alignment={showEdgeGuide ? displayAlignment : null}
+          visible={showEdgeGuide || !!guideAlignment}
+          alignment={guideAlignment}
           onLayout={lineGuide.onLayout}
           scanLines={smartCompositionActive ? lineGuide.scanLines : []}
         />}
@@ -2775,7 +2779,6 @@ export function CameraScreen() {
         sceneFilmSuggestions={remote?.camera?.filmSource === 'scene'}
         onRemoteFilm={remote ? index => remote.send(`film/${index}`) : undefined}
         suggestedFilms={remote ? remote.camera?.filmNames : filmNames}
-        distance={remote ? remote.camera?.distance : distance.value}
         burstProgress={remote ? remote.camera?.burst : burst.progress}
         onBurst={remote ? (remote.camera?.burst !== undefined ? (n, gap) => remote.send(`burst/${n}/${gap}`) : undefined)
           : (n, gap) => burst.start(n, gap, false)}
@@ -2795,12 +2798,12 @@ export function CameraScreen() {
       onViewerLost={() => {shutterDelay.cancelRemote(); burst.stopRemote();}}
       onSession={shots.changeSession}
       cameraState={{
-        filmNames, filmSource: suggestingPose ? 'pose' : 'scene', distance: distance.value,
+        filmNames, filmSource: suggestingPose ? 'pose' : 'scene', distance: poseCue,
         burst: burst.progress ?? null, recent: shots.recent, receipt: shots.receipt, health: shots.health,
         remotePhoto,
         delay: shutterDelay.seconds,
         edge: showEdgeGuide && !remoteCapturePaused ? {
-          alignment: displayAlignment ?? null, brightness: lineGuide.brightness,
+          alignment: guideAlignment, brightness: lineGuide.brightness,
           score: heldScore?.total ?? null,
         } : undefined,
         autoShutter: !videoMode && !remoteCapturePaused && !manualCapturePose ? autoCaptureEnabled : undefined,
