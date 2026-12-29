@@ -1,3 +1,5 @@
+import {recommendedStocks} from '../../filters/filmRecommendation';
+import {FilmRecommendation, filmRowSpace} from '../RecommendationPanel/FilmRecommendation';
 import {counts, gaps, type Progress} from '../../hooks/useBurst';
 import {posePanelLayout} from './posePanelLayout';
 import {OutlineOptions} from './OutlineOptions';
@@ -130,6 +132,8 @@ type Props = {
   onBurst?: (total: number, gap: number) => void;
   onStopBurst?: () => void;
   suggestedFilms?: string[];
+  onRemoteFilm?: (index: number) => void;
+  filmOverlay?: React.ReactNode;
   burstProgress?: Progress | null;
   onPrepareVideo?: () => void;
   onLongPressShutter?: () => void;
@@ -225,14 +229,30 @@ export function CameraControls(
   useEffect(() => {setCount(1); setGap(2);}, [props.remoteControl]);
   const series = props.burstProgress;
   const canBurst = props.onBurst && !props.remoteRecording && !props.remoteCancelsCountdown;
+  const [filmsHidden, hideRemoteFilms] = useState(false);
+  useEffect(() => hideRemoteFilms(false), [props.remoteControl, props.template.id]);
+  const remoteFilms = recommendedStocks(props.suggestedFilms ?? []);
+  const showRemoteFilms = props.remoteControl && props.onRemoteFilm && !filmsHidden &&
+    !props.remoteRecording && remoteFilms.length > 0;
+  // Pressability reads the latest handlers on release. A new stop button
+  // must not receive the release of the same gesture that started a burst.
+  const heldBurst = useRef(false);
   const longBurst = canBurst && props.remoteControl && !series;
   const pressShutter = () => {
+    if (heldBurst.current) {
+      heldBurst.current = false;
+      return;
+    }
     if (series) props.onStopBurst?.();
     else if (canBurst && count > 1) props.onBurst?.(count, gap);
     else props.onCapture();
   };
   const holdShutter = longBurst ? () => props.onBurst?.(count === 1 ? 3 : count, gap)
     : series || props.remoteControl ? undefined : props.onLongPressShutter;
+  const handleHold = longBurst ? () => {
+    heldBurst.current = true;
+    holdShutter?.();
+  } : holdShutter;
   const burstLabel = series ? `${series.done}/${series.total}` : canBurst && count > 1 ? `×${count}` : '';
   const [panel, updatePanel] =
     useState<
@@ -912,8 +932,8 @@ export function CameraControls(
           if (event.nativeEvent.actionName === 'longpress') holdShutter?.();
         }}
         onPress={pressShutter}
-        onLongPress={holdShutter}
-        onPressIn={() => animateShutter(0.9)}
+        onLongPress={handleHold}
+        onPressIn={() => {heldBurst.current = false; animateShutter(0.9);}}
         onPressOut={() => animateShutter(1)}
         style={[
           styles.shutterOuter,
@@ -969,8 +989,19 @@ export function CameraControls(
           <View pointerEvents="box-none" style={styles.floatingZoomContent}>{zoomButtons}</View>
         </View>}
 
+      {!panel && !adjustingOutline && !props.cameraError && <>
+        {props.filmOverlay}
+        {showRemoteFilms && <FilmRecommendation passive films={remoteFilms}
+          bottom={(landscapePhoto ? insets.bottom : props.dockHeight) + bottomAboveZoom + 98}
+          disabled={!props.cameraReady || props.isCapturing || !!series}
+          onHide={() => hideRemoteFilms(true)} onPreview={ignoreFilmPreview}
+          onApply={({name}) => {
+            const index = filters.findIndex(filter => filter.name === name);
+            if (index > 0) props.onRemoteFilm?.(index);
+          }} />}
+      </>}
       {isIOS && !landscapePhoto && props.silhouetteVisible && !props.cameraError && coachingPose &&
-        <View pointerEvents="box-none" style={[styles.floatingCoaching, (panel || props.hideFloatingZoom || adjustingOutline || props.dockHeight === 0) && styles.hiddenCoaching, {bottom: props.dockHeight + (hasZoomControls ? bottomAboveZoom : 14), left: insets.left + 14, right: insets.right + 14}]}>
+        <View pointerEvents="box-none" style={[styles.floatingCoaching, (panel || props.hideFloatingZoom || adjustingOutline || props.dockHeight === 0) && styles.hiddenCoaching, {bottom: props.dockHeight + (props.remoteControl ? bottomAboveZoom + 98 + (showRemoteFilms ? filmRowSpace : 0) : (hasZoomControls ? bottomAboveZoom : 14) + (props.filmOverlay ? filmRowSpace : 0)), left: insets.left + 14, right: insets.right + 14}]}>
           <PoseCoaching key={props.coachingKey} pose={coachingPose} checkPose={props.checkPose} onStop={props.stopPoseCheck} collapsible />
         </View>}
 
@@ -1475,3 +1506,5 @@ function CompositionFigure({template, variant, mirrored}: {
     </>
   );
 }
+
+function ignoreFilmPreview() {}

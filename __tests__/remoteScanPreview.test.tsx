@@ -828,6 +828,12 @@ test('recent shots use the paired transport, deduplicate receipts and leave the 
     expect(transport.requestRemote).toHaveBeenCalledWith('paired', 'recent/1234567890013');
     await act(async () => button('最近拍攝').props.onPress());
     expect(tree.root.findAllByType(Modal)).toHaveLength(1);
+    await act(async () => tree.update(render('1234567890014')));
+    const gallery = tree.root.findByType(Modal).findByType(SafeAreaProvider);
+    expect(gallery.findAllByType(Image)).toHaveLength(3);
+    const footer = gallery.find(node => node.props.edges?.includes('bottom'));
+    expect(footer.findByType(Pressable)).toBe(button('關閉'));
+    expect(StyleSheet.flatten(button('關閉').props.style).minHeight).toBeGreaterThanOrEqual(48);
     await act(async () => button('關閉').props.onPress());
     expect(tree.root.findAllByType(Modal)).toHaveLength(0);
     expect(send).not.toHaveBeenCalled();

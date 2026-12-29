@@ -19,7 +19,7 @@ import type {RemoteCameraSession} from './RemoteCameraSession';
 export type RemoteAction = import('../../hooks/useBurst').BurstCommand | 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutter-off/${string}` | 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
   | 'smart-dismiss' | 'smart-back' | 'smart-retry' | `recommend/${string}/${number}`
   | 'flash' | 'smart' | 'opacity' | 'follow' | 'mirror-guide' | 'reset-outline' | 'rotate-left' | 'rotate-right' | 'delay'
-  | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}` | `fill/${number}` | `lamp/${number}`
+  | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `film/${number}` | `strength/${number}` | `fill/${number}` | `lamp/${number}`
   | `zoom/${number}` | `focus/${number}/${number}` | `placement/${string}`;
 
 const guidanceKey = (state?: RemoteCameraState) =>

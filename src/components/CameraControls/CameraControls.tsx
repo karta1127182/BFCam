@@ -1,10 +1,12 @@
+import {recommendedStocks} from '../../filters/filmRecommendation';
+import {FilmRecommendation} from '../RecommendationPanel/FilmRecommendation';
 import {counts, gaps, type Progress} from '../../hooks/useBurst';
 import {posePanelLayout} from './posePanelLayout';
 import {OutlineOptions} from './OutlineOptions';
 import {compositionThumbnail} from '../../utils/posePlacement';
 import type {FaceFill} from '../../utils/faceFill';
 import {rememberStrength} from '../../store/filterLibrary';
-import {ZoomStrip, floatingZoomBottom} from './ZoomStrip';
+import {ZoomStrip, floatingZoomBottom, bottomAboveZoom} from './ZoomStrip';
 import {OutlineRail} from './OutlineRail';
 import {PoseCatalogNavigation, type PoseCatalogStep} from './PoseCatalogNavigation';
 import {PoseCatalogList} from './PoseCatalogList';
@@ -125,6 +127,8 @@ type Props = {
   onBurst?: (total: number, gap: number) => void;
   onStopBurst?: () => void;
   suggestedFilms?: string[];
+  onRemoteFilm?: (index: number) => void;
+  filmOverlay?: React.ReactNode;
   burstProgress?: Progress | null;
   captureDelaySeconds?: 0 | 3 | 10;
   onCycleCaptureDelay?: () => void;
@@ -212,14 +216,30 @@ export function CameraControls(
   useEffect(() => {setCount(1); setGap(2);}, [props.remoteControl]);
   const series = props.burstProgress;
   const canBurst = props.onBurst && !props.remoteRecording && !props.remoteCancelsCountdown;
+  const [filmsHidden, hideRemoteFilms] = useState(false);
+  useEffect(() => hideRemoteFilms(false), [props.remoteControl, props.template.id]);
+  const remoteFilms = recommendedStocks(props.suggestedFilms ?? []);
+  const showRemoteFilms = props.remoteControl && props.onRemoteFilm && !filmsHidden &&
+    !props.remoteRecording && remoteFilms.length > 0;
+  // Pressability reads the latest handlers on release. A new stop button
+  // must not receive the release of the same gesture that started a burst.
+  const heldBurst = useRef(false);
   const longBurst = canBurst && props.remoteControl && !series;
   const pressShutter = () => {
+    if (heldBurst.current) {
+      heldBurst.current = false;
+      return;
+    }
     if (series) props.onStopBurst?.();
     else if (canBurst && count > 1) props.onBurst?.(count, gap);
     else props.onCapture();
   };
   const holdShutter = longBurst ? () => props.onBurst?.(count === 1 ? 3 : count, gap)
     : series || props.remoteControl ? undefined : props.onLongPressShutter;
+  const handleHold = longBurst ? () => {
+    heldBurst.current = true;
+    holdShutter?.();
+  } : holdShutter;
   const burstLabel = series ? `${series.done}/${series.total}` : canBurst && count > 1 ? `×${count}` : '';
   const [panel, updatePanel] =
     useState<
@@ -847,12 +867,12 @@ export function CameraControls(
   const shutter = (
     <Animated.View style={{transform: [{scale: shutterScale}]}}>
           <Pressable
-            onPressIn={() => animateShutter(true)}
+            onPressIn={() => {heldBurst.current = false; animateShutter(true);}}
             onPressOut={() => animateShutter(false)}
             accessibilityRole="button"
             accessibilityLabel={series ? '停止連拍' : props.remoteRecording ? '停止錄影' : props.remoteCancelsCountdown ? '取消自動快門倒數' : '拍照'}
             accessibilityHint={series ? undefined : longBurst ? '長按開始連拍，再按停止' : !landscapePhoto && props.onLongPressShutter ? '短按拍照，長按錄影' : undefined}
-            onLongPress={landscapePhoto && !longBurst ? undefined : holdShutter}
+            onLongPress={landscapePhoto && !longBurst ? undefined : handleHold}
             accessibilityActions={series ? undefined : longBurst ? [{name: 'longpress', label: '自動連拍'}] : !landscapePhoto && props.onLongPressShutter ? [{name: 'longpress', label: '錄影'}] : undefined}
             onAccessibilityAction={event => {
               if ((!landscapePhoto || longBurst) && event.nativeEvent.actionName === 'longpress') holdShutter?.();
@@ -938,6 +958,17 @@ export function CameraControls(
           left: insets.left + 14, right: insets.right + 14}]}>
           {zoomControls}
         </View>}
+      {!panel && !adjustingOutline && !props.cameraError && <>
+        {props.filmOverlay}
+        {showRemoteFilms && <FilmRecommendation passive films={remoteFilms}
+          bottom={(landscapePhoto ? insets.bottom : dockHeight) + bottomAboveZoom + 98}
+          disabled={!props.cameraReady || props.isCapturing || !!series}
+          onHide={() => hideRemoteFilms(true)} onPreview={ignoreFilmPreview}
+          onApply={({name}) => {
+            const index = filters.findIndex(filter => filter.name === name);
+            if (index > 0) props.onRemoteFilm?.(index);
+          }} />}
+      </>}
       {/* Keep coaching in the controls hit-test layer, above the preview gestures. */}
       {props.coaching && <View pointerEvents="box-none"
         style={[styles.coachingLayer, {bottom: dockHeight, left: insets.left, right: insets.right},
@@ -1536,3 +1567,5 @@ function CompositionFigure({template, variant, mirrored}: {
     </>
   );
 }
+
+function ignoreFilmPreview() {}

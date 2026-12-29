@@ -28,6 +28,10 @@ const choices = {
   softSilver: {name: '柔銀 125', strength: 1},
   dune: {name: '沙丘 50', strength: .80},
 };
+export function recommendedStocks(names: string[]) {
+  const stocks = Object.values(choices);
+  return names.flatMap(name => stocks.find(stock => stock.name === name) ?? []);
+}
 type Stock = keyof typeof choices;
 const alternatives: Record<Stock, [Stock, Stock]> = {
   cream: ['veil', 'petal'], tokyo: ['rain', 'silver'], seoul: ['cream', 'petal'],

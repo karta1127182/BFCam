@@ -3,7 +3,7 @@ import {requiresManualShutter} from '../../components/RecommendationPanel/shutte
 import type {PoseLandmark} from '../../utils/poseDetection';
 import {loadEditorDraft, clearEditorDraft, type EditorDraft} from '../../store/editorDraft';
 import {markExportStarted, clearExportRecovery, consumeExportRecovery} from '../../store/exportRecovery';
-import {poseStocks} from '../../filters/filmRecommendation';
+import {poseStocks, recommendedStocks} from '../../filters/filmRecommendation';
 import {usePoseDistance} from '../../hooks/usePoseDistance';
 import {parseBurst, useBurst} from '../../hooks/useBurst';
 import {useShotSession} from '../../hooks/useShotSession';
@@ -2433,19 +2433,6 @@ export function CameraScreen() {
         {(autoCountdown > 0 || shutterDelay.remaining > 0) && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoCountdownOverlay]}>
           <Text accessibilityLiveRegion="polite" style={styles.autoCountdownText}>{shutterDelay.remaining || autoCountdown}</Text>
         </View>}
-
-        {showFilms && <FilmRecommendation key={pose} passive={suggestingPose} films={films} bottom={filmBottom} onPreview={setFilmPreview}
-          disabled={isCapturing || isDetecting || !!autoCountdown} onHide={hideFilms}
-          onApply={({name, strength}) => {
-            const index = filters.findIndex(filter => filter.name === name);
-            if (index < 0) return;
-            rememberFilter(name);
-            shutterFilter.current = {index, strength};
-            setFilterIndex(index);
-            setFilterStrength(strength);
-            setActiveScenarioId(null);
-            hideFilms();
-          }} />}
         {(!landscapePhoto || landscapeToolsVisible) && <RecommendationPanel
         filmInset={showFilms ? filmRowSpace : 0}
         landscapeFrame={landscapePhoto ? landscapePanelFrame : undefined}
@@ -2776,6 +2763,19 @@ export function CameraScreen() {
             value => !value,
           )
         }
+        filmOverlay={!remote && showFilms && <FilmRecommendation key={pose} passive={suggestingPose} films={films} bottom={filmBottom + (landscapePhoto ? 0 : dockHeight)} onPreview={setFilmPreview}
+          disabled={isCapturing || isDetecting || !!autoCountdown} onHide={hideFilms}
+          onApply={({name, strength}) => {
+            const index = filters.findIndex(filter => filter.name === name);
+            if (index < 0) return;
+            rememberFilter(name);
+            shutterFilter.current = {index, strength};
+            setFilterIndex(index);
+            setFilterStrength(strength);
+            setActiveScenarioId(null);
+            hideFilms();
+          }} />}
+        onRemoteFilm={remote ? index => remote.send(`film/${index}`) : undefined}
         suggestedFilms={remote ? remote.camera?.filmNames : filmNames}
         distance={remote ? remote.camera?.distance : distance.value}
         burstProgress={remote ? remote.camera?.burst : burst.progress}
@@ -2881,6 +2881,15 @@ export function CameraScreen() {
         } else if (action.startsWith('scenario/')) {
           const picked = scenarioPresets.find(option => option.id === action.slice(9));
           if (picked) applyScenario(picked);
+        } else if (action.startsWith('film/')) {
+          const index = Number(action.slice(5));
+          const name = filters[index]?.name;
+          const stock = name && recommendedStocks([name])[0];
+          if (stock) {
+            rememberFilter(name);
+            applyCameraFilter(index);
+            applyCameraStrength(stock.strength);
+          }
         } else if (action.startsWith('filter/')) {
           const index = Number(action.slice(7));
           if (Number.isInteger(index) && index >= 0 && index < filters.length) {

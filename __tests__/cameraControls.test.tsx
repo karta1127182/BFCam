@@ -1,3 +1,5 @@
+import {FilmRecommendation} from '../src/components/RecommendationPanel/FilmRecommendation';
+import {filters} from '../src/filters';
 import {VideoControls} from '../src/components/Camera/VideoControls';
 import {PoseCatalogNavigation} from '../src/components/CameraControls/PoseCatalogNavigation';
 import {OutlineOptions} from '../src/components/CameraControls/OutlineOptions';
@@ -491,6 +493,25 @@ test('opens filters, preserves advanced outline controls, and dismisses panels w
     await act(async () => renderer!.update(<CameraControls {...props} remoteControl onBurst={onBurst} />));
     await act(async () => button('拍照').props.onLongPress());
     expect(onBurst).toHaveBeenCalledTimes(2);
+    await act(async () => renderer!.update(<CameraControls {...props} remoteControl onBurst={onBurst}
+      onStopBurst={onStopBurst} burstProgress={{done: 0, total: 3}} />));
+    // React Native can deliver the release to the replacement stop handler.
+    await act(async () => button('停止連拍').props.onPress());
+    expect(onStopBurst).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      button('停止連拍').props.onPressIn();
+      button('停止連拍').props.onPress();
+    });
+    expect(onStopBurst).toHaveBeenCalledTimes(2);
+    const onRemoteFilm = jest.fn();
+    if (button('收合面板')) await act(async () => button('收合面板').props.onPress());
+    await act(async () => renderer!.update(<CameraControls {...props} remoteControl
+      suggestedFilms={['東京 400', '不支援', '巴黎 400']} onRemoteFilm={onRemoteFilm} />));
+    const row = renderer!.root.findByType(FilmRecommendation);
+    expect(row.props.films).toEqual([{name: '東京 400', strength: .7}, {name: '巴黎 400', strength: .7}]);
+    expect(onRemoteFilm).not.toHaveBeenCalled();
+    await act(async () => row.props.onApply(row.props.films[1]));
+    expect(onRemoteFilm).toHaveBeenCalledWith(filters.findIndex(filter => filter.name === '巴黎 400'));
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     motion.mockRestore(); animation.mockRestore(); subscription.mockRestore();

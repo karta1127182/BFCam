@@ -2,7 +2,7 @@ import {nextRemotePose} from './remoteCameraControlProps';
 import {PersonStanding, ChevronRight} from 'lucide-react-native';
 import React, {useEffect, useRef, useState} from 'react';
 import {Image, Modal, ScrollView, StyleSheet, useWindowDimensions} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Pressable, Text, View} from '../../i18n/components';
 import type {RemoteCameraState, RemoteViewerTransport} from './RemoteCameraViewer';
 import {useShotFeedback} from '../../hooks/useShotSession';
@@ -43,6 +43,14 @@ export function RemoteRoll({send, disabled, camera, transport, pairing, latency}
     download().catch(() => undefined);
     return () => {cancelled = true;};
   }, [keys, transport, pairing]);
+  // Preserve the photo being viewed and append later burst frames.
+  useEffect(() => {
+    setGallery(open => {
+      if (!open.length) return open;
+      const added = shots.filter(shot => !open.some(item => item.key === shot.key));
+      return added.length ? [...open, ...added.reverse()].slice(0, 10) : open;
+    });
+  }, [shots]);
   const battery = camera?.health?.battery;
   const free = camera?.health?.free;
   return <>
@@ -62,17 +70,23 @@ export function RemoteRoll({send, disabled, camera, transport, pairing, latency}
       onPress={() => {setPage(0); setGallery(shots);}}>
       <Image source={{uri: shots[0].uri}} style={StyleSheet.absoluteFill} />
     </Pressable>}
-    {!!gallery.length && <Modal visible onRequestClose={() => setGallery([])} supportedOrientations={['portrait','landscape']}>
-      <SafeAreaView style={styles.modal}>
-        <View style={styles.bar}>
-          <Text style={styles.label}>{page + 1} / {gallery.length}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="關閉" onPress={() => setGallery([])} style={styles.close}><Text style={styles.label}>關閉</Text></Pressable>
-        </View>
-        <ScrollView key={width} horizontal pagingEnabled contentOffset={{x: page * width, y: 0}}
-          onMomentumScrollEnd={event => setPage(Math.max(0, Math.min(gallery.length - 1, Math.round(event.nativeEvent.contentOffset.x / width))))}>
-          {gallery.map(item => <Image key={item.key} source={{uri: item.uri}} resizeMode="contain" style={[styles.photo, {width}]} />)}
-        </ScrollView>
-      </SafeAreaView>
+    {!!gallery.length && <Modal visible presentationStyle="fullScreen" onRequestClose={() => setGallery([])} supportedOrientations={['portrait','landscape']}>
+      <SafeAreaProvider style={styles.modal}>
+        <SafeAreaView edges={['top']} style={styles.viewer}>
+          <ScrollView style={styles.viewer} key={width} horizontal pagingEnabled contentOffset={{x: page * width, y: 0}}
+            onMomentumScrollEnd={event => setPage(Math.max(0, Math.min(gallery.length - 1, Math.round(event.nativeEvent.contentOffset.x / width))))}>
+            {gallery.map(item => <Image key={item.key} source={{uri: item.uri}} resizeMode="contain" style={[styles.photo, {width}]} />)}
+          </ScrollView>
+        </SafeAreaView>
+        <SafeAreaView edges={['left', 'right', 'bottom']}>
+          <View style={styles.bar}>
+            <Text style={styles.label}>{page + 1} / {gallery.length}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="關閉" onPress={() => setGallery([])} style={styles.close}>
+              <Text style={styles.closeLabel}>關閉</Text>
+            </Pressable>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
     </Modal>}
   </>;
 }
@@ -84,8 +98,11 @@ const styles = StyleSheet.create({
   next: {position: 'absolute', right: 10, bottom: 68, width: 48, height: 44, backgroundColor: '#111C',
     borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
   thumb: {position: 'absolute', left: 10, bottom: 100, width: 48, height: 58, borderWidth: 1, borderColor: '#fff', borderRadius: 9, overflow: 'hidden'},
+  viewer: {flex: 1},
   photo: {height: '100%'},
   modal: {flex: 1, backgroundColor: '#08090b'},
-  bar: {flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, alignItems: 'center'},
-  close: {padding: 16},
+  bar: {flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 10, alignItems: 'center'},
+  close: {minWidth: 104, minHeight: 52, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 20, borderRadius: 26, backgroundColor: '#F5F5F7'},
+  closeLabel: {color: '#121216', fontSize: 16, fontWeight: '700'},
 });

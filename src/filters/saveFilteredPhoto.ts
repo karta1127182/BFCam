@@ -3,7 +3,7 @@ import {perspectiveMatrix} from '../utils/perspective';
 import {mapSkinMask} from './skinMask';
 import {renderVerticalStretch} from './verticalStretch';
 import {clipBrushToFeature, drawWithSkinFeather, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from './skinMaskPath';
-import {ClipOp, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage} from '@shopify/react-native-skia';
+import {AlphaType, ColorType, ClipOp, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage} from '@shopify/react-native-skia';
 import {Images} from 'react-native-nitro-image';
 import type {Photo} from 'react-native-vision-camera';
 import {darkCircleMatrix, orientedCropRect, localizedBrightnessMatrix, localizedRosyMatrix, outputDimensions, straightenCoverScale, type FaceRegion, type PhotoGeometry, type RetouchSettings} from './index';
@@ -44,6 +44,7 @@ export type PhotoExportOptions = {
   preserveMetadata?: boolean;
   includeLocation?: boolean;
   checkpoint?: (progress: number) => Promise<void>;
+  remoteFilmOnly?: boolean;
   film?: import('./film').Film;
   quality: 85 | 95 | 100;
   maxDimension: 2048 | 4096 | null;
@@ -69,7 +70,35 @@ function resizeForExport(image: SkImage, maxDimension: PhotoExportOptions['maxDi
   }
 }
 
+// Remote captures have already been normalized to upright JPEGs by CameraScreen.
+// Avoid the editor's two full-resolution PNG round trips for a film-only export.
+async function renderRemoteFilm(path: string, film: import('./film').Film, quality: number) {
+  const data = await Skia.Data.fromURI(path.startsWith('file://') ? path : `file://${path}`);
+  try {
+    const image = Skia.Image.MakeImageFromEncoded(data);
+    if (!image) return;
+    try {
+      const width = image.width(), height = image.height();
+      const output = renderFilm(image, film);
+      try {
+        const pixels = output.readPixels(0, 0, {
+          width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque,
+        });
+        if (!(pixels instanceof Uint8Array) || pixels.byteOffset !== 0 ||
+            pixels.buffer.byteLength !== width * height * 4 || !(pixels.buffer instanceof ArrayBuffer)) return;
+        const result = await Images.loadFromRawPixelDataAsync({buffer: pixels.buffer, width, height, pixelFormat: 'RGBA'});
+        try { return await result.saveToTemporaryFileAsync('jpg', quality); }
+        finally { result.dispose(); }
+      } finally { output.dispose(); }
+    } finally { image.dispose(); }
+  } finally { data.dispose(); }
+}
+
 export async function saveEditedPhoto(sourcePath: string, matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: PhotoExportOptions) {
+  if (options.remoteFilmOnly && options.film) {
+    const path = await renderRemoteFilm(sourcePath, options.film, options.quality).catch(() => undefined);
+    if (path) return path;
+  }
   const source = await Images.loadFromFileAsync(sourcePath);
   const owned: Array<typeof source> = [];
   try {
