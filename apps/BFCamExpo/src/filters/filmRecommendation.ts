@@ -1,3 +1,5 @@
+import {poseZoom} from '../silhouettes/poseZoom';
+import {getReferencePose} from '../silhouettes/referencePoses';
 export type FilmLight = {brightness: number; warmth: number; sky: number};
 export type FilmScene = {people: number; labels: {text: string; confidence: number}[]};
 const choices = {
@@ -26,6 +28,10 @@ const choices = {
   softSilver: {name: '柔銀 125', strength: 1},
   dune: {name: '沙丘 50', strength: .80},
 };
+export function recommendedStocks(names: string[]) {
+  const stocks = Object.values(choices);
+  return names.flatMap(name => stocks.find(stock => stock.name === name) ?? []);
+}
 type Stock = keyof typeof choices;
 const alternatives: Record<Stock, [Stock, Stock]> = {
   cream: ['veil', 'petal'], tokyo: ['rain', 'silver'], seoul: ['cream', 'petal'],
@@ -93,4 +99,24 @@ export function createFilmTracker() {
     changed = now;
     return [choices[next], ...alternatives[next].map(key => choices[key])];
   };
+}
+
+// Keep one slot for live scene analysis, even when the pose suggests a different palette.
+export function poseStocks(id: string, scene: {name: string; strength: number}[], dim = false) {
+  const pose = getReferencePose(id);
+  const group = pose?.group;
+  const scenes = pose?.guide?.scenes;
+  const palette: Stock[] = group === '餐桌吃飯' ? ['amber', 'cream', 'kyoto']
+    : group === '背影' ? ['kyoto', 'dusk', 'nordic']
+    : group === '情侶' ? ['paris', 'veil', 'petal']
+    : group === '手錶' || group === '眼鏡' ? ['silver', 'tokyo', 'nordic']
+    : group === '耳環' || group === '項鍊' ? ['softSilver', 'seoul', 'cream']
+    : pose?.subject === 'group' ? ['summer', 'ccd', 'tokyo']
+    : scenes?.includes('beach') ? ['okinawa', 'summer', 'la']
+    : scenes?.includes('cafe') ? ['cream', 'kyoto', 'amber']
+    : poseZoom(id) >= 2 ? ['seoul', 'cream', 'petal']
+    : poseZoom(id) < 1 ? ['la', 'okinawa', 'summer'] : ['tokyo', 'paris', 'kyoto'];
+  const base = palette.map(key => choices[key]);
+  const candidates = [...(scene.length ? [scene[0]] : dim ? [choices.night] : []), ...base, ...scene];
+  return candidates.filter((f, i) => candidates.findIndex(other => other.name === f.name) === i).slice(0, 3);
 }

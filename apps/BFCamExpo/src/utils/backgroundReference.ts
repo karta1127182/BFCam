@@ -160,8 +160,8 @@ export function backgroundOffset(ref: GrayImage, live: GrayImage) {
   const blocked = mask && new Uint8Array(w * h);
   if (mask && blocked) {
     for (let i = 2 * w; i < w * (h - 2); i++) {
-      blocked[i] = mask[i] | mask[i - 1] | mask[i + 1] | mask[i - 2] | mask[i + 2] |
-        mask[i - w] | mask[i + w] | mask[i - 2 * w] | mask[i + 2 * w];
+      blocked[i] = mask[i] || mask[i - 1] || mask[i + 1] || mask[i - 2] || mask[i + 2] ||
+        mask[i - w] || mask[i + w] || mask[i - 2 * w] || mask[i + 2 * w];
     }
   }
   const visible = features.filter(f => !blocked?.[f.y * w + f.x]).length;

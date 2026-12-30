@@ -33,11 +33,11 @@ describe('pose composition placement', () => {
 
   it('raises portrait crops and clamps oversized poses inside safe margins', () => {
     const portrait = compositionPlacementForPose(
-      {id: 'headshot', width: .54, height: .38},
+      poseCatalog.find(item => item.id === 'headshot')!,
       {x: .2, y: .6},
     );
-    expect(portrait.x).toBeCloseTo(.305);
-    expect(portrait.y).toBeCloseTo(.29);
+    expect(portrait.x).toBeCloseTo(.2);
+    expect(portrait.y).toBeCloseTo(.5);
 
     const placement = compositionPlacementForPose(
       {id: 'group-three', width: .96, height: .7},
@@ -52,23 +52,29 @@ describe('CMP-014 fixed smart outline', () => {
   it('keeps both axes for seated, wide and normally centered poses on either third', () => {
     for (const mirror of [true, false]) {
       const target = orientComposition(compositionTemplates[0], mirror).silhouette;
-      for (const id of ['full-body', 'ref-male-selfie-collar', 'sitting', 'couple-facing']) {
+      for (const id of ['full-body', 'sitting', 'couple-facing']) {
         const pose = poseCatalog.find(item => item.id === id)!;
         const fixed = smartPosePlacement(pose, target);
-        expect(fixed.x).toBeCloseTo(mirror ? 1 / 3 : 2 / 3);
+        expect(fixed.x).toBeCloseTo(id === 'couple-facing' ? .5 : mirror ? 1 / 3 : 2 / 3);
         expect(fixed.y).toBe(target.y);
         expect(iosPlacement(pose, target)).toEqual(fixed);
       }
     }
   });
 
-  it('fits every recommended pose without shifting the target or stretching artwork', () => {
+  it('preserves natural scale across templates and places close crops on the face axis', () => {
     for (const item of smartPoseTemplates) {
       const pose = poseCatalog.find(entry => entry.id === item.id)!;
       for (const {silhouette, subjectScale} of compositionTemplates) {
         const {x, y, width, height} = smartPosePlacement(pose, silhouette, subjectScale);
-        if (x !== silhouette.x || y !== silhouette.y || width <= 0 || height <= 0 ||
-          Math.min(x-width/2, 1-x-width/2, y-height/2, 1-y-height/2) < .02499 ||
+        if (item.framing?.some(kind => kind === 'close' || kind === 'half')) {
+          expect(x).toBe(silhouette.x);
+          expect(iosPlacement(pose, silhouette, subjectScale)).toEqual({x, y, width, height});
+          continue;
+        }
+        const moved = x !== silhouette.x || y !== silhouette.y;
+        if (moved || width <= 0 || height <= 0 ||
+          Math.abs(width - pose.width * (subjectScale ?? 1)) > 1e-6 ||
           Math.abs(width / height - pose.width / pose.height) > 1e-6) {
           throw new Error(item.id + ' outside ' + silhouette.id);
         }

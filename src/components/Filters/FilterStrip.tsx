@@ -9,6 +9,10 @@ import {colors, radii} from '../../theme';
 
 const swatchWidth = 72;
 const swatchHeight = 48;
+const editorCardWidth = 84;
+const editorGap = 8;
+const editorInset = 12;
+const editorStride = editorCardWidth + editorGap;
 const cameraItemWidth = 80;
 const cameraThumbnailSize = 54;
 const sampleColors = [[194, 86, 63], [233, 176, 126], [86, 137, 91], [76, 137, 187], [230, 230, 226], [46, 49, 55]];
@@ -20,13 +24,14 @@ type Props = {
   selectedIndex: number;
   strength: number;
   adjustments?: PhotoAdjustments;
+  suggested?: string[];
   cameraCarousel?: boolean;
   onSelect: (index: number) => void;
 };
 
 type SwatchProps = {image?: SkImage | null; index: number; strength: number; width: number; height: number; adjustments?: PhotoAdjustments};
 
-const FilterSwatch = memo(function FilterSwatch({image, index, strength, width, height, adjustments}: SwatchProps) {
+const FilterSwatch = memo(function FilterSwatchView({image, index, strength, width, height, adjustments}: SwatchProps) {
   const film = !image ? undefined : selectPhotoFilter(index, strength);
   const baseIndex = film ? 0 : index;
   const matrix = adjustments ? editMatrix(baseIndex, strength, adjustments) : filterMatrix(baseIndex, strength);
@@ -44,7 +49,7 @@ const FilterSwatch = memo(function FilterSwatch({image, index, strength, width, 
     })}</>;
 });
 
-export function FilterStrip({category, disabled, image, selectedIndex, strength, adjustments, cameraCarousel = false, onSelect}: Props) {
+export function FilterStrip({suggested, category, disabled, image, selectedIndex, strength, adjustments, cameraCarousel = false, onSelect}: Props) {
   const [thumbnailStrength, setThumbnailStrength] = useState(strength);
   useEffect(() => {
     if (!cameraCarousel) return;
@@ -72,6 +77,25 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
   const maxScrollOffset = Math.max(0, options.length * cameraItemWidth + sidePadding * 2 - viewportWidth);
   const selectedOffset = Math.min(selectedPosition * cameraItemWidth, maxScrollOffset);
   const previousCategory = useRef(category);
+  const editorOffset = useRef(0);
+
+  // Keep the applied filter visible on entry, rotation and undo. Leave the
+  // scroll position alone when the selected thumbnail is already on screen.
+  useEffect(() => {
+    if (cameraCarousel || viewportWidth <= 0 || !options.length) return;
+    if (previousCategory.current !== category) {
+      previousCategory.current = category;
+      editorOffset.current = 0;
+    }
+    if (options[selectedPosition] !== filters[selectedIndex]) return;
+    const left = editorInset + selectedPosition * editorStride;
+    const right = left + editorCardWidth;
+    if (left >= editorOffset.current && right <= editorOffset.current + viewportWidth) return;
+    const max = Math.max(0, editorInset * 2 + options.length * editorStride - editorGap - viewportWidth);
+    const offset = Math.max(0, Math.min(max, left + (editorCardWidth - viewportWidth) / 2));
+    editorOffset.current = offset;
+    list.current?.scrollToOffset({offset, animated: false});
+  }, [cameraCarousel, category, options, selectedIndex, selectedPosition, viewportWidth]);
 
   const clearSettleTimer = useCallback(() => {
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
@@ -160,7 +184,12 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
         scheduleSelection();
       },
       onMomentumScrollEnd: event => finishScroll(event.nativeEvent.contentOffset.x),
-    } : {})}
+    } : {
+      onLayout: event => setViewportWidth(event.nativeEvent.layout.width),
+      onScroll: event => {editorOffset.current = event.nativeEvent.contentOffset.x;},
+      scrollEventThrottle: 64,
+      getItemLayout: (_, index) => ({length: editorCardWidth, offset: editorInset + index * editorStride, index}),
+    })}
     renderItem={({item}) => {
       const index = filters.indexOf(item);
       const selected = index === selectedIndex;
@@ -191,7 +220,7 @@ export function FilterStrip({category, disabled, image, selectedIndex, strength,
             {favorite && <Text pointerEvents="none" style={styles.star}>★</Text>}
           </View>
         </View>
-        <Text numberOfLines={1} style={[styles.label, selected && styles.selectedLabel]}>{item.name}</Text>
+        <Text numberOfLines={1} style={[styles.label, selected && styles.selectedLabel]} adjustsFontSizeToFit>{suggested?.includes(item.name) && '★ '}<Text>{item.name}</Text></Text>
       </Pressable>;
     }}
   />;
@@ -203,13 +232,13 @@ const styles = StyleSheet.create({
   empty: {minHeight: 78, justifyContent: 'center', alignItems: 'center'},
   emptyText: {fontSize: 13, color: colors.textSecondary},
   list: {flexGrow: 0},
-  strip: {flexGrow: 1, justifyContent: 'space-evenly', gap: 8, paddingHorizontal: 12, paddingVertical: 4},
+  strip: {flexGrow: 1, justifyContent: 'space-evenly', gap: editorGap, paddingHorizontal: editorInset, paddingVertical: 4},
   carousel: {paddingVertical: 4},
   cameraCard: {width: cameraItemWidth, alignItems: 'center', gap: 3, paddingVertical: 2},
   cameraFrame: {borderRadius: radii.medium, padding: 3, borderWidth: 2, borderColor: colors.borderStrong},
   cameraFrameSelected: {borderColor: colors.primary, backgroundColor: colors.primaryMuted},
   cameraSwatch: {width: cameraThumbnailSize, height: cameraThumbnailSize, borderRadius: radii.small},
-  card: {width: 84, alignItems: 'center', gap: 4, paddingVertical: 5, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface},
+  card: {width: editorCardWidth, alignItems: 'center', gap: 4, paddingVertical: 5, borderRadius: radii.small, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface},
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
   swatch: {width: swatchWidth, height: swatchHeight, flexDirection: 'row', flexWrap: 'wrap', overflow: 'hidden', borderRadius: 6},
   color: {width: '33.333%', height: '50%'},

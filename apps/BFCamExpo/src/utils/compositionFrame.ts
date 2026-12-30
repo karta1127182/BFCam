@@ -8,7 +8,8 @@ export function decodeCompositionFrame(data: SkData): GrayImage | null {
     const scale = 128 / Math.max(image.width(), image.height());
     const width = Math.max(1, Math.round(image.width() * scale));
     const height = Math.max(1, Math.round(image.height() * scale));
-    const surface = Skia.Surface.MakeOffscreen(width, height);
+    // CPU-only analysis avoids a GPU readback while the camera renders its preview.
+    const surface = Skia.Surface.Make(width, height);
     if (!surface) return null;
     try {
       const canvas = surface.getCanvas();

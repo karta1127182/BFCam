@@ -1,8 +1,25 @@
+import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
+import {selectablePoseCatalog} from '../../silhouettes/catalog';
+import {getReferencePose} from '../../silhouettes/referencePoses';
 import type {ComponentProps} from 'react';
 import type {CameraControls} from '../CameraControls/CameraControls';
 import {compositionTemplates, getCompositionTemplate} from '../../templates';
 import {filters} from '../../filters';
 import type {RemoteSessionControls} from './RemoteCameraSession';
+
+export function nextRemotePose(camera: RemoteSessionControls['camera']) {
+  const current = getReferencePose(camera?.pose ?? '');
+  const peers = current ? selectablePoseCatalog.filter(item => {
+    const other = getReferencePose(item.id);
+    return other?.group === current.group && other.subject === current.subject &&
+      other.guide?.groupPosture === current.guide?.groupPosture;
+  }) : [];
+  const suggestions = suggestedCompositionPoses(camera?.template ?? 'centered',
+    current?.subject === 'couple' ? 2 : camera?.recommendation?.personCount ?? 1);
+  const choices = peers.length > 1 ? peers : suggestions.length ? suggestions
+    : selectablePoseCatalog.filter(item => item.category === '人物' && getReferencePose(item.id)?.group === '站姿');
+  return choices[(choices.findIndex(item => item.id === camera?.pose) + 1) % choices.length]?.id;
+}
 
 export function remoteCameraControlProps(
   {camera, outlineMirrored, ready, busy, autoShutterReady, adjusting, toggleAdjustment, send}: RemoteSessionControls,
@@ -14,10 +31,19 @@ export function remoteCameraControlProps(
   const cancellingCountdown = !recording && camera?.autoShutter === true && (camera.autoShutterCountdown ?? 0) > 0;
   const startVideo = camera?.remoteVideo === 'available' ? () => send('video-start') : undefined;
   return {
+    lamp: camera?.lamp,
+    lampAdjustable: camera?.lampAdjustable === true,
+    lampTwoLevels: camera?.lampTwoLevels === true,
+    lampActive: camera?.lampActive === true,
+    onLamp: camera?.lamp && !recording ? level => send(`lamp/${level}`) : undefined,
+    faceFill: camera?.faceFill,
+    onFaceFill: camera?.faceFill && !recording ? level => send(`fill/${level}`) : undefined,
     remoteRecording: recording,
     remoteCancelsCountdown: cancellingCountdown,
     remoteCancelDisabled: !autoShutterReady,
     remoteControl: true,
+    captureDelaySeconds: camera?.delay,
+    onCycleCaptureDelay: camera?.delay == null ? undefined : () => send('delay'),
     cameraReady: ready,
     cameraError: '',
     onRetryCamera: undefined,
@@ -49,7 +75,8 @@ export function remoteCameraControlProps(
     followZoom: !!camera?.followZoom,
     zoomLevel: camera?.zoom ?? 1,
     zoomOptions: camera ? [...new Set([...camera.zoomOptions,
-      ...[1, 2, 3, 5, camera.maxZoom].filter(value => value >= camera.minZoom && value <= camera.maxZoom)]
+      // The native digital limit can exceed 100×. Keep it available to pinch only.
+      ...[1, 2, 3, 5, Math.min(camera.maxZoom, 10)].filter(value => value >= camera.minZoom && value <= camera.maxZoom)]
       .map(value => Number(value.toFixed(2))))].sort((a, b) => a - b) : [],
     zoomDisplayFactor: 1,
     onZoom: value => send(`zoom/${Number(value.toFixed(4))}`),

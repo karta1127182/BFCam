@@ -49,7 +49,7 @@ function Indicator({person = false, ready}: {person?: boolean; ready: boolean}) 
 
 export function AlignmentPill({person, background}: AlignmentStatus) {
   return <View style={styles.pill} pointerEvents="none">
-    {isGlassEffectAPIAvailable() && isLiquidGlassAvailable() && <GlassView style={[StyleSheet.absoluteFill, {borderRadius: 16}]}
+    {isGlassEffectAPIAvailable() && isLiquidGlassAvailable() && <GlassView style={styles.glass}
       colorScheme="dark" tintColor="rgba(5,10,15,.45)" />}
     <Indicator person ready={person} />
     {background !== undefined && <>
@@ -60,6 +60,7 @@ export function AlignmentPill({person, background}: AlignmentStatus) {
 }
 
 const styles = StyleSheet.create({
+  glass: {position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 16},
   pill: {alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', maxWidth: '100%',
     borderRadius: 16, overflow: 'hidden', marginTop: 5, paddingHorizontal: 8, paddingVertical: 5,
     backgroundColor: 'rgba(4,8,12,.62)', borderWidth: 1, borderColor: 'rgba(255,255,255,.18)',

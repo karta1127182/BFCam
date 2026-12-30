@@ -25,13 +25,16 @@ export function ColorSlider({label, value, min = 0, disabled = false, previewPer
     cancelAnimationFrame(previewFrame.current);
     previewFrame.current = null;
   }, []);
+  const cancelDrag = useCallback(() => {
+    if (!drag.current) return;
+    drag.current = null;
+    cancelPreviewFrame();
+    previewCallback.current(null);
+  }, [cancelPreviewFrame]);
   useEffect(() => {
-    if (disabled) {
-      drag.current = null;
-      cancelPreviewFrame();
-    }
+    if (disabled) cancelDrag();
     return cancelPreviewFrame;
-  }, [cancelPreviewFrame, disabled]);
+  }, [cancelDrag, cancelPreviewFrame, disabled]);
 
   const updatePreview = (next: number) => {
     if (!previewPerFrame) {
@@ -65,21 +68,24 @@ export function ColorSlider({label, value, min = 0, disabled = false, previewPer
       const nextWidth = event.nativeEvent.layout.width;
       if (nextWidth === width.current) return;
       width.current = nextWidth;
-      if (drag.current) {
-        drag.current = null;
-        cancelPreviewFrame();
-        onPreview(null);
-      }
+      cancelDrag();
     }}
     onStartShouldSetResponder={() => !disabled && width.current > 0}
     onResponderGrant={event => {
-      if (disabled || width.current <= 0) return;
+      if (disabled || width.current <= 0 || event.nativeEvent.touches?.length > 1) return;
       const {locationX, pageX} = event.nativeEvent;
       const next = toValue(locationX);
       drag.current = {value: next, originX: pageX - locationX};
       updatePreview(next);
     }}
+    onResponderStart={event => {
+      if (event.nativeEvent.touches?.length > 1) cancelDrag();
+    }}
     onResponderMove={event => {
+      if (event.nativeEvent.touches?.length > 1) {
+        cancelDrag();
+        return;
+      }
       if (disabled || !drag.current) return;
       const next = toValue(event.nativeEvent.pageX - drag.current.originX);
       if (next === drag.current.value) return;
@@ -87,17 +93,12 @@ export function ColorSlider({label, value, min = 0, disabled = false, previewPer
       updatePreview(next);
     }}
     onResponderRelease={() => {
-      const finalValue = drag.current?.value;
-      drag.current = null;
-      cancelPreviewFrame();
-      onPreview(null);
-      if (finalValue !== undefined) onCommit(finalValue);
+      if (!drag.current) return;
+      const finalValue = drag.current.value;
+      cancelDrag();
+      if (!disabled) onCommit(finalValue);
     }}
-    onResponderTerminate={() => {
-      drag.current = null;
-      cancelPreviewFrame();
-      onPreview(null);
-    }}
+    onResponderTerminate={cancelDrag}
     style={[styles.target, disabled && styles.disabled]}>
     <View pointerEvents="none" style={styles.track}>
       <View style={[styles.fill, {left: `${Math.min(progress, baseline) * 100}%`, width: `${Math.abs(progress - baseline) * 100}%`}]} />

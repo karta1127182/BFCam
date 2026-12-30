@@ -16,7 +16,7 @@ export function CameraControlLabel({text, visible, width = 48, stacked = false, 
 
   useEffect(() => {
     let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
       if (mounted) reduceMotion.current = value;
     }).catch(() => undefined);
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {
@@ -39,14 +39,16 @@ export function CameraControlLabel({text, visible, width = 48, stacked = false, 
   }, [progress, visible]);
 
   return <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-    style={[styles.clip, {opacity: progress}, stacked
-      ? {width, height: visible ? 16 : 0}
-      : {width: visible ? width : 0}]}>
+    style={[styles.clip, {opacity: progress, width}, stacked && styles.stacked,
+      !visible && (stacked ? styles.collapsedRow : styles.collapsedColumn)]}>
     <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8} style={[styles.label, {width}, textStyle]}>{text}</Text>
   </Animated.View>;
 }
 
 const styles = StyleSheet.create({
+  stacked: {height: 16},
+  collapsedRow: {height: 0},
+  collapsedColumn: {width: 0},
   clip: {overflow: 'hidden', alignSelf: 'center'},
   label: {color: '#FFF0CF', fontSize: 11, fontWeight: '700', lineHeight: 16, textAlign: 'center'},
 });

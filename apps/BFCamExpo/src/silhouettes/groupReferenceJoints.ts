@@ -1,3 +1,4 @@
+import {coupleHalf} from './coupleHalf';
 import type {GroupPoseArtwork} from '../utils/referencePoseMatch';
 
 const groupPoses = new Set([
@@ -40,7 +41,7 @@ const groupPoses = new Set([
 ]);
 
 export function isGroupReferencePose(pose: string) {
-  return groupPoses.has(pose) || /^(couple|group|family)-/.test(pose);
+  return !!coupleHalf(pose) || groupPoses.has(pose) || /^(couple|group|family)-/.test(pose);
 }
 
 // Only use measured coordinates when each visible subject was recognized.

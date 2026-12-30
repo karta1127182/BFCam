@@ -5,6 +5,7 @@
   "scripts": {
     "android": "react-native run-android --port 8082",
     "ios": "react-native run-ios --port 8082",
+    "lint:platforms": "eslint --no-ignore src __tests__ apps/BFCamExpo/src --ext .ts,.tsx --max-warnings 0",
     "lint": "eslint .",
     "postinstall": "node scripts/patch-vision-camera-face-detector.js",
     "start": "react-native start --port 8082",
@@ -15,6 +16,7 @@
     "@react-native-camera-roll/camera-roll": "^7.10.2",
     "@react-native/new-app-screen": "0.87.1",
     "@shopify/react-native-skia": "^2.11.2",
+    "base64-js": "^1.5.1",
     "lucide-react-native": "^1.45.0",
     "react": "19.2.3",
     "react-native": "0.87.1",

@@ -1,5 +1,9 @@
 # iOS 功能同步與驗收
 
+## 2026-12-21 iOS 1.0.6（71）
+
+REL-002、REL-003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。封存檔包含 68 張配件圖，簽章核對通過，部分框架缺少 dSYM 未阻擋上傳。確認 71 可提交後撤回 1.0.5（70），改送 [1.0.6（71）](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight)，狀態「正在等待審查」。通過後自動向所有使用者發佈。未實機驗收。
+
 ## 2026-12-21 iOS 1.0.5（70）
 
 REL-002、REL-003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。以本次工作區封存，兩版 TypeScript、436 項 Jest 及 61 項 Expo 檢查通過。iPhone 17 安裝並核對 com.bfcam.expo 1.0.5（70），解鎖後啟動成功，實拍待驗。Xcode 已將正式封存版上傳 App Store Connect，部分框架缺少 dSYM，未阻擋上傳。[App Store 1.0.5（70）](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight) 正式送審成功，狀態「正在等待審查」，核准後自動向所有使用者發佈。
@@ -889,3 +893,47 @@ CMP-014、EDT-002、EDT-014，相關 CMP-007、CMP-013、OVL-001～002、REL-003
 以 `aa430bf` 的程式碼封存 `artifacts/BFCam-iOS-1.0.3-62.xcarchive`。已驗證 com.bfcam.expo、版號、簽章與 Hermes 內容，Xcode 回報上傳成功。ExpoImage、React、ReactNativeDependencies、SDWebImage、SDWebImageAVIFCoder、SDWebImageSVGCoder、SDWebImageWebPCoder、hermesvm 缺少 dSYM，可能影響這些框架的當機符號解析。
 
 Apple 完成處理後有 90725 提醒，這次使用 iOS 26.5 SDK，2027 年 4 月起需改用 iOS 27 或以上 SDK。本版提交成功。第 55 版正式審查已顯示被開發者移除，另撤回其 Beta 審查。第 62 版已取代第 55 版，[正式審查](https://appstoreconnect.apple.com/apps/6842359335/distribution/reviewsubmissions/details/0198fd1f-975a-482e-be39-045fad7a569a)顯示「等待審查」，核准後自動發佈。TestFlight 保留內部 test 並加入[既有外部 test 群組](https://appstoreconnect.apple.com/teams/84be7a2a-0a5a-4de2-b619-4a66f11d36f7/apps/6842359335/testflight/groups/493fe220-0a49-466f-8c41-b17f8f2b2692/builds)，已填繁中測試內容且開啟自動通知，8 位外部測試人員待 Beta 審查核准。
+
+## 2026-12-24 iOS 1.0.8（103）
+
+REL-002、REL-003，相關 OVL-004、OVL-007。Release 封存與簽章驗證通過。App Store IPA 匯出成功，已核對 com.bfcam.expo、版號與四款新輪廓。iPhone 17 已覆蓋安裝並啟動，未逐款實拍驗收。
+
+重新登入 Xcode 後上傳成功，8 個第三方框架缺少 dSYM，未阻擋上傳。TestFlight 顯示 103 準備提交後，已將其綁定至 [1.0.8](https://appstoreconnect.apple.com/apps/6842359335/distribution/ios/version/inflight)，使用繁中更新說明，沿用核准後自動向所有使用者發佈。Apple 回執「已提交 1 個項目」，尚未確認核准上架。
+
+## 2026-12-28 遠端連拍實機包 1.0.8（104）
+
+CAM-011、OUT-001、PRO-001，相關 REL-003。Xcode Release 封存與 codesign 驗證通過，核對版號、區網使用說明與 Hermes 遠端儲存提示。iPhone 17 未連線，devicectl 安裝回報 4016，待覆蓋安裝與雙機連拍驗收。未匯出 IPA，未送審。
+
+## 2026-12-28 推薦倍率與遠端連拍 1.0.8（105）
+
+CAM-015、CAM-011，相關 REL-003。Release 封存及簽章驗證通過，確認包內有推薦倍率與遠端存檔。iPhone 17 已覆蓋安裝，核對版本及啟動程序通過。推薦標示和遠端連拍實拍待驗。未匯出 IPA，未送審。
+
+## 2026-12-28 姿勢推薦與遠端拍攝 1.0.8（106）
+
+CAM-016～019、EDT-015，相關 CAM-011、CAM-015、OUT-001、PRO-001、REL-003。Xcode Release 封存與簽章驗證通過，已核對五項功能的套件內容。iPhone 17 重新連線後從 105 覆蓋安裝至 106，已核對版號、啟動及執行程序。雙機實拍待驗。未匯出 IPA，未送審。
+
+## 2026-12-28 距離提示與遠端取景優化 1.0.8（107）
+
+CAM-016、CAM-011，相關 CAM-017、CAM-019、REL-003。Xcode Release 封存及簽章驗證通過，已核對程式包更新。iPhone 17 從 106 覆蓋安裝到 107，版本、啟動及程序確認通過。拍攝距離、弱網恢復與預覽流暢度待實測。未匯出 IPA，未送審。
+
+## 2026-12-28 光線分析恢復 1.0.8（108）
+
+CAM-012，相關 CAM-013、CAM-014、CAM-016、REL-003。Release 封存與簽章通過。iPhone 17 從 107 覆蓋至 108。首次前景斷言失敗，改用明確等待後，實機光線提示、設定保留及回前景重測通過。未匯出 IPA，未送審。詳見[雙平台 QA 報告](../../docs/lighting-qa-2026-12-28.md)。
+
+## 2026-12-28 CAM-017、OUT-001、REL-003 複測
+
+相關 CAM-003、CAM-006、POS-004、SYS-001。1.0.8（109）Release 封存、簽章與 iPhone 17 覆蓋安裝通過。單拍、五個編輯分頁、儲存新提示及返回取景通過。未匯出 IPA 或送審。程式檢查與實機限制見[複測報告](../../docs/qa-retest-2026-12-28.md)。
+
+## 2026-12-28 本機 QA 1.0.8（110）
+
+REL-002、003，相關 CAM-003、006、007、009、EDT-001、005、016、OUT-001、002、PRO-001、SYS-001、003。Release 封存成功，排除同步目錄附加的 FinderInfo 後，壓縮副本解壓再次通過嚴格簽章驗證。未安裝實機、未匯出 IPA 或送審。[QA 與產物說明](../../docs/qa-parity-2026-12-28.md)
+
+模擬器 x86_64 與 UI 測試程式編譯成功，現有執行環境僅支援 ARM64，安裝未成功。EDT-001、016 另以程式回呼測試各端十種情境，皆通過。
+
+## 2026-12-28 iPhone 17 實機複驗 110
+
+REL-003、CAM-003、009、EDT-001、004、016、OUT-001。覆蓋安裝、單拍、草稿還原、收音開關及錄影儲存回呼通過。未查檔，遠端雙機待驗。[實機報告](../../docs/qa-iphone-110-2026-12-28.md)
+
+## 2026-12-29 iPhone 17 1.0.8（111）
+
+CAM-011、017～019、EDT-014、015。Release 開發簽署 App 已安裝。直向遙控 Android 80 的姿勢教學、推薦濾鏡、長按、定時連拍及預覽關閉通過。未送審。[驗收報告](../../docs/qa-remote-2026-12-29.md)

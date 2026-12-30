@@ -1,4 +1,4 @@
-import { NativeModules } from 'react-native';
+import { I18nManager, NativeModules, Platform, Settings } from 'react-native';
 import translations from './translations.json';
 
 export type AppLanguage = 'zh-Hant' | 'en' | 'ja' | 'ko';
@@ -6,13 +6,28 @@ export function resolveLanguage(locale?: string): AppLanguage {
   const code = (locale ?? '').replace(/_/g, '-').toLowerCase().split('-')[0];
   return code === 'en' || code === 'ja' || code === 'ko' ? code : 'zh-Hant';
 }
+// The Settings native module is optional in lightweight RN hosts. Its getter
+// can throw before optional chaining gets a chance to check for a value.
+function iosSettings() {
+  if (Platform.OS !== 'ios') return undefined;
+  try {
+    return Settings;
+  } catch {
+    return undefined;
+  }
+}
+const preferences = iosSettings();
+
 export function getLanguage(): AppLanguage {
-  const settings = NativeModules.SettingsManager?.settings;
-  const locale =
-    NativeModules.I18nManager?.getConstants?.().localeIdentifier ??
+  const languages = preferences?.get?.('AppleLanguages');
+  if (Array.isArray(languages) && typeof languages[0] === 'string') {
+    return resolveLanguage(languages[0]);
+  }
+  const locale = NativeModules.I18nManager?.getConstants?.()?.localeIdentifier ??
     NativeModules.I18nManager?.localeIdentifier ??
-    settings?.AppleLanguages?.[0] ??
-    settings?.AppleLocale;
+    I18nManager?.getConstants?.()?.localeIdentifier ??
+    NativeModules.SettingsManager?.settings?.AppleLanguages?.[0] ??
+    NativeModules.SettingsManager?.settings?.AppleLocale;
   return resolveLanguage(locale);
 }
 const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();

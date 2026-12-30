@@ -5,7 +5,7 @@ import {requestPermissionsAsync} from 'expo-media-library';
 import {saveToLibraryAsync} from 'expo-media-library/legacy';
 import {File} from 'expo-file-system';
 
-type State = 'idle' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
+type State = 'idle' | 'starting' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
 const videoLibrary = requireOptionalNativeModule<{
   prepareVideoForPhotos?: (uri: string) => Promise<string | null>;
   saveVideoToAlbum?: (uri: string) => Promise<boolean>;
@@ -44,6 +44,19 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
     // arrive before the file output starts, so keep the stop request pending.
     stopTimer.current = setInterval(() => recording.current?.stopRecording(), 250);
   }, []);
+
+  // The native encoder may start well after the shutter tap, especially with audio.
+  const onProgress = useCallback(({duration}: {duration: number}) => {
+    // The patched iOS didStartRecordingTo event marks time zero.
+    if (recording.current && !stopTimer.current && Number.isFinite(duration) && duration >= 0) {
+      setState(current => current === 'starting' ? 'recording' : current);
+    }
+  }, []);
+  useEffect(() => {
+    if (state !== 'starting') return;
+    const timeout = setTimeout(stop, 8000);
+    return () => clearTimeout(timeout);
+  }, [state, stop]);
 
   useEffect(() => {
     if (!active) stop();
@@ -84,10 +97,10 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
     if (!view || !active || lock.current || pending.current) return;
     lock.current = true;
     recording.current = view;
-    setState('recording');
+    setState('starting');
     setError('');
     try {
-      const result = await view.recordAsync({codec: 'avc1'});
+      const result = await view.recordAsync({codec: 'avc1', progressUpdateInterval: .2});
       if (!result?.uri) throw new Error(recordingError);
       pending.current = result.uri;
     } catch {
@@ -111,5 +124,5 @@ export function useVideoRecording(camera: RefObject<CameraView | null>, lock: Re
     setState('idle');
   }
 
-  return {state, error, start, stop, save, discard};
+  return {state, error, start, stop, save, discard, onProgress};
 }

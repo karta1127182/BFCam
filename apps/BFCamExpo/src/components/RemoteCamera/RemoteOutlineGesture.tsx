@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {PanResponder, View, type GestureResponderEvent} from 'react-native';
-import {PoseDrawing} from '../Silhouette/Silhouette';
+import {StyleSheet, PanResponder, View, type GestureResponderEvent} from 'react-native';
+import {LiveOutline} from '../Silhouette/Silhouette';
 import type {RemoteOutline} from './RemoteCameraViewer';
 
 type Placement = {x: number; y: number; scale: number};
@@ -82,13 +82,9 @@ export function RemoteOutlineGesture(props: Props) {
   const relativeScale = placement.scale / outline.scale;
   const artWidth = outline.width * width * relativeScale;
   const artHeight = outline.height * height * relativeScale;
-  return <View {...(enabled ? responder.panHandlers : {})} pointerEvents={enabled ? 'auto' : 'none'} style={{
-    position: 'absolute',
-    left: placement.x * width - artWidth / 2,
-    top: placement.y * height - artHeight / 2,
-    width: artWidth,
-    height: artHeight,
-    opacity: outline.opacity,
-    transform: [{rotate: outline.rotation + 'deg'}, {scaleX: outline.mirrored ? -1 : 1}],
-  }}><PoseDrawing variant={outline.variant} /></View>;
+  return <View {...(enabled ? responder.panHandlers : {})} pointerEvents={enabled ? 'auto' : 'none'} style={[styles.outlinePosition, {left: placement.x * width - artWidth / 2, top: placement.y * height - artHeight / 2, width: artWidth, height: artHeight, opacity: outline.opacity, transform: [{rotate: outline.rotation + 'deg'}, {scaleX: outline.mirrored ? -1 : 1}]}]}><LiveOutline variant={outline.variant} width={artWidth} height={artHeight} /></View>;
 }
+
+const styles = StyleSheet.create({
+  outlinePosition: {position: 'absolute'},
+});

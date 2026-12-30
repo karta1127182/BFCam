@@ -1,0 +1,75 @@
+﻿編號,功能,Android 實機或建置觀察,iOS 實機或建置觀察,相關 Jest 套件（非完整驗收）,補充證據或缺口
+CAM-001,相機預覽與權限,已有權限，開啟取景,已有權限，開啟取景,cameraPreview cameraPermission,
+CAM-002,相機錯誤恢復,未實測,未實測,cameraErrors cameraRecovery,
+CAM-003,快門與照片取得,單拍一張，進入編輯,單拍一張，進入編輯,captureEditUi,
+CAM-004,倍率與超廣角切換,切到 2×，回到 1×,切到 2×，回到 1×,cameraZoom,
+CAM-005,前後鏡頭與閃光燈,翻轉鏡頭兩次，未實測閃燈,翻轉鏡頭兩次，未實測閃燈,cameraControls,
+CAM-006,主畫面工具列與面板,情境、構圖、姿勢、拍攝面板,情境、構圖、姿勢、拍攝面板,cameraControls cameraPanelTransition,
+CAM-007,相機偏好保存,未實測,未實測,cameraPreferences,
+CAM-008,工具面板收合開關,開合工具面板,開合工具面板,cameraPanelTransition,
+CAM-009,錄影與即時構圖引導,未實測,未實測,videoRecording,未錄影音
+CAM-010,相機相簿入口與照片匯入,未實測,未實測,captureEditUi,
+CAM-011,雙手機區網遙控拍攝,未實測,掃碼入口、重新對焦、退出，未配對,remoteScanPreview remoteCameraRotation,Android 後續未取得前景，待雙機配對
+CAM-012,即時光線引導,光線提示開關與回前景（同版前輪）,光線提示開關與回前景（同版前輪）,lightingGuide lighting,
+CAM-013,臉部自動曝光,僅驗證設定保留（同版前輪）,僅驗證設定保留（同版前輪）,lighting,
+CAM-014,智慧臉部補光,僅驗證設定保留（同版前輪）,僅驗證設定保留（同版前輪）,faceFill,
+CAM-015,姿勢推薦倍率,未實測,未實測,poseZoom,
+CAM-016,姿勢拍攝距離,未實測,未實測,burst,未驗證真人距離準確度
+CAM-017,定時連拍,確認連拍關閉，未連拍,確認連拍關閉，未連拍,burst,
+CAM-018,遠端成品預覽,未實測,未實測,remoteScanPreview remotePhoto,
+CAM-019,遠端拍攝操作與狀態,未實測,未實測,remoteScanPreview cameraControls,
+CMP-001,拍攝情境預設,開啟情境選單,開啟情境選單,poseScenes,
+CMP-002,構圖模板與線條顯示,未實測,未實測,compositionFrame,
+CMP-003,人物智慧構圖推薦,未實測,未實測,compositionRecommender,
+CMP-004,景物與背景分析,未實測,未實測,sceneComposition,
+CMP-005,寵物與人物合照推薦,未實測,未實測,subjectComposition,
+CMP-006,美食構圖,未實測,未實測,foodComposition,
+CMP-007,構圖評分與提示,未實測,未實測,compositionScore,
+CMP-008,智慧構圖狀態與清除,未實測,未實測,smartCompositionState,
+CMP-009,構圖分類瀏覽,開啟構圖選單,開啟構圖選單,compositionCategories,
+CMP-010,人體骨架形狀構圖,未實測,未實測,geometryComposition,
+CMP-011,背景主要線條構圖,未實測,未實測,compositionEdgeGuide,
+CMP-012,實際主體輪廓與骨架,未實測,未實測,humanOutline,
+CMP-013,主體追蹤與構圖穩定判定,未實測,未實測,liveComposition,
+CMP-014,構圖操作提示與推薦姿勢,未實測,未實測,smartPoseRecommendation,
+CMP-015,場景快速搭配,未實測,未實測,recommendationPanel,
+OVL-001,輪廓調整入口與鎖定,未實測,調整輪廓、完成調整,cameraControls,
+OVL-002,輪廓拖曳與雙指縮放,未實測,未實測,remoteScanPreview,
+OVL-003,輪廓旋轉與重設,未實測,未實測,posePlacement,
+OVL-004,輪廓分類、選擇與素材,開啟姿勢圖鑑,開啟姿勢圖鑑,silhouetteCatalog,899 PNG 核對
+OVL-005,輪廓透明度、顯示及跟隨倍率,未實測,未實測,posePlacement,
+OVL-006,新輪廓初始位置,未實測,未實測,posePlacement,
+OVL-007,姿勢場景交叉篩選,未實測,未實測,poseScenes,
+POS-001,分步姿勢教學,未實測,下一步及上一步,poseCoaching,
+POS-002,基本動作自動判定,未實測,未實測,poseReadiness,
+POS-003,原生關節、標籤與物件辨識,未實測,未實測,poseDetection,
+POS-004,姿勢教學收合與展開,未實測,展開與縮小,poseCoaching,
+EDT-001,編輯器分頁與互動,五個編輯分頁切換,五個編輯分頁切換,captureEditUi editorToolRail,
+EDT-002,濾鏡與強度,開啟濾鏡,開啟濾鏡,film filterLibrary,另以 Skia 驗證 101 款
+EDT-003,照片色彩參數調整,開啟調整,開啟調整,colorSlider,
+EDT-004,裁切與幾何變換,選取 1:1，復原、重做、再復原,開啟裁切,editorViewport,
+EDT-005,一鍵美顏,未實測,未實測,oneTapBeauty,
+EDT-006,磨皮與膚色處理,未實測,未實測,skinMask,另以 Skia 合成圖檢查
+EDT-007,五官與臉型調整,未實測,未實測,faceReshapeModel,
+EDT-008,黑眼圈與局部修飾,未實測,未實測,darkCircle,
+EDT-009,手動筆刷與局部變形,未實測,未實測,manualRetouch,
+EDT-010,編輯畫面縮放與平移,未實測,未實測,editorViewport,
+EDT-011,未儲存照片離開提醒,未實測,未獨立列項,,Android 目錄重號，未重編
+EDT-011,復原、重做與重設,復原、重做，未測重設,未實測,App,Android 目錄重號，未重編
+EDT-012,拍後局部拉長,開啟拉長,開啟拉長,verticalStretch,
+EDT-013,原圖分割比較,開關分割比較,未實測,compareHandle,
+EDT-014,智慧濾鏡推薦,未實測,未實測,filmRecommendation,
+EDT-015,姿勢搭配濾鏡,未實測,未實測,filmRecommendation,
+OUT-001,輸出渲染與照片儲存,MediaStore 核對一張 3072×4080,收到成功提示並回到相機,premiumTrialHook,
+OUT-002,系統分享,未實測,未實測,premiumTrial,未發送或分享
+PRO-001,體驗額度與輸出計次,未實測,未實測,premiumTrial iosTrialSync iosTrialLedger,本機 Worker 另測，未重裝實機
+PRO-002,方案、購買與恢復,未實測,未實測,billing,未實購或恢復
+PRO-003,體驗提醒與通知,未實測,未實測,trialNotifications,
+PRO-004,測試存取與版本資格,未實測,未實測,premiumTrial,
+PRO-005,Android 測試碼解鎖,未實測,iOS 目錄未列,,本機 Worker 測試碼
+SYS-001,多語系與文字元件,未實測,未實測,i18n i18nComponents,雙端 2387 組譯文一致
+SYS-002,主題與共用視覺,未實測,未實測,App,
+SYS-003,首次啟動導覽,未實測,iOS 目錄未列,,
+REL-001,Android APK 建置,76 APK 安裝啟動,Android 專用,,
+REL-002,Google Play AAB 與版本,四架構 AAB 驗簽，未上傳,Android 專用,,
+REL-003,簽章與安裝相容性,同版前輪覆蓋安裝與啟動,同版前輪覆蓋安裝與啟動,,

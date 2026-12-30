@@ -10,6 +10,8 @@ import {Alert, Text, View} from '../../i18n/components';
 type Pairing = {id: string; url: string; qrPath: string; qrSize: number};
 
 type RemoteCameraModule = RemoteViewerTransport & {
+  cacheShot?(session: string, key: string, path: string): Promise<boolean>;
+  cameraHealth?(): Promise<import('../../hooks/useShotSession').Health>;
   start(): Promise<Pairing>;
   stop(): void;
   hasRecentFrameRequest?(): Promise<boolean>;
@@ -18,7 +20,8 @@ type RemoteCameraModule = RemoteViewerTransport & {
 
 export const remoteCamera = NativeModules.BFCamRemoteCamera as RemoteCameraModule | undefined;
 
-export function RemoteCamera({active: enabled, children, scannerAction, viewing, sample, capture, guides, readOutline, cameraState, onAdjustment}: {
+export function RemoteCamera({active: enabled, onSession, children, scannerAction, viewing, sample, capture, onViewerLost, guides, readOutline, cameraState, onAdjustment}: {
+  onSession?: (id?: string) => void;
   active: boolean;
   children: (action: React.ReactNode) => React.ReactNode;
   scannerAction: React.ReactNode;
@@ -29,6 +32,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
   onAdjustment: (action: Exclude<RemoteAction, 'shutter'>) => void;
   sample: () => Promise<{jpeg: string; zoom: number | null} | null>;
   capture: () => Promise<void>;
+  onViewerLost?: () => void;
 }) {
   const [inBackground, setInBackground] = useState(AppState.currentState === 'background');
   const active = enabled && !inBackground;
@@ -39,14 +43,18 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
     return () => subscription.remove();
   }, []);
   const [pairing, setPairing] = useState<Pairing>();
+  useEffect(() => {
+    onSession?.(pairing?.id);
+    return () => onSession?.(undefined);
+  }, [onSession, pairing]);
   const [showPairing, setShowPairing] = useState(false);
   const [opening, setOpening] = useState(false);
   const openAttempt = useRef<{confirmed: boolean} | null>(null);
   const generation = useRef(0);
   const guideData = useRef('[]');
   useEffect(() => {guideData.current = JSON.stringify(guides);}, [guides]);
-  const callbacks = useRef({sample, capture, readOutline, cameraState, onAdjustment});
-  callbacks.current = {sample, capture, readOutline, cameraState, onAdjustment};
+  const callbacks = useRef({sample, capture, onViewerLost, readOutline, cameraState, onAdjustment});
+  callbacks.current = {sample, capture, onViewerLost, readOutline, cameraState, onAdjustment};
 
   useEffect(() => {
     if (!active) {
@@ -79,6 +87,7 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
       try {
         const requested = await camera.hasRecentFrameRequest?.() ?? true;
         if (stopped || current !== generation.current) return;
+        if (!requested) callbacks.current.onViewerLost?.();
         const frame = requested ? await callbacks.current.sample().catch(() => null) : null;
         if (stopped || current !== generation.current) return;
         const state = callbacks.current.cameraState;
@@ -103,19 +112,20 @@ export function RemoteCamera({active: enabled, children, scannerAction, viewing,
       stopped = true;
       clearTimeout(next);
       immediateEvents.remove();
+      callbacks.current.onViewerLost?.();
     };
   }, [active, pairing]);
 
   const {width, height} = useWindowDimensions();
   const compactLandscape = width > height && height < 480;
-  const qrSize = Math.floor(Math.max(0, Math.min(200, width - 64, height * .55)));
+  const qrSize = Math.floor(Math.max(0, Math.min(288, width - 64, height * .55)));
   if (!active || !remoteCamera) return <>{children(null)}{null}</>;
   const open = () => {
     if (openAttempt.current) return;
     const attempt = {confirmed: false};
     openAttempt.current = attempt;
     const current = generation.current;
-    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。另一支手機可用 BFCam 掃碼觀看取景及拍照，區網傳輸未加密。', [
+    Alert.alert('開啟遠端拍攝？', '請使用信任的 Wi-Fi。遠端拍攝的照片會存入本機相簿。配對手機可查看最近 10 張遠端照片預覽、電量與剩餘容量。區網傳輸未加密。', [
       {text: '取消', style: 'cancel', onPress: () => {
         if (openAttempt.current === attempt && !attempt.confirmed) openAttempt.current = null;
       }},

@@ -33,6 +33,10 @@ export type CubicPathGuide = {
 export type Guide = LineGuide | RectGuide | CubicPathGuide;
 
 export type SilhouetteDefinition = {
+  fitGuide?: boolean;
+  wideScene?: boolean;
+  eyeAnchor?: number;
+  reflectionBox?: RectGuide;
   id: string;
   variant: ReferencePoseId
     | 'full-body' | 'half-body' | 'bust' | 'headshot' | 'side' | 'hand-on-hip' | 'looking-back' | 'sitting'
@@ -46,7 +50,7 @@ export type SilhouetteDefinition = {
     | 'male-seated' | 'male-backpack' | 'male-long-coat'
     | 'female-seated' | 'female-handbag' | 'female-umbrella' | 'female-prone'
     | 'group-three' | 'family-three'
-    | 'person-with-dog' | 'person-with-cat';
+    | 'dog-front' | 'dog-sitting' | 'cat-resting' | 'person-with-dog' | 'person-with-cat';
   x: number;
   y: number;
   width: number;

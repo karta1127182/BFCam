@@ -16,7 +16,7 @@ export function CameraControlLabel({text, visible, width = 48, stacked = false, 
 
   useEffect(() => {
     let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => {
+    AccessibilityInfo.isReduceMotionEnabled().then(value => {
       if (mounted) reduceMotion.current = value;
     }).catch(() => undefined);
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', value => {

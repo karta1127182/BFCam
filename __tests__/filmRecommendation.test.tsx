@@ -1,3 +1,8 @@
+import {appliedRemoteMatrix} from '../src/components/RemoteCamera/RemoteFilm';
+import {appliedRemoteMatrix as iosMatrix} from '../apps/BFCamExpo/src/components/RemoteCamera/RemoteFilm';
+import {filterMatrix} from '../src/filters';
+jest.mock('@shopify/react-native-skia', () => ({}));
+jest.mock('../apps/BFCamExpo/node_modules/@shopify/react-native-skia', () => ({}));
 import {FilmRecommendation as IOSRow} from '../apps/BFCamExpo/src/components/RecommendationPanel/FilmRecommendation';
 import {filters as androidFilters} from '../src/filters';
 import {filters as iosFilters} from '../apps/BFCamExpo/src/filters';
@@ -74,8 +79,8 @@ for (const [platform, model, useFilms, stocks] of [
 
     it('keeps the same list on loss and dismisses for one smart session only', () => {
       let api!: ReturnType<typeof useFilms>;
-      function Camera({active}: {active: boolean}) {
-        api = useFilms(active, false, false);
+      function Camera({active, pose}: {active: boolean; pose?: string}) {
+        api = useFilms(active, false, false, pose);
         return null;
       }
       let root!: ReactTestRenderer;
@@ -91,6 +96,10 @@ for (const [platform, model, useFilms, stocks] of [
       expect(api.films).toBe(previous);
       act(() => api.hideFilms());
       expect(api.showFilms).toBe(false);
+      act(() => root.update(<Camera active pose="headshot" />));
+      expect(api.showFilms).toBe(true);
+      expect(api.films).toBe(previous);
+      act(() => api.hideFilms());
       act(() => root.update(<Camera active={false} />));
       act(() => root.update(<Camera active />));
       expect(api.showFilms).toBe(true);
@@ -103,7 +112,7 @@ for (const [platform, model, useFilms, stocks] of [
 it('only applies the explicitly chosen film even if the scene changes while browsing', () => {
   const apply = jest.fn();
   const row = (name: string) => <FilmRecommendation films={[{name, strength: .7}, {name: name + '2', strength: .8}]}
-    bottom={68} disabled={false} onHide={jest.fn()} onPreview={jest.fn()} onApply={apply} />;
+    bottom={68} disabled={false} onHide={jest.fn()} onApply={apply} />;
   let root!: ReactTestRenderer;
   act(() => { root = create(row('A')); });
   const buttons = () => root.root.findAllByType(Pressable);
@@ -115,33 +124,47 @@ it('only applies the explicitly chosen film even if the scene changes while brow
   act(() => root.unmount());
 });
 
-for (const [platform, Row, filters] of [
-  ['Android', FilmRecommendation, androidFilters],
-  ['iOS', IOSRow, iosFilters],
-] as const) {
-  it(platform + ' previews each tapped recommendation without committing and restores on close', () => {
-    const preview = jest.fn();
+for (const [platform, Row] of [['Android', FilmRecommendation], ['iOS', IOSRow]] as const) {
+  it.each([false, true])(platform + ' only commits on Apply (pose %s)', poseBased => {
     const apply = jest.fn();
     const films = [{name: '奶油 160', strength: .75}, {name: '東京 400', strength: .7}, {name: '香港 800', strength: .8}];
     let root!: ReactTestRenderer;
-    const row = (choices: typeof films) => <Row films={choices} bottom={68} disabled={false}
-      onPreview={preview} onHide={() => root.unmount()} onApply={apply} />;
+    const row = (choices: typeof films) => <Row poseBased={poseBased} films={choices} bottom={68} disabled={false}
+      onHide={() => root.unmount()} onApply={apply} />;
     act(() => {root = create(row(films));});
     const tap = (index: number) => act(() => {root.root.findAllByType(Pressable)[index].props.onPress();});
-    expect(preview).toHaveBeenCalledTimes(1);
     const latest = [{name: '夏日 100', strength: .85}, ...films.slice(1)];
     tap(0);
     act(() => root.update(row(latest)));
     tap(0);
     tap(0);
-    expect(preview.mock.calls).toEqual([...films, latest[0]].map(choice => [
-      {index: filters.findIndex(filter => filter.name === choice.name), strength: choice.strength},
-    ]));
-    act(() => root.update(row(films)));
-    expect(preview).toHaveBeenLastCalledWith({index: filters.findIndex(filter => filter.name === films[0].name), strength: films[0].strength});
     expect(apply).not.toHaveBeenCalled();
+    tap(1);
+    expect(apply).toHaveBeenCalledWith(latest[0]);
+    tap(0);
     tap(2);
-    expect(preview).toHaveBeenLastCalledWith(null);
-    expect(apply).not.toHaveBeenCalled();
+    expect(apply).toHaveBeenCalledTimes(1);
   });
 }
+
+test('each pose has three distinct, available stocks on both platforms', () => {
+  const {selectablePoseCatalog} = require('../src/silhouettes/catalog') as typeof import('../src/silhouettes/catalog');
+  for (const {id} of selectablePoseCatalog) {
+    const result = android.poseStocks(id, []);
+    expect(result).toEqual(ios.poseStocks(id, []));
+    expect(new Set(result.map(f => f.name)).size).toBe(3);
+    expect(result.every(f => androidFilters.some(a => a.name === f.name) && iosFilters.some(a => a.name === f.name))).toBe(true);
+  }
+  expect(android.poseStocks('ref-acc-watch', [], true)[0].name).toBe('深夜 800T');
+});
+
+test.each([appliedRemoteMatrix, iosMatrix])('remote color follows only the confirmed camera setting', matrix => {
+  const camera = {filterIndex: 1, filterStrength: .45, filmNames: ['東京 400']};
+  expect(matrix(camera)).toEqual(filterMatrix(1, .45));
+  camera.filmNames = ['巴黎 400'];
+  expect(matrix(camera)).toEqual(filterMatrix(1, .45));
+  expect(matrix({...camera, filterIndex: 3})).toEqual(filterMatrix(3, .45));
+  expect(matrix({...camera, remoteVideo: 'recording'})).toBeUndefined();
+  expect(matrix({filterIndex: 0})).toBeUndefined();
+  expect(matrix({filterIndex: 99999})).toBeUndefined();
+});

@@ -4,6 +4,13 @@ import {StyleSheet} from 'react-native';
 import {Pressable, View} from '../src/i18n/components';
 import {LightingGuide, LightingNotice, lightingSlot} from '../src/components/Camera/LightingGuide';
 
+import {LightingGuide as IOSGuide} from '../apps/BFCamExpo/src/components/Camera/LightingGuide';
+
+jest.mock('../apps/BFCamExpo/node_modules/react', () => jest.requireActual('react'));
+jest.mock('../apps/BFCamExpo/node_modules/react-native', () => jest.requireActual('react-native'));
+jest.mock('../apps/BFCamExpo/node_modules/lucide-react-native/dist/esm/lucide-react-native.mjs', () => ({Sun: () => null}));
+jest.mock('../apps/BFCamExpo/src/i18n/components', () => jest.requireActual('../src/i18n/components'));
+jest.mock('../apps/BFCamExpo/src/components/CameraControls/ZoomStrip', () => ({bottomAboveZoom: 64}));
 jest.mock('lucide-react-native', () => ({Sun: () => null}));
 
 let renderer: ReactTestRenderer;
@@ -20,7 +27,7 @@ const advance = async (time: number) => {
   await act(async () => {jest.advanceTimersByTime(time);});
 };
 
-test('display only stable hints, remove expired hints, then stop when frames are unavailable', async () => {
+test('display only stable hints, remove expired hints, then report a prolonged interruption once', async () => {
   const unavailable = jest.fn();
   let timestamp = 0;
   let live = true;
@@ -140,4 +147,70 @@ test('keeps light advice between the score and zoom and hides it when text canno
   expect(visible).toHaveBeenLastCalledWith(false);
   expect(StyleSheet.flatten(badge.props.style).opacity).toBe(0);
   expect(badge.props.accessibilityElementsHidden).toBe(true);
+});
+
+describe.each([['Android', LightingGuide], ['iOS', IOSGuide]] as const)('%s light recovery', (_, Guide) => {
+  const packet = (heat = 0) => {
+    const data = Array(51).fill(0);
+    data[0] = 1;
+    data[1] = heat;
+    data[5] = 400;
+    data[26] = 400 * 65536;
+    return data;
+  };
+  const tick = (ms: number) => act(async () => {await jest.advanceTimersByTimeAsync(ms);});
+  test('one failed poll is silent and the next valid frame reaches the distance meter', async () => {
+    const notice = jest.fn();
+    const faces = jest.fn();
+    const sample = jest.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue(packet());
+    await act(async () => {
+      renderer = create(<Guide top={0} sample={sample} onFaces={faces} onUnavailable={notice} />);
+    });
+    await tick(500);
+    expect(faces).toHaveBeenCalledTimes(1);
+    expect(notice).not.toHaveBeenCalled();
+  });
+  test.each([true, false])('one notice per outage only with hints enabled (%s)', async showHints => {
+    const notice = jest.fn();
+    const faces = jest.fn();
+    const sample = jest.fn().mockResolvedValue(null);
+    await act(async () => {
+      renderer = create(<Guide top={0} sample={sample} showHints={showHints} onFaces={faces} onUnavailable={notice} />);
+    });
+    await tick(7500);
+    expect(notice.mock.calls).toEqual(showHints ? [[true]] : []);
+    sample.mockResolvedValue(packet());
+    await tick(700);
+    expect(faces).toHaveBeenCalled();
+    expect(notice).toHaveBeenLastCalledWith(false);
+  });
+  test('a hung poll cannot block recovery or publish a late result', async () => {
+    let finish!: (frame: number[]) => void;
+    const pending = new Promise<number[]>(resolve => {finish = resolve;});
+    const sample = jest.fn().mockReturnValueOnce(pending).mockResolvedValue(packet());
+    const faces = jest.fn();
+    const notice = jest.fn();
+    await act(async () => {
+      renderer = create(<Guide top={0} sample={sample} onFaces={faces} onUnavailable={notice} />);
+    });
+    await tick(4050);
+    expect(notice.mock.calls).toEqual([[true], [false]]);
+    expect(faces).toHaveBeenCalledTimes(1);
+    await act(async () => finish(packet(4)));
+    expect(faces).toHaveBeenCalledTimes(1);
+    await tick(200);
+    expect(faces).toHaveBeenCalledTimes(2);
+  });
+  test('critical heat releases the sampler and delays retry', async () => {
+    const sample = jest.fn().mockResolvedValueOnce(packet(4)).mockResolvedValue(packet());
+    const faces = jest.fn();
+    await act(async () => {
+      renderer = create(<Guide top={0} sample={sample} onFaces={faces} onUnavailable={jest.fn()} />);
+    });
+    expect(sample).toHaveBeenLastCalledWith(false, 180);
+    await tick(9950);
+    expect(faces).not.toHaveBeenCalled();
+    await tick(50);
+    expect(faces).toHaveBeenCalledTimes(1);
+  });
 });

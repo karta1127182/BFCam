@@ -1,3 +1,4 @@
+import {PoseZoom} from '../CameraControls/PoseZoom';
 import {SmartPoseGuidePanel} from './SmartPoseGuidePanel';
 import type {SmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {OtherPoseBrowser} from './OtherPoseBrowser';
@@ -12,7 +13,7 @@ import {autoCaptureReferenceArtwork, autoCaptureReferenceJoints} from '../../sil
 import {isGroupReferencePose} from '../../silhouettes/groupReferenceJoints';
 import {isManualCaptureReference} from '../../silhouettes/referencePoses';
 import type {SilhouetteDefinition} from '../../types/composition';
-import {PoseDrawing} from '../Silhouette/Silhouette';
+import {PoseThumbnail} from '../Silhouette/PoseThumbnail';
 import {colors, radii} from '../../theme';
 
 const steps = {
@@ -106,9 +107,9 @@ export function RecommendationPanel(props: Props) {
             ? !isGroupReferencePose(pose.id) && (pose.category === '人物' || Boolean(autoCaptureReferenceArtwork(pose.id)))
             : pose.category === '人物' || Boolean(autoCaptureReferenceJoints(pose.id)));
           return <Pressable key={pose.id} accessibilityRole="button" onPress={() => props.onSelectPose(pose.id)} style={styles.option}>
-            <View style={styles.thumbnail}><PoseDrawing variant={pose.id} /></View>
+            <View style={styles.thumbnail}><PoseThumbnail variant={pose.id} /></View>
             <View style={styles.copy}>
-              <Text style={styles.optionTitle}>{pose.name}</Text>
+              <Text style={styles.optionTitle}>{pose.name}<PoseZoom id={pose.id} templateId={props.templateId} /></Text>
               <Text style={styles.copyText}>{supported ? '支援構圖自動快門' : '手動快門'}</Text>
             </View>
             <ChevronRight size={18} color={colors.textSecondary} />

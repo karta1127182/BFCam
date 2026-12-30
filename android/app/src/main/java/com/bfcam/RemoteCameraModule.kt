@@ -1,6 +1,9 @@
 package com.bfcam
 
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.os.BatteryManager
+import java.io.ByteArrayOutputStream
 import android.os.SystemClock
 import android.util.Base64
 import com.facebook.react.bridge.Arguments
@@ -33,6 +36,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   private var session: Session? = null
+  private val previewQueue = Executors.newSingleThreadExecutor()
+  private val recentQueue = Executors.newSingleThreadExecutor()
   private val clientQueue = Executors.newSingleThreadExecutor()
   private val zoomQueue = Executors.newSingleThreadExecutor()
   private val cancelQueue = Executors.newSingleThreadExecutor()
@@ -90,6 +95,52 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
     session = null
   }
 
+  @ReactMethod
+  fun cameraHealth(promise: Promise) {
+    val context = reactApplicationContext
+    val battery = context.getSystemService(BatteryManager::class.java)
+    promise.resolve(Arguments.createMap().apply {
+      putInt("battery", battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1)
+      putDouble("free", (context.getExternalFilesDir(null) ?: context.filesDir).usableSpace.toDouble())
+    })
+  }
+
+  @ReactMethod
+  fun cacheShot(sessionId: String, key: String, path: String, promise: Promise) {
+    val host = synchronized(this) { session?.takeIf { it.id == sessionId } }
+    if (host == null || !key.matches(Regex("[0-9]{10,16}"))) {
+      promise.resolve(false)
+      return
+    }
+    previewQueue.execute {
+      val saved = runCatching {
+        val file = path.removePrefix("file://")
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file, opts)
+        while (maxOf(opts.outHeight, opts.outWidth) / opts.inSampleSize.coerceAtLeast(1) > 1280) {
+          opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
+        }
+        opts.inJustDecodeBounds = false
+        val image = BitmapFactory.decodeFile(file, opts) ?: error("No photo")
+        try {
+          val bytes = ByteArrayOutputStream()
+          check(image.compress(Bitmap.CompressFormat.JPEG, 72, bytes))
+          if (bytes.size() > 270000) {
+            bytes.reset()
+            check(image.compress(Bitmap.CompressFormat.JPEG, 36, bytes))
+          }
+          check(bytes.size() in 1..270000)
+          synchronized(host.shots) {
+            host.shots[key] = bytes.toByteArray()
+            if (host.shots.size > 10) host.shots.remove(host.shots.keys.first())
+          }
+          true
+        } finally { image.recycle() }
+      }.getOrDefault(false)
+      promise.resolve(saved)
+    }
+  }
+
   @Synchronized
   @ReactMethod
   fun hasRecentFrameRequest(promise: Promise) {
@@ -120,6 +171,8 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
 
   override fun invalidate() {
     stop()
+    previewQueue.shutdownNow()
+    recentQueue.shutdownNow()
     clientQueue.shutdownNow()
     zoomQueue.shutdownNow()
     cancelQueue.shutdownNow()
@@ -154,8 +207,11 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
   @ReactMethod
   fun requestRemote(pairing: String, action: String, promise: Promise) {
     val queue = when {
+      action.startsWith("recent/") -> recentQueue
+      action == "burst-stop" -> cancelQueue
       isCancelAction(action) -> cancelQueue
       action.startsWith("zoom/") -> zoomQueue
+      action == "frame" -> previewQueue
       else -> clientQueue
     }
     queue.execute {
@@ -169,11 +225,12 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
         val token = url.rawFragment.orEmpty()
         require(url.scheme == "bfcam-remote" && url.port in 1..65535 && url.rawUserInfo == null &&
           url.rawPath == "/" && url.rawQuery == null && token.matches(Regex("[A-Za-z0-9_-]{32}")))
-        require(action == "frame" || isAction(action))
+        val readImage = action == "frame" || action.matches(Regex("recent/[0-9]{10,16}"))
+        require(readImage || isAction(action))
         Socket().use { socket ->
           socket.connect(InetSocketAddress(host, url.port), 1500)
           socket.soTimeout = 1500
-          val method = if (action == "frame") "GET" else "POST"
+          val method = if (readImage) "GET" else "POST"
           socket.getOutputStream().write(("$method /$action HTTP/1.1\r\nHost: $host:${url.port}\r\n" +
             "Authorization: Bearer $token\r\nX-BFCam-Client: app\r\nConnection: close\r\n\r\n").toByteArray())
           val input = BufferedInputStream(socket.getInputStream())
@@ -187,7 +244,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
               if (action == "frame" && (status == 200 || status == 204)) {
                 result.putString("cameraState", headers["x-bfcam-camera-state"])
               }
-              if (status == 200 && action == "frame") {
+              if (status == 200 && readImage) {
                 val length = headers["content-length"]?.toIntOrNull() ?: error("Missing frame size")
                 require(length in 1..270000)
                 val frame = ByteArray(length)
@@ -235,6 +292,7 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
     val id: String,
     private val dispatchImmediate: (String, String) -> Boolean,
   ) {
+    val shots = linkedMapOf<String, ByteArray>()
     @Volatile var frame: PreviewFrame? = null
     @Volatile private var frameDemandUntil = 0L
 
@@ -318,11 +376,22 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
           val route = request.substringBeforeLast(' ')
           when {
             !authorized -> write(client, "403 Forbidden")
+            route.startsWith("GET /recent/") -> {
+              val photo = synchronized(shots) { shots[route.removePrefix("GET /recent/")] }
+              if (photo == null) write(client, "404 Not Found")
+              else if (writeFrameAsync(client, PreviewFrame(photo, 0L, null))) return true
+              else write(client, "409 Conflict")
+            }
             route == "GET /frame" -> {
               frameDemandUntil = SystemClock.elapsedRealtime() + 1500
               val image = frame?.takeIf { it.expiresAt > SystemClock.elapsedRealtime() }
               if (image != null && writeFrameAsync(client, image)) return true
               write(client, "204 No Content", cameraState = cameraState)
+            }
+            route == "POST /burst-stop" -> {
+              command.updateAndGet { it?.takeUnless { pending -> pending.name.startsWith("burst/") } }
+              val sent = dispatchImmediate(id, "burst-stop")
+              write(client, if (sent) "202 Accepted" else "409 Conflict")
             }
             route.startsWith("POST /") && isCancelAction(route.removePrefix("POST /")) -> {
               command.updateAndGet { it?.takeUnless { pending -> pending.name == "auto-shutter-on" } }
@@ -334,7 +403,11 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
               write(client, if (sent) "202 Accepted" else "409 Conflict")
             }
             route.startsWith("POST /") && isAction(route.removePrefix("POST /")) -> {
-              val queued = command.compareAndSet(null, Command(route.removePrefix("POST /"), SystemClock.elapsedRealtime() + 1500))
+              val now = SystemClock.elapsedRealtime()
+              val next = Command(route.removePrefix("POST /"), now + 1500)
+              val queued = command.updateAndGet { pending ->
+                pending?.takeIf { it.expiresAt > now } ?: next
+              } === next
               write(client, if (queued) "202 Accepted" else "409 Conflict")
             }
             else -> write(client, "404 Not Found")
@@ -363,10 +436,10 @@ class RemoteCameraModule(context: ReactApplicationContext) : ReactContextBaseJav
 
   private companion object {
     val ACTIONS = setOf("shutter", "auto-shutter-on", "auto-shutter-off", "video-start", "video-stop", "guides", "outline", "next-guide", "mirror-outline", "flip", "ultrawide", "telephoto", "flash", "smart", "opacity", "follow", "mirror-guide", "reset-outline", "rotate-left", "rotate-right", "delay", "smart-dismiss", "smart-back", "smart-retry")
-    val PARAMETERIZED_ACTION = Regex("(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|filter/[0-9]{1,3}|strength/[0-9]{1,3}|zoom/[0-9]{1,3}(?:\\.[0-9]{1,4})?|focus/[01](?:\\.[0-9]{1,4})?/[01](?:\\.[0-9]{1,4})?|placement/(?:[01](?:\\.[0-9]{1,4})?/){2}[0-2](?:\\.[0-9]{1,4})?)")
+    val PARAMETERIZED_ACTION = Regex("(?:(?:template|pose|scenario)/[a-z0-9-]{1,72}|recommend/[a-f0-9]{1,8}/[0-9]{1,2}|(?:filter|film)/[0-9]{1,3}|strength/[0-9]{1,3}|fill/[0-3]|lamp/[0-3]|zoom/[0-9]{1,3}(?:\\.[0-9]{1,4})?|focus/[01](?:\\.[0-9]{1,4})?/[01](?:\\.[0-9]{1,4})?|placement/(?:[01](?:\\.[0-9]{1,4})?/){2}[0-2](?:\\.[0-9]{1,4})?)")
     val CANCEL_ACTION = Regex("auto-shutter-off(?:/[a-z0-9]{8,40})?")
     fun isCancelAction(action: String) = CANCEL_ACTION.matches(action)
-    fun isAction(action: String) = action in ACTIONS || isCancelAction(action) || PARAMETERIZED_ACTION.matches(action)
+    fun isAction(action: String) = action == "burst-stop" || action.matches(Regex("burst/(3|5|10)/[1235]")) || action in ACTIONS || isCancelAction(action) || PARAMETERIZED_ACTION.matches(action)
     fun safeHeader(value: String, fallback: String): String =
       value.takeIf { it.length <= 8192 && it.all { character -> character in ' '..'~' } } ?: fallback
 

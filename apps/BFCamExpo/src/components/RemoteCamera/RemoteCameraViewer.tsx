@@ -1,3 +1,7 @@
+import {RemoteFilm, appliedRemoteMatrix} from './RemoteFilm';
+import {RemoteRoll} from './RemoteRoll';
+import {FocusFrame, validFocusPoint} from '../Camera/FocusFrame';
+import {validFill, type FaceFill} from '../../utils/faceFill';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {AppState, BackHandler, Image, Modal, ScrollView, StyleSheet} from 'react-native';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
@@ -5,20 +9,23 @@ import Animated, {useAnimatedStyle, useSharedValue, type SharedValue} from 'reac
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {Pressable, Text, View} from '../../i18n/components';
 import type {Guide, SilhouetteDefinition} from '../../types/composition';
-import {CompositionEdgeGuide, type EdgeTones} from '../CompositionEdgeGuide/CompositionEdgeGuide';
-import type {FramingAlignment} from '../../utils/compositionAlignment';
+import {CompositionEdgeGuide} from '../CompositionEdgeGuide/CompositionEdgeGuide';
+import {CompositionScoreBadge} from '../CompositionScoreBadge/CompositionScoreBadge';
+import {poseDistanceAlignment} from '../../utils/compositionAlignment';
+import {createRemoteGuidance, type RemoteEdge} from './remoteGuidance';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
 import {RemoteOutlineGesture} from './RemoteOutlineGesture';
 import type {RemoteRecommendations} from './remoteRecommendations';
 import type {RemoteCameraSession} from './RemoteCameraSession';
 
-export type RemoteAction = 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutter-off/${string}` | 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
+export type RemoteAction = import('../../hooks/useBurst').BurstCommand | 'auto-shutter-on' | 'auto-shutter-off' | `auto-shutter-off/${string}` | 'video-start' | 'video-stop' | 'shutter' | 'guides' | 'outline' | 'next-guide' | 'mirror-outline' | 'flip' | 'ultrawide' | 'telephoto'
   | 'smart-dismiss' | 'smart-back' | 'smart-retry' | `recommend/${string}/${number}`
   | 'flash' | 'smart' | 'opacity' | 'follow' | 'mirror-guide' | 'reset-outline' | 'rotate-left' | 'rotate-right' | 'delay'
-  | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `strength/${number}`
+  | `template/${string}` | `pose/${string}` | `scenario/${string}` | `filter/${number}` | `film/${number}` | `strength/${number}` | `fill/${number}` | `lamp/${number}`
   | `zoom/${number}` | `focus/${number}/${number}` | `placement/${string}`;
 
-type RemoteEdge = {alignment: FramingAlignment | null; brightness: EdgeTones};
+const guidanceKey = (state?: RemoteCameraState) =>
+  [state?.smart, state?.facing, state?.template, state?.pose, state?.scenario, state?.zoom].join('/');
 const ignoreLayout = () => {};
 const directions = ['left', 'right', 'up', 'down', 'rotate-left', 'rotate-right', 'closer', 'farther', 'aligned'];
 function validEdge(edge?: RemoteEdge) {
@@ -29,12 +36,18 @@ function validEdge(edge?: RemoteEdge) {
 }
 
 export type RemoteCameraState = {
+  distance?: import('../../hooks/usePoseDistance').Distance;
   edge?: RemoteEdge;
   remoteVideo?: 'available' | 'recording' | 'paused';
   template: string;
   templateIds: string[];
   zoom: number;
   fastZoom?: boolean;
+  burst?: import('../../hooks/useBurst').Progress | null;
+  health?: import('../../hooks/useShotSession').Health;
+  recent?: string[];
+  receipt?: string;
+  remotePhoto?: import('../../hooks/useRemotePhoto').RemotePhotoStatus;
   autoShutter?: boolean;
   autoShutterPriority?: boolean;
   autoShutterAcknowledgement?: {id: string; cancelled: boolean};
@@ -57,7 +70,14 @@ export type RemoteCameraState = {
   opacity?: number;
   smart?: boolean;
   recommendation?: RemoteRecommendations;
+  filmNames?: string[];
+  filmSource?: 'scene' | 'pose';
   filterIndex?: number;
+  faceFill?: FaceFill;
+  lamp?: FaceFill;
+  lampAdjustable?: boolean;
+  lampTwoLevels?: boolean;
+  lampActive?: boolean;
   filterStrength?: number;
   scenario?: string | null;
   pose?: SilhouetteDefinition['variant'];
@@ -78,7 +98,7 @@ export type RemoteOutline = {
 
 export type RemoteViewerTransport = {
   scanFrame(jpeg: string): Promise<string | null>;
-  requestRemote(pairing: string, action: RemoteAction | 'frame'): Promise<{
+  requestRemote(pairing: string, action: RemoteAction | 'frame' | `recent/${string}`): Promise<{
     status: number;
     jpeg?: string;
     frameZoom?: number;
@@ -88,9 +108,11 @@ export type RemoteViewerTransport = {
   }>;
 };
 
-type Frame = {edge?: RemoteEdge; jpeg: string; guides: Guide[]; outline?: RemoteOutline; zoom?: number};
+type Frame = {guidanceKey?: string; edge?: RemoteEdge; jpeg: string; guides: Guide[]; outline?: RemoteOutline; zoom?: number};
 type PendingFrame = Frame & {id: number; receivedAt: number; lens?: string};
 type VisibleFrame = PendingFrame & {source: {width: number; height: number}};
+const decodeTimeoutMs = 1000;
+const stalePreviewMs = 2500;
 type Preview = {visible?: VisibleFrame; pending?: PendingFrame; wider?: VisibleFrame};
 const widerFrameLifetime = 700;
 
@@ -106,13 +128,12 @@ function promoteFrame(preview: Preview, visible: VisibleFrame): Preview {
   return {visible, wider};
 }
 
-function PreviewImage({frame, visible, wider, target, onLoad, onError}: {
+function PreviewLayer({frame, visible, wider, target, children}: {
   frame: PendingFrame;
   visible?: VisibleFrame;
   wider?: VisibleFrame;
   target: SharedValue<number>;
-  onLoad: (source: VisibleFrame['source']) => void;
-  onError: () => void;
+  children: React.ReactNode;
 }) {
   const isLive = frame.id === visible?.id;
   const isWider = frame.id === wider?.id;
@@ -128,16 +149,13 @@ function PreviewImage({frame, visible, wider, target, onLoad, onError}: {
     };
   });
   return <Animated.View style={[StyleSheet.absoluteFill, style]}>
-    <Image style={StyleSheet.absoluteFill} source={{uri: 'data:image/jpeg;base64,' + frame.jpeg}}
-      resizeMode="contain" fadeDuration={0}
-      onLoad={({nativeEvent}) => onLoad(nativeEvent.source)}
-      onError={onError} />
+    {children}
   </Animated.View>;
 }
 const emptySize = {width: 0, height: 0};
 const pairingPattern = /^bfcam-remote:\/\/(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}\/#[-_a-zA-Z0-9]{32}$/;
 
-function readFrame(jpeg: string, guides?: string, outline?: string, zoom?: number): Frame {
+function parseOverlay(guides?: string, outline?: string): Pick<Frame, 'guides' | 'outline'> {
   try {
     const guideData = JSON.parse(guides ?? '[]') as Guide[];
     const validGuides = Array.isArray(guideData) ? guideData.filter(guide => {
@@ -152,11 +170,11 @@ function readFrame(jpeg: string, guides?: string, outline?: string, zoom?: numbe
     const usable = pose && typeof pose.variant === 'string' &&
       [pose.x, pose.y, pose.width, pose.height, pose.rotation, pose.opacity].every(Number.isFinite) &&
       pose.width > 0 && pose.width <= 4 && pose.height > 0 && pose.height <= 4;
-    return {jpeg, zoom, guides: validGuides,
+    return {guides: validGuides,
       outline: usable ? {...pose, scale: pose.scale > 0 ? pose.scale : 1} : undefined,
     };
   } catch {
-    return {jpeg, zoom, guides: []};
+    return {guides: []};
   }
 }
 
@@ -165,22 +183,43 @@ function readCameraState(value?: string): RemoteCameraState | undefined {
     const camera = JSON.parse(value ?? 'null') as RemoteCameraState | null;
     if (!camera || typeof camera.template !== 'string' || !Number.isFinite(camera.zoom) ||
         !Array.isArray(camera.zoomOptions) || !Array.isArray(camera.templateIds)) return;
+    if (!Array.isArray(camera.filmNames) || camera.filmNames.length > 3 ||
+      !camera.filmNames.every(name => typeof name === 'string')) delete camera.filmNames;
+    if (camera.burst && (!Number.isInteger(camera.burst.done) || ![3, 5, 10].includes(camera.burst.total) ||
+      camera.burst.done < 0 || camera.burst.done >= camera.burst.total)) delete camera.burst;
+    if (!validFill(camera.lamp)) delete camera.lamp;
+    if (!validFill(camera.faceFill)) delete camera.faceFill;
     if (camera.recommendation && (!Array.isArray(camera.recommendation.choices) ||
         !['scene', 'composition', 'pose'].includes(camera.recommendation.step))) {
       delete camera.recommendation;
     }
     if (camera.smart !== true || camera.remoteVideo === 'recording' || camera.remoteVideo === 'paused' ||
         !validEdge(camera.edge)) delete camera.edge;
+    // Older hosts send pose distance separately. Bind the cue to the decoded frame.
+    if (camera.remoteVideo !== 'recording' && camera.remoteVideo !== 'paused') {
+      const cue = poseDistanceAlignment(camera.distance, camera.smart);
+      if (cue && !camera.smart) {
+        camera.edge = {alignment: cue, brightness: {left: 'dark', right: 'dark', up: 'dark', down: 'dark'}};
+      } else if (cue && camera.edge && !camera.edge.alignment) {
+        camera.edge.alignment = cue;
+      }
+    }
+    const score = camera.edge?.score;
+    if (camera.edge && score != null && (!Number.isInteger(score) || score < 0 || score > 100)) {
+      delete camera.edge.score;
+    }
     return camera;
   } catch {
     return undefined;
   }
 }
 
-export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, sample, stopSampling}: {
+export function RemoteCameraViewer({onScanFocus, onScanningChange, transport, session, onAligned, safeTop = 0, sample, stopSampling}: {
   onAligned?: () => void;
   safeTop?: number;
   transport: RemoteViewerTransport;
+  onScanFocus?: () => void;
+  onScanningChange?: (active: boolean) => void;
   session: RemoteCameraSession;
   sample: () => Promise<string | null>;
   stopSampling: () => void;
@@ -189,13 +228,19 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   const [visible, setVisible] = useState(false);
   const stopUpdates = useRef<(() => void) | undefined>(undefined);
   const [pairing, setPairing] = useState<string>();
+  useLayoutEffect(() => {
+    if (!visible || pairing) return;
+    onScanningChange?.(true);
+    return () => onScanningChange?.(false);
+  }, [visible, pairing, onScanningChange]);
   const [preview, setPreview] = useState<Preview>({});
   const frameId = useRef(0);
   const [status, setStatus] = useState('');
+  const latency = useRef(0);
   const [camera, setCamera] = useState<RemoteCameraState>();
   const fastZoom = useRef(false);
   const pinching = useRef(false);
-  const currentEdge = useRef<RemoteEdge | undefined>(undefined);
+  const currentCamera = useRef<RemoteCameraState | undefined>(undefined);
   const cameraStateRaw = useRef<string | undefined>(undefined);
   const [sending, setSending] = useState(false);
   const [size, setSize] = useState(emptySize);
@@ -203,11 +248,18 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   current.current = {sample, pairing, stopSampling};
 
   const [pendingCancel, setPendingCancel] = useState<{id: string; duringCountdown: boolean}>();
+  const [commandError, setCommandError] = useState('');
+  useEffect(() => {
+    if (!commandError) return;
+    const timer = setTimeout(() => setCommandError(''), 2200);
+    return () => clearTimeout(timer);
+  }, [commandError]);
   const [cancelMessage, setCancelMessage] = useState('');
   const cancelId = useRef<string | undefined>(undefined);
   const connectionEpoch = useRef(0);
   const invalidateCommands = useCallback(() => {
     connectionEpoch.current++;
+    setCommandError('');
     cancelId.current = undefined;
     setPendingCancel(undefined);
     setCancelMessage('');
@@ -220,7 +272,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     setVisible(false);
     setPairing(undefined);
     setCamera(undefined);
-    currentEdge.current = undefined;
+    currentCamera.current = undefined;
     cameraStateRaw.current = undefined;
     fastZoom.current = false;
     setPreview({});
@@ -240,15 +292,38 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     if (!visible) return;
     let stopped = false;
     let next: ReturnType<typeof setTimeout>;
+    // A paused camera still answers 204. Only a lost transport should expire.
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    // Keep a single dropped frame responsive to shutter cancellation.
+    let failures = 0;
+    const renew = () => {
+      failures = 0;
+      clearTimeout(deadline);
+      deadline = setTimeout(() => {
+        if (!stopped) close();
+      }, 8000);
+    };
+    if (pairing) renew();
     const stop = () => {
       stopped = true;
       clearTimeout(next);
+      clearTimeout(deadline);
     };
     stopUpdates.current = stop;
     let lens: string | undefined;
+    // Cache only the overlay, never the photo, frame zoom or camera state.
+    let overlay: ReturnType<typeof parseOverlay> | undefined;
+    let lastGuides: string | undefined;
+    let lastOutline: string | undefined;
+    const stabilize = createRemoteGuidance();
     const queueFrame = (frame: Frame) => {
-      const pending = {...frame, edge: pairing ? currentEdge.current : undefined, id: ++frameId.current, receivedAt: Date.now(), lens};
-      setPreview(currentPreview => currentPreview.pending ? currentPreview : {...currentPreview, pending});
+      const host = pairing ? currentCamera.current : undefined;
+      const key = guidanceKey(host);
+      const edge = stabilize(host?.edge, key, Date.now());
+      const pending = {...frame, edge, guidanceKey: key, id: ++frameId.current, receivedAt: Date.now(), lens};
+      // A cancelled native image load may never report success or failure.
+      setPreview(previous => previous.pending && pending.receivedAt - previous.pending.receivedAt < decodeTimeoutMs
+        ? previous : {...previous, pending});
     };
     const update = async () => {
       if (stopped) return;
@@ -270,39 +345,44 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
         } else {
           const response = await transport.requestRemote(pairing, 'frame');
           if (stopped) return;
+          latency.current = Math.max(0, Date.now() - start);
           if ((response.status === 200 || response.status === 204) && response.cameraState !== cameraStateRaw.current) {
             cameraStateRaw.current = response.cameraState;
             const state = readCameraState(response.cameraState);
             lens = state && [state.facing, !!state.ultraWideActive, !!state.telephotoActive].join('/');
             fastZoom.current = state?.fastZoom === true;
-            currentEdge.current = state?.edge;
+            currentCamera.current = state;
             setCamera(state);
           }
           if (response.status === 200 && response.jpeg) {
-            queueFrame(readFrame(response.jpeg, response.guides, response.outline, response.frameZoom));
+            renew();
+            if (!overlay || lastGuides !== response.guides || lastOutline !== response.outline) {
+              lastGuides = response.guides;
+              lastOutline = response.outline;
+              overlay = parseOverlay(lastGuides, lastOutline);
+            }
+            queueFrame({...overlay, jpeg: response.jpeg, zoom: response.frameZoom});
             setStatus('已連線');
           } else if (response.status === 403) {
-            invalidateCommands();
-            setPreview({});
-            setCamera(undefined);
-            currentEdge.current = undefined;
-            cameraStateRaw.current = undefined;
-            fastZoom.current = false;
-            setStatus('配對已失效，請關閉後重新掃碼');
-            stopped = true;
+            close();
           } else if (response.status === 204) {
+            stabilize(undefined, '', Date.now());
+            renew();
             setStatus('等候拍攝端取景');
           } else {
+            failures++;
             setStatus('拍攝端暫時無法提供取景');
           }
         }
       } catch {
         if (pairing && !stopped) {
+          failures++;
           setStatus('連線中斷，正在重試…');
         }
       } finally {
         const remoteInterval = fastZoom.current ? (pinching.current ? 33 : 60) : 85;
-        if (!stopped) next = setTimeout(update, Math.max(20, (pairing ? remoteInterval : 180) - (Date.now() - start)));
+        const retryMs = failures < 2 ? 0 : failures === 2 ? 160 : 200;
+        if (!stopped) next = setTimeout(update, retryMs || Math.max(20, (pairing ? remoteInterval : 180) - (Date.now() - start)));
       }
     };
     update();
@@ -311,10 +391,25 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
       if (stopUpdates.current === stop) stopUpdates.current = undefined;
       if (!pairing) current.current.stopSampling();
     };
-  }, [visible, pairing, transport, invalidateCommands]);
+  }, [visible, pairing, transport, close]);
 
-  const previewReady = !!preview.visible && status === '已連線';
-  const canSend = !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording' && (previewReady || (status === '等候拍攝端取景' && !!camera?.recommendation));
+  // A successful frame request does not guarantee a new image was decoded.
+  const visibleId = preview.visible?.id;
+  const [staleId, setStaleId] = useState<number>();
+  useEffect(() => {
+    if (!pairing || visibleId === undefined) return;
+    const timer = setTimeout(() => setStaleId(visibleId), stalePreviewMs);
+    return () => clearTimeout(timer);
+  }, [pairing, visibleId]);
+  const previewReady = status === '已連線' && visibleId !== undefined && visibleId !== staleId;
+  const displayStatus = status === '已連線' && !previewReady ? '等候拍攝端取景' : status;
+  const savingPhoto = camera?.remotePhoto === 'saving';
+  const photoFeedback = savingPhoto ? '儲存中…'
+    : camera?.remotePhoto === 'failed' ? '未儲存，請查看拍攝端'
+    : camera?.remotePhoto === 'saved' || camera?.remotePhoto === 'library' ? '已儲存至拍攝端相簿' : undefined;
+  const idle = !savingPhoto && !sending && camera?.remoteVideo !== 'paused' && camera?.remoteVideo !== 'recording';
+  const canSend = idle && previewReady;
+  const canRecommend = idle && !!camera?.recommendation && displayStatus === '等候拍攝端取景';
   const canStopVideo = !sending && camera?.remoteVideo === 'recording' &&
     (status === '已連線' || status === '等候拍攝端取景');
   const connected = status === '已連線' || status === '等候拍攝端取景';
@@ -348,8 +443,8 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   }, [cancelMessage]);
   const cancelRequest = useRef({allowed: canCancel, duringCountdown: knownCountdown !== null});
   cancelRequest.current = {allowed: canCancel, duringCountdown: knownCountdown !== null};
-  const sendAllowed = useRef({controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter});
-  sendAllowed.current = {controls: canSend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter};
+  const sendAllowed = useRef({controls: canSend, recommendation: canRecommend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter});
+  sendAllowed.current = {controls: canSend, recommendation: canRecommend, stopVideo: canStopVideo, autoShutter: canSetAutoShutter};
   const send = useCallback(async (action: RemoteAction) => {
     const activePairing = current.current.pairing;
     const epoch = connectionEpoch.current;
@@ -360,7 +455,9 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
       setCancelMessage('');
       try {
         const result = await transport.requestRemote(activePairing, `auto-shutter-off/${id}`);
-        if (result.status !== 202 && connectionEpoch.current === epoch && cancelId.current === id) {
+        if (connectionEpoch.current !== epoch || cancelId.current !== id) return;
+        if (result.status === 403) close();
+        else if (result.status !== 202) {
           cancelId.current = undefined;
           setPendingCancel(undefined);
           setCancelMessage('拍攝端未接受取消');
@@ -373,18 +470,23 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     if (action === 'auto-shutter-off' && cancelId.current) return;
     const control = action === 'video-stop' ? 'stopVideo'
       : action === 'auto-shutter-on' || action === 'auto-shutter-off' ? 'autoShutter' : 'controls';
-    if (!activePairing || !sendAllowed.current[control]) return;
-    sendAllowed.current = {controls: false, stopVideo: false, autoShutter: false};
+    const menuAction = action.startsWith('recommend/') || action.startsWith('pose/') ||
+      action === 'smart-back' || action === 'smart-dismiss' || action === 'smart-retry';
+    if (!activePairing || !(action === 'burst-stop' || sendAllowed.current[control] || (menuAction && sendAllowed.current.recommendation))) return;
+    sendAllowed.current = {controls: false, recommendation: false, stopVideo: false, autoShutter: false};
+    setCommandError('');
     setSending(true);
     try {
       const result = await transport.requestRemote(activePairing, action);
-      if (connectionEpoch.current === epoch && result.status !== 202) setStatus('拍攝端未接受操作');
+      if (connectionEpoch.current !== epoch) return;
+      if (result.status === 403) close();
+      else if (result.status !== 202) setCommandError('拍攝端未接受操作');
     } catch {
-      if (connectionEpoch.current === epoch) setStatus('操作未送達');
+      if (connectionEpoch.current === epoch) setCommandError('操作未送達');
     } finally {
       if (connectionEpoch.current === epoch) setSending(false);
     }
-  }, [transport]);
+  }, [close, transport]);
 
   const frame = preview.visible;
 
@@ -393,9 +495,9 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   const width = source.width * scale;
   const height = source.height * scale;
   const outline = frame?.outline;
-  // Only animate decoded frames. Retire a stale direction as soon as the host changes it.
-  const edge = previewReady && camera?.edge && frame?.edge &&
-    camera.edge.alignment?.direction === frame.edge.alignment?.direction ? frame.edge : undefined;
+  // Change guidance with the decoded image, never blank it between network and decode.
+  const edge = previewReady && camera?.edge && frame?.guidanceKey === guidanceKey(camera)
+    ? frame.edge : undefined;
   const previewBounds = {width, height, left: (size.width - width) / 2, top: (size.height - height) / 2};
   const previewTarget = useSharedValue(0);
   const previewReset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -424,7 +526,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   }, [send]);
 
   const zoomGesture = useRef({camera, enabled: false});
-  zoomGesture.current = {camera, enabled: !!pairing && !adjusting && !!preview.visible};
+  zoomGesture.current = {camera, enabled: !!pairing && !adjusting && previewReady};
   const zoomStart = useRef<{
     pairing: string; epoch: number; zoomEpoch: number; factor: number; minimum: number; maximum: number; latest: number;
   } | null>(null);
@@ -437,10 +539,10 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     queuedZoom.current = null;
   }, [camera?.facing]);
   const lastZoomDispatchAt = useRef(0);
-  const sendPinchZoom = useCallback(async (scale: number, final: boolean) => {
+  const sendPinchZoom = useCallback(async (pinchScale: number, final: boolean) => {
     const start = zoomStart.current;
-    if (!start || connectionEpoch.current !== start.epoch || zoomEpoch.current !== start.zoomEpoch || !Number.isFinite(scale) || scale <= 0) return;
-    const factor = Math.min(start.maximum, Math.max(start.minimum, start.factor * scale));
+    if (!start || connectionEpoch.current !== start.epoch || zoomEpoch.current !== start.zoomEpoch || !Number.isFinite(pinchScale) || pinchScale <= 0) return;
+    const factor = Math.min(start.maximum, Math.max(start.minimum, start.factor * pinchScale));
     previewTarget.set(factor);
     if (!final && Math.abs(factor - start.latest) < 0.01) return;
     if (final && start.latest === start.factor && factor === start.factor) return;
@@ -461,6 +563,10 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
         let retry = false;
         try {
           const {status: responseCode} = await transport.requestRemote(target.pairing, action);
+          if (responseCode === 403 && connectionEpoch.current === target.epoch) {
+            close();
+            return;
+          }
           retry = responseCode === 409;
         } catch {
           retry = true;
@@ -473,7 +579,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     } finally {
       zoomSending.current = false;
     }
-  }, [previewTarget, transport]);
+  }, [close, previewTarget, transport]);
 
   const zoomEnabled = !!pairing && !adjusting && !!camera;
   const pinch = useMemo(() => Gesture.Pinch().enabled(zoomEnabled).runOnJS(true)
@@ -504,7 +610,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   useEffect(() => {
     setFocusPoint(null);
     return () => clearTimeout(focusTimer.current);
-  }, [pairing, adjusting, camera?.facing]);
+  }, [pairing, adjusting, camera?.facing, focusEnabled]);
   const multipleFocusTouches = useRef(false);
   const tap = useMemo(() => Gesture.Tap().enabled(focusEnabled).runOnJS(true)
     .onTouchesDown(event => {
@@ -519,7 +625,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
       if (area.width <= 0 || area.height <= 0) return;
       const x = (event.x - area.left) / area.width;
       const y = (event.y - area.top) / area.height;
-      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) return;
+      if (!validFocusPoint(x, y)) return;
       clearTimeout(focusTimer.current);
       setFocusPoint({x, y});
       focusTimer.current = setTimeout(() => setFocusPoint(null), 900);
@@ -528,19 +634,29 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
     .onFinalize(() => {multipleFocusTouches.current = false;}), [focusEnabled, previewTarget, send]);
   const viewfinderGesture = useMemo(() => Gesture.Race(pinch, tap), [pinch, tap]);
 
+  const matrix = pairing ? appliedRemoteMatrix(camera) : undefined;
   const scanTargetSize = Math.max(0, Math.min(220, size.width * .62, size.height - 16));
   const monitor = <View collapsable={false} style={styles.monitor} onLayout={({nativeEvent: {layout}}) => setSize(previous =>
       previous.width === layout.width && previous.height === layout.height ? previous : layout)}>
   <View pointerEvents="none" style={[styles.overlay, width > 0 && height > 0 ? previewBounds : StyleSheet.absoluteFill]}>
     {[preview.wider, preview.visible, preview.pending].map(candidate => candidate &&
-      <PreviewImage key={candidate.id} frame={candidate} visible={preview.visible} wider={preview.wider}
-        target={previewTarget}
-        onLoad={source => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
-          ? promoteFrame(currentPreview, {...candidate, source}) : currentPreview)}
-        onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
-          ? {...currentPreview, pending: undefined} : currentPreview)} />)}
+      <PreviewLayer key={candidate.id} frame={candidate} visible={preview.visible} wider={preview.wider} target={previewTarget}>
+        <Image style={StyleSheet.absoluteFill} source={{uri: 'data:image/jpeg;base64,' + candidate.jpeg}}
+          resizeMode="contain" fadeDuration={0}
+          onLoad={({nativeEvent: {source: loadedSource}}) => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
+            ? promoteFrame(currentPreview, {...candidate, source: loadedSource}) : currentPreview)}
+          onError={() => setPreview(currentPreview => currentPreview.pending?.id === candidate.id
+            ? {...currentPreview, pending: undefined} : currentPreview)} />
+      </PreviewLayer>)}
+    {matrix && [preview.visible, preview.wider].map(candidate => candidate &&
+      <PreviewLayer key={candidate === preview.visible ? 'live' : 'wide'} frame={candidate}
+        visible={preview.visible} wider={preview.wider} target={previewTarget}>
+        <RemoteFilm jpeg={candidate.jpeg} matrix={matrix} width={width} height={height} />
+      </PreviewLayer>)}
   </View>
   {!pairing && <View pointerEvents="none" style={[styles.scanTarget, {width: scanTargetSize, height: scanTargetSize}]} />}
+  {!pairing && onScanFocus && <Pressable accessibilityRole="button" accessibilityLabel="重新對焦"
+    style={StyleSheet.absoluteFill} onPress={onScanFocus} />}
   {!!pairing && !!frame && width > 0 && height > 0 && <View pointerEvents="box-none"
     style={[styles.overlay, previewBounds]}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}><GuideRenderer guides={frame.guides} /></View>
@@ -548,7 +664,10 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
       brightness={edge?.brightness ?? {up: 'dark', down: 'dark', left: 'dark', right: 'dark'}}
       safeTop={Math.max(0, safeTop - (size.height - height) / 2)} onLayout={ignoreLayout}
       scanLines={[]} onAligned={onAligned} />}
-    {focusPoint && <View pointerEvents="none" style={[styles.focusRing, {left: focusPoint.x * width - 24, top: focusPoint.y * height - 24}]} />}
+    {edge?.score !== undefined && <CompositionScoreBadge compact showPending
+      top={Math.max(0, safeTop - (size.height - height) / 2) + 60}
+      score={edge.score === null ? null : {total: edge.score}} />}
+    {focusPoint && <FocusFrame {...focusPoint} width={width} height={height} />}
     {outline && <RemoteOutlineGesture key={outline.variant} outline={outline} width={width} height={height}
       enabled={adjusting && previewReady && canSend}
       onPlacement={({x, y, scale: nextScale}) => send(`placement/${x.toFixed(4)}/${y.toFixed(4)}/${nextScale.toFixed(4)}`)} />}
@@ -560,20 +679,21 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   useLayoutEffect(() => {
     session.publishControls(pairing ? {
       camera, outlineMirrored, ready: controlsReady,
-      busy: sending, autoShutterReady: canSetAutoShutter, adjusting, toggleAdjustment, send,
+      busy: sending || savingPhoto, autoShutterReady: canSetAutoShutter, adjusting, toggleAdjustment, send,
     } : null);
-  }, [session, pairing, camera, outlineMirrored, controlsReady, sending, canSetAutoShutter, adjusting, toggleAdjustment, send]);
+  }, [session, pairing, camera, outlineMirrored, controlsReady, sending, savingPhoto, canSetAutoShutter, adjusting, toggleAdjustment, send]);
 
   useLayoutEffect(() => {
     session.publishPreview(pairing ? <View style={StyleSheet.absoluteFill}>
       <GestureDetector gesture={viewfinderGesture}>{monitor}</GestureDetector>
+      {camera?.burst !== undefined && <RemoteRoll send={send} disabled={!canSend} key={pairing} camera={camera} pairing={pairing} transport={transport} latency={latency.current} />}
       {autoShutterCountdown !== null && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoShutterOverlay]}>
         <Text style={styles.autoShutterCount} accessibilityLiveRegion="polite">{autoShutterCountdown}</Text>
       </View>}
       {(pendingCancel || cancelMessage) && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">
         {pendingCancel ? '取消中…' : cancelMessage}
       </Text>}
-      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && status !== '已連線' && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{status}</Text>}
+      {!pendingCancel && !cancelMessage && autoShutterCountdown === null && (commandError || photoFeedback || displayStatus !== '已連線') && <Text style={[styles.status, styles.remoteStatus]} accessibilityLiveRegion="polite">{connected ? commandError || photoFeedback || displayStatus : displayStatus}</Text>}
     </View> : null);
   });
   useLayoutEffect(() => () => {
@@ -591,7 +711,7 @@ export function RemoteCameraViewer({transport, session, onAligned, safeTop = 0, 
   }, [close, pairing]);
 
   useLayoutEffect(() => session.registerScanner(pairing ? close : () => {
-    setStatus('將 QR code 放入取景框');
+    setStatus('將配對碼放在框內，模糊時退後並點框對焦');
     setVisible(true);
   }), [session, pairing, close]);
 
@@ -625,7 +745,6 @@ const styles = StyleSheet.create({
   scanStatusContent: {alignItems: 'center'},
   monitor: {flex: 1, minHeight: 0, backgroundColor: '#000', overflow: 'hidden', alignItems: 'center', justifyContent: 'center'},
   overlay: {position: 'absolute', overflow: 'hidden'},
-  focusRing: {position: 'absolute', width: 48, height: 48, borderWidth: 2, borderRadius: 8, borderColor: '#ffe49a'},
   scanTarget: {borderColor: '#ffce70', borderRadius: 18, borderWidth: 2},
   autoShutterOverlay: {alignItems: 'center', justifyContent: 'center'},
   autoShutterCount: {color: '#fff', fontSize: 64, fontWeight: '800', textShadowColor: '#000', textShadowRadius: 8},

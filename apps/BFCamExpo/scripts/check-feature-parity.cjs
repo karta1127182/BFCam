@@ -37,11 +37,13 @@ test('live tracking ignores jitter and smooths larger movement', () => {
   const after = smoothSmartSilhouette(before, {...before, x: .7}, .25, 0);
   assert.equal(after.x, .55);
 });
-test('male, female and group categories are populated and excluded from generic people', () => {
+test('male, female and group categories are populated and distinct', () => {
   for (const category of ['男', '女', '多人']) {
     const poses = poseCatalog.filter(item => matchesSilhouetteCategory(item, category));
     assert.ok(poses.length > 0);
-    assert.ok(poses.every(item => !matchesSilhouetteCategory(item, '通用人物')));
+    for (const other of ['男', '女', '多人'].filter(label => label !== category)) {
+      assert.ok(poses.every(item => !matchesSilhouetteCategory(item, other)));
+    }
   }
 });
 

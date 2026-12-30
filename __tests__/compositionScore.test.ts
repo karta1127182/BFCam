@@ -1,3 +1,4 @@
+import {scoreFaceComposition as scoreIOS} from '../apps/BFCamExpo/src/utils/compositionScore';
 import {scoreFaceComposition} from '../src/utils/compositionScore';
 import {getCompositionTemplate} from '../src/templates';
 
@@ -65,4 +66,28 @@ test('small diagonal jitter retains the direction until the dominant axis change
   expect(score(.65, '人物往左一點。').hint).toBe('人物往上一點。');
   expect(score(.61).hint).toBe('人物往上一點。');
   expect(score(.61).total).toBe(score(.61, '人物往左一點。').total);
+});
+
+describe.each([['Android', scoreFaceComposition], ['iOS', scoreIOS]] as const)('%s framing calibration', (_, score) => {
+  const base = getCompositionTemplate('centered');
+  const template = {...base, silhouette: {...base.silhouette, x: .5, y: .57, height: .5}};
+  function evaluate(dx: number, ratio = 1, dy = 0) {
+    const width = Math.sqrt(.07 * ratio);
+    return score([{x: .5 + dx - width / 2, y: .42 + dy - width / 2, width, height: width}], template);
+  }
+  test('requires accurate positioning for automatic capture', () => {
+    expect(evaluate(0)?.total).toBe(100);
+    expect(evaluate(.09)?.total).toBe(80);
+    expect(evaluate(.1)).toMatchObject({total: 78, hint: '人物往左一點。'});
+    expect(evaluate(0, 1, -.1)).toMatchObject({total: 78, hint: '人物往下一點。'});
+    expect(evaluate(-.2)?.total).toBe(56);
+  });
+  test('penalizes scale and guides the largest correction', () => {
+    expect(evaluate(0, .6)?.total).toBe(91);
+    expect(evaluate(0, 1.75)?.total).toBe(86);
+    expect(evaluate(.04, .5)).toMatchObject({total: 79, hint: '再靠近人物一點。'});
+    expect(evaluate(.06, .6)).toMatchObject({total: 78, hint: '人物往左一點。'});
+    expect(evaluate(0, 0)).toBeNull();
+    expect(evaluate(NaN)).toBeNull();
+  });
 });

@@ -1,3 +1,5 @@
+import {OriginalCompareButton} from '../../components/Filters/OriginalCompareButton';
+import {CompareHandle} from '../../components/Filters/CompareHandle';
 import {filterStrengthFor, rememberFilter, rememberStrength} from '../../store/filterLibrary';
 import {FilmLayer} from '../../filters/filmRender';
 import {RetouchLoupe, BrushRing} from '../../components/Filters/RetouchLoupe';
@@ -42,6 +44,7 @@ type Props = {
   sharing: boolean;
   exportProgress: number;
   trialPanel?: React.ReactNode;
+  importedPhoto?: boolean;
   saveLabel: string;
   initialFilterIndex: number;
   initialFilterStrength: number;
@@ -96,7 +99,7 @@ function ReshapeLayerStack({uniforms, screenScale, children}: {screenScale: numb
   </Group></>;
 }
 
-export function EditorScreen({trialPanel, photoId, usedSmartComposition, requirePremiumAccess, path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
+export function EditorScreen({importedPhoto, trialPanel, photoId, usedSmartComposition, requirePremiumAccess, path, previewPath, sourceWidth, sourceHeight, saving, sharing, exportProgress, saveLabel, initialFilterIndex, initialFilterStrength, initialDraft, onCancel, onSave, onShare, onCancelExport}: Props) {
   const insets = useSafeAreaInsets();
   const {width, height} = useWindowDimensions();
   const [section, setSection] = useState<'filters' | 'retouch' | 'adjust' | 'crop' | 'stretch'>('filters');
@@ -113,7 +116,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       return;
     }
     let active = true;
-    void Skia.Data.fromURI(`file://${path}`).then(data => {
+    Skia.Data.fromURI(`file://${path}`).then(data => {
       if (!active) return;
       const decoded = Skia.Image.MakeImageFromEncoded(data);
       if (decoded) setLoadedOriginal({path, image: decoded});
@@ -213,14 +216,16 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
   const availableHeight = height - insets.top - insets.bottom;
   // Reserve room for the first brush slider above the fixed tabs on shorter screens.
   const previewRatio = retouchActive && availableHeight >= 740 ? .43 : .32;
-  const previewMinimum = Math.max(72, Math.min(360, availableHeight * previewRatio));
+  const usableWidth = width - insets.left - insets.right;
+  const splitLayout = usableWidth >= 600 && usableWidth > availableHeight;
+  const previewMinimum = splitLayout ? 0 : Math.max(72, Math.min(360, availableHeight * previewRatio));
   const [previewHeight, setPreviewHeight] = useState(0);
   const sourceCropRect = useMemo(() => image && sourceImageWidth > 0 && sourceImageHeight > 0 ? positionedCropRect(sourceImageWidth, sourceImageHeight, geometry.cropAspect, geometry.rotation, geometry.cropZoom, geometry.cropOffsetX, geometry.cropOffsetY) : null, [geometry.cropAspect, geometry.cropOffsetX, geometry.cropOffsetY, geometry.cropZoom, geometry.rotation, image, sourceImageHeight, sourceImageWidth]);
   const sourceCropWidth = sourceCropRect ? sourceCropRect.endX - sourceCropRect.startX : Math.max(1, width);
   const sourceCropHeight = sourceCropRect ? sourceCropRect.endY - sourceCropRect.startY : Math.max(1, previewHeight);
   const outputHeight = sourceCropRect ? Math.round(geometry.rotation % 180 === 0 ? sourceCropHeight : sourceCropWidth) : undefined;
   const displayedCropAspect = geometry.rotation % 180 === 0 ? sourceCropWidth / sourceCropHeight : sourceCropHeight / sourceCropWidth;
-  const viewportWidth = Math.max(1, width - insets.left - insets.right);
+  const viewportWidth = Math.max(1, splitLayout ? Math.ceil(usableWidth / 2) : usableWidth);
   const cropPreview = fitAspectWithin(Math.max(0, viewportWidth - 8), Math.max(0, previewHeight - 4), displayedCropAspect);
   const previewCanvasWidth = geometry.rotation % 180 === 0 ? cropPreview.width : cropPreview.height;
   const previewCanvasHeight = geometry.rotation % 180 === 0 ? cropPreview.height : cropPreview.width;
@@ -275,7 +280,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     };
   }, [previewMapping, retouchFaces]);
   useEffect(() => () => {
-    [...brushProtection.skin, ...brushProtection.eyes].forEach(path => path.dispose());
+    [...brushProtection.skin, ...brushProtection.eyes].forEach(eyePath => eyePath.dispose());
     brushProtection.brightEyes?.dispose();
     brushProtection.teeth?.dispose();
   }, [brushProtection]);
@@ -318,7 +323,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
         clip: protectedRoundedPath(regionClip(region), protectedEyes),
         opacity,
       }))) : [];
-      protectedEyes.forEach(path => path.dispose());
+      protectedEyes.forEach(eyePath => eyePath.dispose());
       const eyeHighlight = mask && values.brightEyes > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'eyes', mapPoints) : null;
       const toothHighlight = mask && values.teethWhitening > 0 ? makeBrushFeaturePath([{skinMask: mask}], 'teeth', mapPoints) : null;
       return {values: {...values, smoothing: mask?.exclusions.length === 6 ? values.smoothing : 0}, clip, ownedPath, feather, mappedBounds, underEyes, eyeHighlight, toothHighlight, whiteningMatrix: localizedBrightnessMatrix(matrix, values.whitening * .72), rosyMatrix: localizedRosyMatrix(matrix, values.rosy), darkCircleMatrix: darkCircleMatrix(matrix, values.darkCircle), brightEyesMatrix: localizedBrightnessMatrix(matrix, values.brightEyes * .7), teethMatrix: localizedBrightnessMatrix(matrix, values.teethWhitening * .85)};
@@ -394,45 +399,48 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     setEditZoom(1);
     setEditPan({x: 0, y: 0});
   };
+  const draftWarning = useRef(false);
   const hasUnsavedChanges = edit !== initialState || exportQuality !== initialExportQuality || exportMaxDimension !== initialExportMaxDimension || preserveMetadata !== initialPreserveMetadata || includeLocation !== initialIncludeLocation;
   useEffect(() => {
-    if (!hasUnsavedChanges || saving || sharing) return;
-    const timer = setTimeout(() => saveEditorDraft({version: 3, path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, updatedAt: Date.now()}).catch(() => undefined), 350);
+    if (saving || sharing) return;
+    const timer = setTimeout(() => saveEditorDraft({version: 3, path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, updatedAt: Date.now() }).catch(() => {
+      if (!draftWarning.current) Alert.alert('無法保存草稿', '編輯仍保留在畫面，請釋放儲存空間後重試。');
+      draftWarning.current = true;
+    }), 350);
     return () => clearTimeout(timer);
-  }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, preserveMetadata, saving, sharing]);
+  }, [edit, exportMaxDimension, exportQuality, hasUnsavedChanges, includeLocation, path, photoId, usedSmartComposition, preserveMetadata, saving, sharing]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active' && hasUnsavedChanges) void saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
+      if (state !== 'active' && !saving && !sharing && !discardPromptOpen.current) saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
     });
     return () => subscription.remove();
-  }, [path, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, hasUnsavedChanges]);
+  }, [path, photoId, usedSmartComposition, edit, exportQuality, exportMaxDimension, preserveMetadata, includeLocation, saving, sharing]);
   const submittingExport = useRef(false);
   const submitExport = async (operation: 'save' | 'share') => {
-    if (saving || sharing || submittingExport.current || colorDraft || stretchDraft) return;
+    if (saving || sharing || submittingExport.current || discardPromptOpen.current || colorDraft || stretchDraft) return;
     submittingExport.current = true;
     try {
-      await saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()});
+      // Recovery storage can fail independently of Photos or the share sheet.
+      await saveEditorDraft({version:3,path,photoId,usedSmartComposition,edit,exportQuality,exportMaxDimension,preserveMetadata,includeLocation,updatedAt:Date.now()}).catch(() => undefined);
       const options={quality:exportQuality,maxDimension:exportMaxDimension,preserveMetadata,includeLocation};
       (operation === 'save' ? onSave : onShare)(matrix,geometry,retouchSettings,{...options, film});
-    } catch {
-      Alert.alert('無法保存草稿', '編輯仍保留在畫面，請釋放儲存空間後重試。');
     } finally {
       submittingExport.current = false;
     }
   };
   const requestCancel = useCallback(() => {
     if (saving || sharing || submittingExport.current || discardPromptOpen.current) return;
-    if (!hasUnsavedChanges) {
+    if (importedPhoto && !initialDraft && !hasUnsavedChanges) {
       onCancel();
       return;
     }
     discardPromptOpen.current = true;
     const closePrompt = () => {discardPromptOpen.current = false;};
-    Alert.alert('放棄目前修改？', '尚未儲存的修圖內容會消失。', [
+    Alert.alert('照片尚未儲存', importedPhoto ? '離開後，這次編輯的內容會消失。' : '離開後，這張照片和編輯內容都會消失。', [
       {text: '繼續編輯', style: 'cancel', onPress: closePrompt},
-      {text: '放棄修改', style: 'destructive', onPress: () => {closePrompt(); onCancel();}},
+      {text: importedPhoto ? '放棄編輯' : '放棄照片', style: 'destructive', onPress: () => {closePrompt(); onCancel();}},
     ], {onDismiss: closePrompt});
-  }, [hasUnsavedChanges, onCancel, saving, sharing]);
+  }, [hasUnsavedChanges, importedPhoto, initialDraft, onCancel, saving, sharing]);
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {requestCancel(); return true;});
     return () => subscription.remove();
@@ -469,19 +477,19 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       start.pinching = true;
     };
 
-    const applyGeometry = (geometry: PhotoGeometry) => {
+    const applyGeometry = (nextGeometry: PhotoGeometry) => {
       const start = cropGestureStart.current;
-      if (start.latest.cropZoom === geometry.cropZoom &&
-          start.latest.cropOffsetX === geometry.cropOffsetX &&
-          start.latest.cropOffsetY === geometry.cropOffsetY) return;
+      if (start.latest.cropZoom === nextGeometry.cropZoom &&
+          start.latest.cropOffsetX === nextGeometry.cropOffsetX &&
+          start.latest.cropOffsetY === nextGeometry.cropOffsetY) return;
       const original = start.original;
       if (original) {
         start.original = null;
         setUndoStack(stack => appendEditorHistory(stack, original));
         setRedoStack([]);
       }
-      start.latest = geometry;
-      setEdit(current => ({...current, geometry}));
+      start.latest = nextGeometry;
+      setEdit(current => ({...current, geometry: nextGeometry}));
     };
 
     return PanResponder.create({
@@ -542,6 +550,11 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     if (edit.oneTapEnabled) {commit({...edit, oneTapEnabled: false}); return;}
     if (!retouchFaces.length) return;
     commit({...edit, retouchByFace: oneTapRetouchValues(beautyScope), oneTapEnabled: true});
+  };
+  const applyBeautyPreset = (intensity: number) => {
+    if (!retouchFaces.length || !requirePremiumAccess(photoId)) return;
+    commit({...edit, beautyIntensity: intensity, oneTapEnabled: true,
+      retouchByFace: oneTapRetouchValues(beautyScope, selectedFaceIndex, intensity)});
   };
   const changeBeautyScope = (scope: 'all' | 'selected') => {
     setBeautyScope(scope);
@@ -740,7 +753,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     <View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>筆刷大小</Text><Text style={styles.sliderValue}>{brushSizePixels} px</Text></View>
     <View accessibilityRole="adjustable" accessibilityLabel="筆刷大小" accessibilityValue={{min: 1, max: image ? Math.round(sourceImageWidth * .075) : 100, now: brushSizePixels, text: `${brushSizePixels} px`}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => {const next = Math.max(.012, Math.min(.075, activeBrushSize + (event.nativeEvent.actionName === 'increment' ? .005 : -.005))); if (retouchTool === 'heal') setHealBrushSize(next); else setManualBrushSize(next);}} onLayout={event => setBrushSizeBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => {setSizingBrush(true); updateBrushSize(event.nativeEvent.locationX);}}
         onResponderRelease={() => setSizingBrush(false)} onResponderTerminate={() => setSizingBrush(false)} onResponderMove={event => updateBrushSize(event.nativeEvent.locationX)} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${Math.max(0, Math.min(1, brushSizePercent)) * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${Math.max(0, Math.min(1, brushSizePercent)) * 100}%`}]} /></View>
-    <View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>效果強度</Text><Text style={styles.sliderValue}>{Math.round(manualStrength * 100)}%</Text></View>
+    <View style={styles.sliderLabelRow}><Text numberOfLines={1} adjustsFontSizeToFit style={styles.sliderLabel}>{retouchTool === 'smooth' ? '磨皮強度 · 調整後塗抹肌膚' : '效果強度'}</Text><Text style={styles.sliderValue}>{Math.round(manualStrength * 100)}%</Text></View>
     <View accessibilityRole="adjustable" accessibilityLabel="筆刷強度" accessibilityValue={{min: 10, max: 100, now: Math.round(manualStrength * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => setManualStrength(value => Math.max(.1, Math.min(1, value + (event.nativeEvent.actionName === 'increment' ? .1 : -.1))))} onLayout={event => setManualBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => updateManualStrength(event.nativeEvent.locationX)} onResponderMove={event => updateManualStrength(event.nativeEvent.locationX)} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${manualStrength * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${manualStrength * 100}%`}]} /></View>
   </View>;
 
@@ -749,7 +762,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     if (!canAnalyzeFaces) return;
     let active = true;
     setFaceAnalysis('detecting');
-    void detectFaces(`file://${path}`).then(result => {
+    detectFaces(`file://${path}`).then(result => {
       if (!active) return;
       const scaleX = result.width > 0 ? sourceImageWidth / result.width : 1;
       const scaleY = result.height > 0 ? sourceImageHeight / result.height : 1;
@@ -786,56 +799,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
     return () => {active = false;};
   }, [canAnalyzeFaces, path, sourceImageWidth, sourceImageHeight]);
 
-  return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
-    <Modal visible={saving || sharing} transparent animationType="fade" onRequestClose={onCancelExport}><View style={styles.exportBackdrop}><View accessibilityViewIsModal accessibilityLiveRegion="polite" style={styles.exportCard}><ActivityIndicator size="large" color={colors.primary} /><Text accessibilityRole="header" style={styles.exportTitle}>{sharing ? '正在準備分享' : '正在輸出照片'}</Text><Text accessibilityLabel={`輸出進度 ${Math.round(exportProgress * 100)}%`} style={styles.exportProgress}>{Math.round(exportProgress * 100)}%</Text><View accessibilityRole="progressbar" accessibilityValue={{min: 0, max: 100, now: Math.round(exportProgress * 100)}} style={styles.exportTrack}><View style={[styles.exportFill, {width: `${exportProgress * 100}%`}]} /></View><Pressable accessibilityRole="button" accessibilityLabel="取消輸出" onPress={onCancelExport} style={styles.exportCancel}><Text style={styles.buttonText}>取消輸出</Text></Pressable></View></View></Modal>
-    <EditorHeader trialPanel={trialPanel} backLabel="返回相機" saveLabel={saveLabel} saving={saving} sharing={sharing}
-      disabled={!image || !!colorDraft || !!stretchDraft} onBack={requestCancel}
-      onShare={() => {void submitExport('share');}} onSave={() => {void submitExport('save');}} />
-    <Modal visible={showMore || showExportSettings} transparent animationType="fade" onRequestClose={showExportSettings ? () => setShowExportSettings(false) : closeMore}>
-      <View style={[styles.modalBackdrop, {paddingBottom: insets.bottom + 16}]}>
-        <Pressable accessible={false} onPress={showExportSettings ? () => setShowExportSettings(false) : closeMore} style={StyleSheet.absoluteFill} />
-        {showExportSettings ? (
-        <View accessibilityViewIsModal style={[styles.moreMenu, {maxHeight: '85%'}]}>
-          <Text accessibilityRole="header" style={styles.moreMenuTitle}>輸出設定</Text>
-          <ScrollView contentContainerStyle={{gap: 8}} keyboardShouldPersistTaps="handled">
-      <Text style={styles.cropGroupLabel}>輸出品質</Text>
-      {([85, 95, 100] as ExportOptions['quality'][]).map(quality => <View key={quality}>{button(quality === 85 ? '省空間' : quality === 95 ? '高品質' : '最高品質', () => setExportQuality(quality), exportQuality === quality)}</View>)}
-      <Text style={styles.cropGroupLabel}>輸出尺寸</Text>
-      {([2048, 4096, null] as ExportOptions['maxDimension'][]).map(dimension => <View key={dimension ?? 'original'}>{button(dimension ? `長邊 ${dimension}px` : '原始尺寸', () => setExportMaxDimension(dimension), exportMaxDimension === dimension)}</View>)}
-      <Text style={styles.cropGroupLabel}>儲存位置</Text>
-      <View accessibilityRole="text" accessibilityLabel={saveLabel === '另存副本' ? '另存副本，保留原始照片' : '儲存到 BFCam 相簿'} style={[styles.metadataToggle, styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>{saveLabel === '另存副本' ? '另存副本' : 'BFCam 相簿'}</Text><Text style={styles.metadataDescription}>{saveLabel === '另存副本' ? '保留相簿中的原始照片，不會覆蓋' : '建立一張新的完成照片'}</Text></View><Text style={styles.metadataState}>安全儲存</Text></View>
-      <Text style={styles.cropGroupLabel}>照片資訊</Text>
-      <Pressable accessibilityRole="switch" accessibilityLabel="保留拍攝資訊" accessibilityHint="保留相機型號、拍攝時間與曝光參數" accessibilityState={{checked: preserveMetadata}} onPress={() => {setPreserveMetadata(value => !value); if (preserveMetadata) setIncludeLocation(false);}} style={[styles.metadataToggle, preserveMetadata && styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>保留拍攝資訊</Text><Text style={styles.metadataDescription}>相機型號、拍攝時間與曝光參數</Text></View><Text style={styles.metadataState}>{preserveMetadata ? '保留' : '移除'}</Text></Pressable>{preserveMetadata ? <Pressable accessibilityRole="switch" accessibilityLabel="包含拍攝位置" accessibilityHint="開啟後分享照片可能暴露 GPS 位置" accessibilityState={{checked: includeLocation}} onPress={() => setIncludeLocation(value => !value)} style={[styles.metadataToggle, includeLocation && styles.metadataToggleWarning]}><View><Text style={styles.metadataTitle}>包含拍攝位置</Text><Text style={styles.metadataDescription}>分享照片時可能暴露 GPS 位置</Text></View><Text style={styles.metadataState}>{includeLocation ? '包含' : '移除'}</Text></Pressable> : null}
-          </ScrollView>
-          <Pressable accessibilityRole="button" onPress={() => setShowExportSettings(false)} style={styles.moreMenuCancel}>
-            <Text style={styles.buttonText}>完成</Text>
-          </Pressable>
-        </View>
-        ) : (
-        <View accessibilityViewIsModal style={styles.moreMenu}>
-          <Text accessibilityRole="header" style={styles.moreMenuTitle}>{confirmingReset ? '重設所有編輯？' : '更多操作'}</Text>
-          {!confirmingReset && <Pressable accessibilityRole="button" style={styles.moreMenuCancel} onPress={() => {
-            closeMore();
-            setShowExportSettings(true);
-          }}><Text style={styles.buttonText}>輸出設定</Text></Pressable>}
-          {confirmingReset && <Text style={styles.buttonText}>濾鏡、修容、調整與裁切都會回到初始狀態。</Text>}
-          <Pressable accessibilityRole="button" style={styles.moreMenuDanger} onPress={() => {
-            if (!confirmingReset) {
-              setConfirmingReset(true);
-              return;
-            }
-            commit(initialState);
-            closeMore();
-          }}>
-            <Text style={styles.moreMenuDangerText}>{confirmingReset ? '重設' : '重設所有編輯'}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={closeMore} style={styles.moreMenuCancel}>
-            <Text style={styles.buttonText}>取消</Text>
-          </Pressable>
-        </View>
-        )}
-      </View>
-    </Modal>
+  const previewPane = <>
     <View style={[styles.preview, {minHeight: previewMinimum}]} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
     <View style={[styles.cropPreview, {width: cropPreview.width, height: cropPreview.height}]}>
     <Canvas ref={photoCanvas} style={StyleSheet.absoluteFill}>
@@ -901,7 +865,8 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
             </Group>
           </Group>
         </Group>
-        <Line p1={{x: splitViewportX, y: 0}} p2={{x: splitViewportX, y: cropPreview.height}} strokeWidth={2} color="#FFF0CF" />
+        <Line p1={{x: splitViewportX, y: 0}} p2={{x: splitViewportX, y: cropPreview.height}} strokeWidth={3.5} color="rgba(0,0,0,.62)" />
+        <Line p1={{x: splitViewportX, y: 0}} p2={{x: splitViewportX, y: cropPreview.height}} strokeWidth={2} color={colors.primarySoft} />
       </>}
       {toolsExpanded && section === 'crop' && <>
         <Line p1={{x: cropPreview.width / 3, y: 0}} p2={{x: cropPreview.width / 3, y: cropPreview.height}} strokeWidth={1} color="rgba(255,255,255,.48)" />
@@ -917,12 +882,16 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       onPreview={setStretchDraft} onCommit={commitStretch} />}
     {toolsExpanded && section === 'crop' && <View accessibilityRole="adjustable" accessibilityLabel="裁切取景，單指拖曳位置，雙指縮放" style={styles.cropGestureOverlay} {...cropGesture.panHandlers}><View style={[styles.cropCorner, styles.cropCornerTopLeft]} /><View style={[styles.cropCorner, styles.cropCornerTopRight]} /><View style={[styles.cropCorner, styles.cropCornerBottomLeft]} /><View style={[styles.cropCorner, styles.cropCornerBottomRight]} /><View pointerEvents="none" style={styles.cropGestureHint}><Text style={styles.cropGestureHintText}>拖曳移動 · 雙指縮放</Text></View></View>}
     {!stretchToolOpen && (!toolsExpanded || section !== 'crop') && <View accessibilityRole="adjustable" accessibilityLabel={retouchActive ? '手動修容畫布，單指使用工具，雙指縮放與移動' : '雙指縮放與移動'} accessibilityValue={{min: 100, max: Math.round(maxEditZoom * 100), now: Math.round(editZoom * 100), text: `${editZoom.toFixed(1)} 倍`}} accessibilityActions={[{name: 'increment', label: '放大'}, {name: 'decrement', label: '縮小'}]} onAccessibilityAction={event => setEditZoom(current => clampEditorZoom(current + (event.nativeEvent.actionName === 'increment' ? .5 : -.5), maxEditZoom))} style={StyleSheet.absoluteFill} {...healGesture.panHandlers} />}
+    {image && splitCompare && !comparing && !retouchActive && !stretchToolOpen &&
+      !(toolsExpanded && section === 'crop') &&
+      <CompareHandle width={cropPreview.width} height={cropPreview.height}
+        position={splitPosition} onPosition={setSplitPosition} />}
     </View>
     {showCursor && brushCursor && <RetouchLoupe canvas={photoCanvas} point={brushCursor}
       photo={cropPreview} viewport={{width: viewportWidth, height: previewHeight}}
       radius={cursorRadius} color={cursorColor} />}
     </View>
-    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={previewStrength}
+    {(!retouchActive || splitCompare) && <CompareRow name={filters[filterIndex].name} strength={filterIndex === 0 ? 1 : previewStrength}
       enabled={splitCompare} position={splitPosition} onToggle={() => setSplitCompare(value => !value)}
       onPosition={setSplitPosition} />}
     <View style={styles.compareRow}>
@@ -934,7 +903,7 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
           <Redo2 size={18} color={colors.text} />
         </Pressable>
       </View>
-      <Pressable accessibilityRole="button" onAccessibilityTap={() => setComparing(value => !value)} onPressIn={() => setComparing(true)} onPressOut={() => setComparing(false)} style={styles.compare}><Text numberOfLines={1} adjustsFontSizeToFit style={styles.buttonText}>按住比較原圖</Text></Pressable>
+      <OriginalCompareButton comparing={comparing} onChange={setComparing} />
       <Pressable accessibilityRole="button" accessibilityLabel="更多編輯操作" onPress={() => {setShowMore(true); setEditorToolLabel('更多編輯操作');}} style={styles.headerIcon}>
         <Ellipsis size={19} color={colors.text} />
       </Pressable>
@@ -944,7 +913,9 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
         {toolsExpanded ? <ChevronDown size={20} color={colors.text} /> : <ChevronUp size={20} color={colors.text} />}
       </Pressable>
     </View>
-    {toolsExpanded && <ScrollView key={section} style={styles.toolPanel}
+  </>;
+  const toolPane = <>
+    {toolsExpanded && <ScrollView key={section} style={splitLayout ? styles.sidePanel : styles.toolPanel}
       keyboardShouldPersistTaps="handled" nestedScrollEnabled>
     {section === 'filters' ? <View>
       <View style={styles.filterHeader}>
@@ -1016,6 +987,10 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       )}
       {retouchSettingsOpen && <View style={styles.retouchToolsContent}>
         {manualToolPanel}
+        <View style={styles.healActions}>{[.6, 1, 1.2].map(value => button(
+          value === .6 ? '輕柔美顏' : value === 1 ? '自然美顏' : '明亮美顏',
+          () => applyBeautyPreset(value), edit.oneTapEnabled && edit.beautyIntensity === value, faceAnalysis !== 'ready',
+        ))}</View>
         {retouchFaces.length > 1 && <View style={styles.beautyScopeRow}><Text style={styles.sliderLabel}>美顏範圍</Text><View style={styles.healActions}>{button('全部人臉', () => changeBeautyScope('all'), beautyScope === 'all')}{button(`目前：臉 ${selectedFaceIndex + 1}`, () => changeBeautyScope('selected'), beautyScope === 'selected')}</View></View>}
         <View style={styles.retouchSlider}><View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>自然程度</Text><Text style={styles.sliderValue}>{Math.round(edit.beautyIntensity * 100)}%</Text></View><View accessibilityRole="adjustable" accessibilityLabel="一鍵美顏自然程度" accessibilityValue={{min: 0, max: 150, now: Math.round(edit.beautyIntensity * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => {const intensity = Math.max(0, Math.min(1.5, edit.beautyIntensity + (event.nativeEvent.actionName === 'increment' ? .1 : -.1))); commit({...edit, beautyIntensity: intensity, retouchByFace: edit.oneTapEnabled ? oneTapRetouchValues(beautyScope, selectedFaceIndex, intensity) : edit.retouchByFace});}} onLayout={event => setBeautyBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => beginBeautyIntensity(event.nativeEvent.locationX)} onResponderMove={event => updateBeautyIntensity(event.nativeEvent.locationX)} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${edit.beautyIntensity / 1.5 * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${edit.beautyIntensity / 1.5 * 100}%`}]} /></View></View>
         <View style={styles.retouchSlider}><View style={styles.sliderLabelRow}><Text style={styles.sliderLabel}>筆刷羽化</Text><Text style={styles.sliderValue}>{Math.round(edit.feather * 100)}%</Text></View><View accessibilityRole="adjustable" accessibilityLabel="筆刷羽化" accessibilityValue={{min: 0, max: 100, now: Math.round(edit.feather * 100)}} accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]} onAccessibilityAction={event => commit({...edit, feather: Math.max(0, Math.min(1, edit.feather + (event.nativeEvent.actionName === 'increment' ? .05 : -.05)))})} onLayout={event => setFeatherBarWidth(Math.max(1, event.nativeEvent.layout.width))} onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={event => {setUndoStack(stack => appendEditorHistory(stack, edit)); setRedoStack([]); setEdit(current => ({...current, feather: Math.max(0, Math.min(1, event.nativeEvent.locationX / featherBarWidth))}));}} onResponderMove={event => setEdit(current => ({...current, feather: Math.max(0, Math.min(1, event.nativeEvent.locationX / featherBarWidth))}))} style={styles.strengthBar}><View pointerEvents="none" style={[styles.strengthFill, {width: `${edit.feather * 100}%`}]} /><View pointerEvents="none" style={[styles.strengthThumb, {left: `${edit.feather * 100}%`}]} /></View></View>
@@ -1162,10 +1137,68 @@ export function EditorScreen({trialPanel, photoId, usedSmartComposition, require
       {editorTab('裁切', Crop, () => {setSection('crop'); setToolsExpanded(true);}, section === 'crop', true)}
       {editorTab('拉長', ArrowUpDown, openStretch, section === 'stretch', true)}
     </View>
+  </>;
+
+  return <View style={[styles.container, {paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right}]}>
+    <Modal visible={saving || sharing} transparent animationType="fade" onRequestClose={onCancelExport}><View style={styles.exportBackdrop}><View accessibilityViewIsModal accessibilityLiveRegion="polite" style={styles.exportCard}><ActivityIndicator size="large" color={colors.primary} /><Text accessibilityRole="header" style={styles.exportTitle}>{sharing ? '正在準備分享' : '正在輸出照片'}</Text><Text accessibilityLabel={`輸出進度 ${Math.round(exportProgress * 100)}%`} style={styles.exportProgress}>{Math.round(exportProgress * 100)}%</Text><View accessibilityRole="progressbar" accessibilityValue={{min: 0, max: 100, now: Math.round(exportProgress * 100)}} style={styles.exportTrack}><View style={[styles.exportFill, {width: `${exportProgress * 100}%`}]} /></View><Pressable accessibilityRole="button" accessibilityLabel="取消輸出" onPress={onCancelExport} style={styles.exportCancel}><Text style={styles.buttonText}>取消輸出</Text></Pressable></View></View></Modal>
+    <EditorHeader trialPanel={trialPanel} backLabel="返回相機" saveLabel={saveLabel} saving={saving} sharing={sharing}
+      disabled={!image || !!colorDraft || !!stretchDraft} onBack={requestCancel}
+      onShare={() => {submitExport('share');}} onSave={() => {submitExport('save');}} />
+    <Modal visible={showMore || showExportSettings} transparent animationType="fade" onRequestClose={showExportSettings ? () => setShowExportSettings(false) : closeMore}>
+      <View style={[styles.modalBackdrop, {paddingBottom: insets.bottom + 16}]}>
+        <Pressable accessible={false} onPress={showExportSettings ? () => setShowExportSettings(false) : closeMore} style={StyleSheet.absoluteFill} />
+        {showExportSettings ? (
+        <View accessibilityViewIsModal style={[styles.moreMenu, styles.moreMenuLimit]}>
+          <Text accessibilityRole="header" style={styles.moreMenuTitle}>輸出設定</Text>
+          <ScrollView contentContainerStyle={styles.moreMenuContent} keyboardShouldPersistTaps="handled">
+      <Text style={styles.cropGroupLabel}>輸出品質</Text>
+      {([85, 95, 100] as ExportOptions['quality'][]).map(quality => <View key={quality}>{button(quality === 85 ? '省空間' : quality === 95 ? '高品質' : '最高品質', () => setExportQuality(quality), exportQuality === quality)}</View>)}
+      <Text style={styles.cropGroupLabel}>輸出尺寸</Text>
+      {([2048, 4096, null] as ExportOptions['maxDimension'][]).map(dimension => <View key={dimension ?? 'original'}>{button(dimension ? `長邊 ${dimension}px` : '原始尺寸', () => setExportMaxDimension(dimension), exportMaxDimension === dimension)}</View>)}
+      <Text style={styles.cropGroupLabel}>儲存位置</Text>
+      <View accessibilityRole="text" accessibilityLabel={saveLabel === '另存副本' ? '另存副本，保留原始照片' : '儲存到 BFCam 相簿'} style={[styles.metadataToggle, styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>{saveLabel === '另存副本' ? '另存副本' : 'BFCam 相簿'}</Text><Text style={styles.metadataDescription}>{saveLabel === '另存副本' ? '保留相簿中的原始照片，不會覆蓋' : '建立一張新的完成照片'}</Text></View><Text style={styles.metadataState}>安全儲存</Text></View>
+      <Text style={styles.cropGroupLabel}>照片資訊</Text>
+      <Pressable accessibilityRole="switch" accessibilityLabel="保留拍攝資訊" accessibilityHint="保留相機型號、拍攝時間與曝光參數" accessibilityState={{checked: preserveMetadata}} onPress={() => {setPreserveMetadata(value => !value); if (preserveMetadata) setIncludeLocation(false);}} style={[styles.metadataToggle, preserveMetadata && styles.metadataToggleActive]}><View><Text style={styles.metadataTitle}>保留拍攝資訊</Text><Text style={styles.metadataDescription}>相機型號、拍攝時間與曝光參數</Text></View><Text style={styles.metadataState}>{preserveMetadata ? '保留' : '移除'}</Text></Pressable>{preserveMetadata ? <Pressable accessibilityRole="switch" accessibilityLabel="包含拍攝位置" accessibilityHint="開啟後分享照片可能暴露 GPS 位置" accessibilityState={{checked: includeLocation}} onPress={() => setIncludeLocation(value => !value)} style={[styles.metadataToggle, includeLocation && styles.metadataToggleWarning]}><View><Text style={styles.metadataTitle}>包含拍攝位置</Text><Text style={styles.metadataDescription}>分享照片時可能暴露 GPS 位置</Text></View><Text style={styles.metadataState}>{includeLocation ? '包含' : '移除'}</Text></Pressable> : null}
+          </ScrollView>
+          <Pressable accessibilityRole="button" onPress={() => setShowExportSettings(false)} style={styles.moreMenuCancel}>
+            <Text style={styles.buttonText}>完成</Text>
+          </Pressable>
+        </View>
+        ) : (
+        <View accessibilityViewIsModal style={styles.moreMenu}>
+          <Text accessibilityRole="header" style={styles.moreMenuTitle}>{confirmingReset ? '重設所有編輯？' : '更多操作'}</Text>
+          {!confirmingReset && <Pressable accessibilityRole="button" style={styles.moreMenuCancel} onPress={() => {
+            closeMore();
+            setShowExportSettings(true);
+          }}><Text style={styles.buttonText}>輸出設定</Text></Pressable>}
+          {confirmingReset && <Text style={styles.buttonText}>濾鏡、修容、調整與裁切都會回到初始狀態。</Text>}
+          <Pressable accessibilityRole="button" style={styles.moreMenuDanger} onPress={() => {
+            if (!confirmingReset) {
+              setConfirmingReset(true);
+              return;
+            }
+            commit(initialState);
+            closeMore();
+          }}>
+            <Text style={styles.moreMenuDangerText}>{confirmingReset ? '重設' : '重設所有編輯'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={closeMore} style={styles.moreMenuCancel}>
+            <Text style={styles.buttonText}>取消</Text>
+          </Pressable>
+        </View>
+        )}
+      </View>
+    </Modal>
+    {splitLayout ? <View style={styles.columns}>
+      <View style={{width: viewportWidth, paddingBottom: insets.bottom}}>{previewPane}</View>
+      <View style={styles.sidePanel}>{toolPane}</View>
+    </View> : <>{previewPane}{toolPane}</>}
   </View>;
 }
 
 const styles = StyleSheet.create({
+  moreMenuLimit: {maxHeight: '85%'},
+  moreMenuContent: {gap: 8},
   container: {flex: 1, backgroundColor: colors.background},
   preview: {flex: 1, minHeight: 100, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background},
   cropPreview: {overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderRadius: radii.large, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: '#000', shadowColor: '#000', shadowOpacity: .5, shadowRadius: 18, elevation: 9},
@@ -1184,7 +1217,6 @@ const styles = StyleSheet.create({
   selected: {backgroundColor: colors.primaryMuted, borderColor: colors.primary},
   disabled: {opacity: .4},
   compareRow: {minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-  compare: {minWidth: 44, minHeight: 44, flexShrink: 1, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: radii.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
   filterHeader: {flexDirection: 'row', alignItems: 'center', paddingRight: 8},
   filterCategoryScroll: {flex: 1},
   filterStrengthButton: {minWidth: 44, minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
@@ -1241,7 +1273,7 @@ const styles = StyleSheet.create({
   healActions: {flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 3},
   sliderLabelRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   sliderValueActions: {flexDirection: 'row', alignItems: 'center', gap: 9},
-  sliderLabel: {color: '#E8ECEF', fontSize: 12, fontWeight: '600'},
+  sliderLabel: {flexShrink: 1, color: '#E8ECEF', fontSize: 12, fontWeight: '600'},
   sliderValue: {color: '#FFF0CF', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums']},
   sliderReset: {minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8},
   sliderResetText: {color: colors.primarySoft, fontSize: 13, fontWeight: '700'},
@@ -1249,17 +1281,19 @@ const styles = StyleSheet.create({
   retouchWarning: {color: '#E8A0A0', fontSize: 11, lineHeight: 16, paddingHorizontal: 16},
   adjustmentName: {flexShrink: 1, color: '#fff0cf', fontWeight: '700'},
   editorToolCaption: {color: colors.primarySoft, textAlign: 'center', fontSize: 12, paddingVertical: 3},
-  bottomTabs: {gap: 4, flexShrink: 0, paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: 'rgba(215,185,120,0.14)', backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 16, elevation: 18},
+  bottomTabs: {gap: 4, flexShrink: 0, paddingTop: 8, paddingHorizontal: 8, flexDirection: 'row', borderTopWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface, borderTopLeftRadius: radii.large, borderTopRightRadius: radii.large, shadowColor: '#000', shadowOpacity: .45, shadowRadius: 16, elevation: 18},
   toolsToggle: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center'},
+  columns: {flex: 1, flexDirection: 'row'},
+  sidePanel: {flex: 1, minHeight: 0, backgroundColor: colors.surface},
   toolPanel: {flexGrow: 0, flexShrink: 1, backgroundColor: colors.surface},
   adjustedValue: {fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.primarySoft, lineHeight: 21},
   adjustedDot: {position: 'absolute', top: 5, right: 5, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.primary},
   activeTab: {backgroundColor: colors.primaryMuted},
   toolPressed: {opacity: 0.65},
-  editorTab: {borderRadius: 12, flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
+  editorTab: {borderRadius: 16, flexGrow: 1, flexBasis: 44, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3},
   editorTabLabel: {maxWidth: '100%', color: colors.textSecondary, fontSize: 12, fontWeight: '500'},
-  editorTabLabelActive: {color: '#FFF0CF', fontWeight: '700'},
-  editorIndicator: {position: 'absolute', bottom: 0, width: 20, height: 2, borderRadius: 2, backgroundColor: '#D7B978'},
+  editorTabLabelActive: {color: colors.primarySoft, fontWeight: '700'},
+  editorIndicator: {position: 'absolute', bottom: 0, width: 26, height: 3, borderRadius: 2, backgroundColor: colors.primary},
   modalBackdrop: {flex: 1, justifyContent: 'flex-end', padding: 18, backgroundColor: 'rgba(0,0,0,.58)'},
   moreMenu: {gap: 10, padding: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface},
   moreMenuTitle: {color: colors.text, fontSize: 16, fontWeight: '800'},

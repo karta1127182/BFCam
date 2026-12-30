@@ -8,7 +8,7 @@ import {colors, radii} from '../../theme';
 type Props = {
   alignmentStatus?: AlignmentStatus;
   onHeightChange?: (height: number) => void;
-  score: CompositionScore | null; showPending?: boolean; top?: number};
+  score: Pick<CompositionScore, 'total'> | null; showPending?: boolean; top?: number};
 
 export function CompositionScoreBadge({alignmentStatus, onHeightChange, score, showPending, top}: Props) {
   const value = score?.total;

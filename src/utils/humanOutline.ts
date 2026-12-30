@@ -1,4 +1,4 @@
-import {referencePoses} from '../silhouettes/referencePoses';
+import {referencePoses, retiredPoseIds} from '../silhouettes/referencePoses';
 import type {ImageLabel, NormalizedPose, PoseLandmarkName} from './poseDetection';
 
 export type HumanPosture = 'standing' | 'sitting' | 'unknown';
@@ -48,7 +48,7 @@ export function chooseHumanOutline(input: {
   const female = input.labels.some(label => /^(woman|female|girl)$/i.test(label.text) && label.confidence >= .85);
   const subject = male !== female ? (male ? 'male' : 'female') : null;
   const candidates = referencePoses.filter(item => {
-    if (item.guide) return false;
+    if (item.guide || retiredPoseIds.has(item.id)) return false;
     if (input.personCount > 1) return item.subject === 'couple';
     if (item.subject === 'couple' || item.mirrorSelfie || item.id.includes('selfie')) return false;
     if (subject && item.subject !== subject) return false;

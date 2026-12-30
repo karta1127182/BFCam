@@ -1,3 +1,5 @@
+import {shutterLabel} from './shutterLabel';
+import {PoseZoom} from '../CameraControls/PoseZoom';
 import React from 'react';
 import {ScrollView, StyleSheet} from 'react-native';
 import type {SmartPoseGuide} from '../../hooks/useSmartPoseGuide';
@@ -5,7 +7,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import {colors, radii} from '../../theme';
 import type {SilhouetteDefinition} from '../../types/composition';
 import type {PoseMode, PoseStyle} from '../../utils/smartPoseRecommendation';
-import {PoseDrawing} from '../Silhouette/Silhouette';
+import {PoseThumbnail} from '../Silhouette/PoseThumbnail';
 
 const stylesList: readonly (readonly [PoseStyle, string])[] = [
   ['any', '不限風格'], ['masculine', '男生風格'], ['feminine', '女生風格'],
@@ -62,9 +64,9 @@ export function SmartPoseGuidePanel({guide, onSelect, onBrowse}: {
           {guide.choices.map(choice => <Pressable key={choice.id} accessibilityRole="button" accessibilityLabel={choice.label}
             onPress={() => onSelect(choice.id, choice.mirror)} style={styles.card}>
             <View style={[styles.artwork, choice.mirror && styles.mirrored]}>
-              <PoseDrawing variant={choice.id} />
+              <PoseThumbnail variant={choice.id} />
             </View>
-            <Text style={styles.text}>{choice.label}</Text>
+            <Text style={styles.text}>{choice.label}<PoseZoom id={choice.id} />{'\n'}{shutterLabel(choice.id)}</Text>
             <Text style={styles.detail}>{choice.reason}</Text>
           </Pressable>)}
         </ScrollView>

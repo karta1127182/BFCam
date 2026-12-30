@@ -69,10 +69,23 @@ export type FramingAlignment = Alignment | {direction: 'closer' | 'farther'; str
 
 // The framing score describes the subject's movement. Panning the phone
 // produces the opposite motion in the viewfinder.
+// Presentation only. A matching face size alone cannot confirm smart composition.
+export function poseDistanceAlignment(distance?: import('../hooks/usePoseDistance').Distance, smart = false): FramingAlignment | null {
+  if (distance === 'closer') return {direction: 'closer', strength: .8};
+  if (distance === 'back') return {direction: 'farther', strength: .8};
+  if (distance === 'good' && !smart) return {direction: 'aligned', strength: 0};
+  return null;
+}
+
+export function withoutDistanceHint(hint: string) {
+  const direction = alignmentFromFramingHint(hint)?.direction;
+  return direction === 'closer' || direction === 'farther' || hint === '距離剛好' ? '' : hint;
+}
+
 export function alignmentFromFramingHint(hint?: string): FramingAlignment | null {
   if (hint === '構圖穩定，可以拍攝。') return {direction: 'aligned', strength: 0};
-  if (hint === '再靠近人物一點。') return {direction: 'closer', strength: .8};
-  if (hint === '稍微拉遠一點。') return {direction: 'farther', strength: .8};
+  if (hint === '再靠近人物一點。' || hint === '靠近一點') return {direction: 'closer', strength: .8};
+  if (hint === '稍微拉遠一點。' || hint === '退後一點') return {direction: 'farther', strength: .8};
   const directions = [
     ['人物往右', 'left'], ['人物往左', 'right'], ['人物往下', 'up'], ['人物往上', 'down'],
   ] as const;

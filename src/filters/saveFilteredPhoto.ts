@@ -3,12 +3,12 @@ import {perspectiveMatrix} from '../utils/perspective';
 import {mapSkinMask} from './skinMask';
 import {renderVerticalStretch} from './verticalStretch';
 import {clipBrushToFeature, drawWithSkinFeather, makeBrushFeaturePath, makeBrushProtectionPaths, makeEyeProtectionPaths, makeSkinMaskPath, protectBrushPath, protectedRoundedPath} from './skinMaskPath';
-import {ClipOp, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage} from '@shopify/react-native-skia';
+import {AlphaType, ColorType, ClipOp, FilterMode, ImageFormat, MipmapMode, Skia, type SkImage} from '@shopify/react-native-skia';
 import {Images} from 'react-native-nitro-image';
 import type {Photo} from 'react-native-vision-camera';
 import {darkCircleMatrix, orientedCropRect, localizedBrightnessMatrix, localizedRosyMatrix, outputDimensions, straightenCoverScale, type FaceRegion, type PhotoGeometry, type RetouchSettings} from './index';
 import {makeFaceReshapeLayers} from './faceReshape';
-import {isSkinBrush, addBrushDabs, clipRetouchRegion, darkCircleLayers, BRUSH_FEATHER_LAYERS, healBlendLayers, smoothingBlurRadius} from './manualRetouch';
+import {isSkinBrush, addBrushDabs, clipRetouchRegion, darkCircleLayers, BRUSH_FEATHER_LAYERS, featherLayerOpacity, healBlendLayers, smoothingBlurRadius} from './manualRetouch';
 import {automaticSmoothingParameters, makeSkinSmoothingShader} from './skinSmoothing';
 
 export async function saveFilteredPhoto(photo: Photo, matrix: number[]) {
@@ -41,6 +41,10 @@ export async function saveFilteredPhoto(photo: Photo, matrix: number[]) {
 }
 
 export type PhotoExportOptions = {
+  preserveMetadata?: boolean;
+  includeLocation?: boolean;
+  checkpoint?: (progress: number) => Promise<void>;
+  remoteFilmOnly?: boolean;
   film?: import('./film').Film;
   quality: 85 | 95 | 100;
   maxDimension: 2048 | 4096 | null;
@@ -66,10 +70,39 @@ function resizeForExport(image: SkImage, maxDimension: PhotoExportOptions['maxDi
   }
 }
 
+// Remote captures have already been normalized to upright JPEGs by CameraScreen.
+// Avoid the editor's two full-resolution PNG round trips for a film-only export.
+async function renderRemoteFilm(path: string, film: import('./film').Film, quality: number) {
+  const data = await Skia.Data.fromURI(path.startsWith('file://') ? path : `file://${path}`);
+  try {
+    const image = Skia.Image.MakeImageFromEncoded(data);
+    if (!image) return;
+    try {
+      const width = image.width(), height = image.height();
+      const output = renderFilm(image, film);
+      try {
+        const pixels = output.readPixels(0, 0, {
+          width, height, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Opaque,
+        });
+        if (!(pixels instanceof Uint8Array) || pixels.byteOffset !== 0 ||
+            pixels.buffer.byteLength !== width * height * 4 || !(pixels.buffer instanceof ArrayBuffer)) return;
+        const result = await Images.loadFromRawPixelDataAsync({buffer: pixels.buffer, width, height, pixelFormat: 'RGBA'});
+        try { return await result.saveToTemporaryFileAsync('jpg', quality); }
+        finally { result.dispose(); }
+      } finally { output.dispose(); }
+    } finally { image.dispose(); }
+  } finally { data.dispose(); }
+}
+
 export async function saveEditedPhoto(sourcePath: string, matrix: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: PhotoExportOptions) {
+  if (options.remoteFilmOnly && options.film) {
+    const path = await renderRemoteFilm(sourcePath, options.film, options.quality).catch(() => undefined);
+    if (path) return path;
+  }
   const source = await Images.loadFromFileAsync(sourcePath);
   const owned: Array<typeof source> = [];
   try {
+    await options.checkpoint?.(.1);
     let transformed = source;
     let faces = retouch.faces.map(face => ({...face, region: {...face.region}, eyes: face.eyes.map(region => ({...region})), nose: face.nose ? {...face.nose} : undefined, mouth: face.mouth ? {...face.mouth} : undefined, skinMask: mapSkinMask(face.skinMask, point => ({...point})), underEyes: face.underEyes.map(region => ({...region}))}));
     let healSpots = retouch.healSpots.map(spot => ({...spot}));
@@ -103,8 +136,9 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
     }
     // Keep pixels outside the final crop available to heal, smoothing and reshape.
     const crop = orientedCropRect(source.width, source.height, geometry);
-    const encoded = await transformed.toEncodedImageDataAsync('png');
-    const data = Skia.Data.fromBytes(new Uint8Array(encoded.buffer));
+    await options.checkpoint?.(.25);
+    const inputPng = await transformed.toEncodedImageDataAsync('png');
+    const data = Skia.Data.fromBytes(new Uint8Array(inputPng.buffer));
     const image = Skia.Image.MakeImageFromEncoded(data);
     try {
       if (!image) throw new Error('無法解碼照片');
@@ -234,12 +268,12 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
             : stroke.tool === 'teethWhitening' ? makeBrushFeaturePath(faces, 'teeth') : null;
           try {
             strokePaint.setColorFilter(strokeColorFilter); if (strokeSmoothing) strokePaint.setShader(strokeSmoothing);
-            for (const layer of BRUSH_FEATHER_LAYERS) {
+            for (const [layerIndex, layer] of BRUSH_FEATHER_LAYERS.entries()) {
               let strokePath = Skia.Path.Make();
               try {
                 addBrushDabs(strokePath, stroke.points, stroke.radius * layer.radius);
                 strokePath = clipBrushToFeature(protectBrushPath(strokePath, protectedAreas), feature);
-                strokePaint.setAlphaf((strokeSmoothing ? 1 : Math.min(.78, stroke.strength * .78)) * layer.opacity);
+                strokePaint.setAlphaf((strokeSmoothing ? 1 : Math.min(.78, stroke.strength * .78)) * featherLayerOpacity(layer.opacity, layerIndex, BRUSH_FEATHER_LAYERS.length, retouch.feather ?? 1));
                 canvas.save();
                 canvas.clipPath(strokePath, ClipOp.Intersect, true);
                 if (strokeSmoothing) canvas.drawRect(Skia.XYWHRect(0, 0, regionWidth, regionHeight), strokePaint);
@@ -255,7 +289,7 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           const healColorFilter = Skia.ColorFilter.MakeMatrix(matrix);
           try {
             healPaint.setColorFilter(healColorFilter);
-            for (const layer of healBlendLayers(1, spot.strength)) {
+            for (const layer of healBlendLayers(retouch.feather ?? 1, spot.strength)) {
               const radius = spot.radius * layer.radius;
               healPaint.setAlphaf(layer.opacity);
               canvas.save();
@@ -329,6 +363,7 @@ export async function saveEditedPhoto(sourcePath: string, matrix: number[], geom
           if (stretched !== snapshot) stretched.dispose();
           snapshot.dispose();
         }
+        await options.checkpoint?.(.75);
         const result = await Images.loadFromEncodedImageDataAsync(encoded);
         try { return await result.saveToTemporaryFileAsync('jpg', options.quality); }
         finally { result.dispose(); }

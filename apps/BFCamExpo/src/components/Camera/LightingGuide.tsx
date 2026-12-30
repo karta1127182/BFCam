@@ -3,7 +3,7 @@ import {StyleSheet} from 'react-native';
 import {bottomAboveZoom} from '../CameraControls/ZoomStrip';
 import {Sun} from 'lucide-react-native';
 import {Text, View} from '../../i18n/components';
-import {createLightingRate, createLightingTracker, decodeLighting, type MeterPoint, type Lighting} from '../../utils/lighting';
+import {histogram, createFaceExposure, createLightingRate, createLightingTracker, decodeLighting, type MeterPoint, type Lighting} from '../../utils/lighting';
 
 declare const performance: {now(): number};
 
@@ -69,7 +69,7 @@ const tips = {
 const messages = {
   good: '光線適合拍攝',
   frontLight: '面光均勻，保持這個角度',
-  unavailable: '此相機模式暫不支援光線引導',
+  unavailable: '光線分析暫停，稍後自動重試',
 };
 
 // Coordinates are local to the preview, which already excludes the portrait dock.
@@ -88,75 +88,120 @@ type NoticeLayout = {
 };
 
 type Props = NoticeLayout & {
+  onFaces?: (faces: {width: number; height: number}[], light: number) => void;
   exposureWarningsOnly?: boolean;
+  showHints?: boolean;
+  lampLevel?: 1 | 2 | 3;
+  onLamp?: (level: 0 | 1 | 2 | 3) => void;
+  exposureLimit?: number;
+  onExposure?: (steps: number) => void;
   tap?: MeterPoint;
   mirror?: boolean;
   sample: (active: boolean, delay: number) => Promise<number[] | null>;
-  onUnavailable: () => void;
+  onUnavailable: (unavailable: boolean) => void;
 };
 
-export function LightingGuide({top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
+export function LightingGuide({onFaces, onLamp, lampLevel = 1, exposureLimit = 0, onExposure, showHints = true, top, availableHeight, onVisibilityChange, sample, onUnavailable, tap, mirror = false, exposureWarningsOnly = false}: Props) {
   const [state, setState] = useState<Lighting>('unknown');
+  const activeExposure = useRef<ReturnType<typeof createFaceExposure> | undefined>(undefined);
+  const observer = useRef(onFaces);
+  observer.current = onFaces;
   const sampler = useRef(sample);
   sampler.current = sample;
   const fallback = useRef(onUnavailable);
   fallback.current = onUnavailable;
+  const hints = useRef(showHints);
+  hints.current = showHints;
 
   useEffect(() => {
     setState('unknown');
-    const guide = createLightingTracker(tap);
+    const exposure = onExposure || onLamp ? createFaceExposure(onExposure ?? (() => {}), exposureLimit, onLamp) : undefined;
+    activeExposure.current = exposure;
+    const guide = createLightingTracker(tap, exposure);
+    const warnings = exposureWarningsOnly ? createLightingTracker(tap) : null;
     const rate = createLightingRate();
     let cancelled = false;
     let busy = false;
+    let generation = 0;
+    let interrupted = false;
     let last = performance.now();
     let interval = 200;
     let freshUntil = Infinity;
     let next = 0;
+    // Expire a hung native poll too. A late result cannot reapply old exposure.
+    const pause = (now: number, delay: number) => {
+      generation++;
+      busy = false;
+      freshUntil = Infinity;
+      exposure?.reset();
+      setState('unknown');
+      if (!interrupted && hints.current) fallback.current(true);
+      interrupted = true;
+      sampler.current(false, 180).catch(() => undefined);
+      interval = 200;
+      next = now + delay;
+      last = next;
+    };
     const tick = async () => {
       const now = performance.now();
       if (now > freshUntil) {
         freshUntil = Infinity;
+        exposure?.reset();
         setState('unknown');
       }
       if (now - last > 3000) {
-        fallback.current();
+        pause(now, 1000);
         return;
       }
       if (busy || now < next) return;
       next = now + Math.min(350, interval);
+      const ticket = generation;
       busy = true;
       try {
         const packet = await sampler.current(true, interval - 20);
-        if (cancelled || !packet || performance.now() - now > 300) return;
+        if (cancelled || generation !== ticket || !packet || performance.now() - now > 300) return;
         const frame = decodeLighting(packet, mirror);
         if (!frame) return;
         last = now;
         freshUntil = now + 700 - frame.age;
         interval = rate(now, Math.max(frame.duration, performance.now() - now), frame.heat);
         if (!interval) {
-          fallback.current();
+          pause(now, 10000);
           return;
         }
-        const status = guide(exposureWarningsOnly ? {...frame, faces: []} : frame);
+        if (interrupted) {
+          interrupted = false;
+          fallback.current(false);
+        }
+        observer.current?.(frame.faces, histogram(frame.scene).p50);
+        const faceStatus = guide(frame);
+        const status = warnings ? warnings({...frame, faces: []}) : faceStatus;
         const warning = status === 'dark' || status === 'bright' || status === 'dim' || status === 'glare' || status === 'contrast';
         const hidden = interval === 1000 || (exposureWarningsOnly && !warning);
         setState(hidden ? 'unknown' : status);
       } catch {
-        if (!cancelled) fallback.current();
+        if (!cancelled && generation === ticket) next = performance.now() + 500;
       } finally {
-        busy = false;
+        if (generation === ticket) busy = false;
       }
     };
     const timer = setInterval(tick, 50);
     tick();
     return () => {
       cancelled = true;
+      activeExposure.current = undefined;
+      exposure?.reset();
       clearInterval(timer);
       sampler.current(false, 180).catch(() => undefined);
     };
-  }, [tap, mirror, exposureWarningsOnly]);
+  }, [tap, mirror, exposureWarningsOnly, onExposure, onLamp, exposureLimit]);
 
-  return state === 'unknown' ? null : <LightingNotice
+  // Apply the selection to both a newly created tracker and a running one.
+  useEffect(() => {
+    activeExposure.current?.setLampLevel(lampLevel);
+  });
+
+  return !showHints || state === 'unknown' ? null : <LightingNotice
     top={top} availableHeight={availableHeight} onVisibilityChange={onVisibilityChange} state={state} />;
 }
 

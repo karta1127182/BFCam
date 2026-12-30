@@ -266,6 +266,24 @@ describe.each([['Android', androidDisplay], ['iOS', iosDisplay]] as const)('%s r
     expect(publish).toHaveBeenLastCalledWith(null);
   });
 
+  it('clears the score after two distinct consecutive missed frames', () => {
+    const publish = jest.fn();
+    const display = createDisplay(publish);
+    const score = {total: 95, hint: '構圖穩定，可以拍攝。', position: 45, size: 25, safety: 25};
+    display.observe(score, analysisNow());
+    for (const frame of [null, score, null]) {
+      jest.advanceTimersByTime(300);
+      display.observe(frame, analysisNow());
+      display.observe(frame, analysisNow());
+      expect(publish).toHaveBeenLastCalledWith(score);
+    }
+    jest.advanceTimersByTime(300);
+    display.observe(null, analysisNow());
+    display.observe(score, analysisNow() - 100);
+    expect(publish).toHaveBeenLastCalledWith(null);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it('updates a real direction change immediately and discards history on reset', () => {
     const publish = jest.fn();
     const display = createDisplay(publish);

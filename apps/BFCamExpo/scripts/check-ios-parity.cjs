@@ -1,3 +1,4 @@
+const {performance} = require('node:perf_hooks');
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const fs = require('node:fs');
@@ -15,11 +16,11 @@ Module._load = function(id, parent, main) {
   return originalLoad.call(this, id, parent, main);
 };
 const {poseCatalog, selectablePoseCatalog} = require('../src/silhouettes/catalog.ts');
-const {referencePoses} = require('../src/silhouettes/referencePoses.ts');
+const {referencePoses, retiredPoseIds} = require('../src/silhouettes/referencePoses.ts');
 const {poseScenes, filterPoseCatalog} = require('../src/silhouettes/poseScenes.ts');
 const {assessPoseReadiness} = require('../src/utils/poseReadiness.ts');
 const {poseCoachingSteps} = require('../src/utils/poseCoaching.ts');
-const {compositionPlacementForPose} = require('../src/utils/posePlacement.ts');
+const {compositionPlacementForPose, outlineFrame, portraitFaceTarget} = require('../src/utils/posePlacement.ts');
 const {chooseHumanOutline} = require('../src/utils/humanOutline.ts');
 const {foodPlacements, normalizeFoodComposition} = require('../src/utils/foodComposition.ts');
 const {parseCameraPreferences} = require('../src/store/cameraPreferences.ts');
@@ -43,7 +44,7 @@ test('every reference pose has a unique ID, installed image and useful coaching'
   assert.equal(new Set(poseCatalog.map(pose => pose.id)).size, poseCatalog.length);
   for (const pose of referencePoses) {
     assert.ok(fs.existsSync(pose.source), pose.id);
-    assert.ok(selectablePoseCatalog.some(item => item.id === pose.id));
+    assert.equal(selectablePoseCatalog.some(item => item.id === pose.id), !retiredPoseIds.has(pose.id), pose.id);
     assert.ok(poseCoachingSteps(target(pose.id)).length >= 3);
   }
 });
@@ -146,9 +147,24 @@ test('coaching keeps preview alive between checks, confirms twice and stops on c
   assert.equal(timers.size, 0);
 });
 
-test('new pose placement remains inside the frame for every installed reference', () => {
+test('manual human poses preserve composition and face safety, objects stay in frame', () => {
   for (const pose of selectablePoseCatalog) {
     const point = compositionPlacementForPose(pose, {x: .98, y: .1});
+    const viewport = {width: 360, height: 640};
+    const frame = outlineFrame({...pose, ...point, variant: pose.id}, viewport.width, viewport.height);
+    const face = portraitFaceTarget(pose.id, {...frame, viewport, scale: 1, rotation: 0});
+    if (face && !pose.id.startsWith('ref-squat-')) {
+      // Close portraits may crop the shoulders. The face must stay safely in view.
+      const halfWidth = Math.sqrt(face.expectedArea * .8 * viewport.height / viewport.width) / 2;
+      assert.ok(face.x - halfWidth >= .07 && face.x + halfWidth <= .93, pose.id);
+      assert.ok(face.y > .25 && face.y < .55, pose.id);
+      continue;
+    }
+    if (pose.category === '人物') {
+      assert.ok(point.x === .5 || point.x === .98, pose.id);
+      assert.ok(point.y === .5 || point.y === .1, pose.id);
+      continue;
+    }
     assert.ok(point.x >= pose.width / 2 && point.x <= 1 - pose.width / 2, pose.id);
     assert.ok(point.y >= pose.height / 2 && point.y <= 1 - pose.height / 2, pose.id);
   }
@@ -542,4 +558,26 @@ test('iOS rejects late or duplicate scores and drops the display on a camera cha
   display.clear();
   t.mock.timers.tick(2000);
   assert.deepEqual(scores, [86, null]);
+});
+
+test('comparison, stretching and focusing prompts are localized', () => {
+  for (const language of ['en', 'ja', 'ko']) {
+    for (const key of ['編輯後', '分割線置中', '返回編輯預覽', '顯示原圖', '拉長', '上緣', '下緣',
+      '拉長幅度', '重設拉長幅度', '拉長範圍上緣', '拉長範圍下緣', '保留框外比例，上下邊緣會微裁',
+      '對焦中…', 'AE/AF 鎖定 · 點一下解除', '無法鎖定對焦與曝光。']) {
+      assert.notEqual(translate(key, language), key, language + ' ' + key);
+    }
+  }
+});
+
+test('camera save confirmation reserves the original-photo notice for imports', () => {
+  const camera = fs.readFileSync(require.resolve('../src/screens/CameraScreen/CameraScreen.tsx'), 'utf8');
+  const confirmation = camera.match(/Alert\.alert\('已儲存',\s*sourceKind === 'library'\s*\? '([^']+)'\s*: '([^']+)'\)/);
+  assert.ok(confirmation);
+  const [, imported, captured] = confirmation;
+  assert.match(imported, /原始相簿照片保持不變/);
+  assert.equal(captured, '已儲存至 BFCam 相簿');
+  for (const language of ['en', 'ja', 'ko']) {
+    for (const key of ['已儲存', imported, captured]) assert.notEqual(translate(key, language), key);
+  }
 });

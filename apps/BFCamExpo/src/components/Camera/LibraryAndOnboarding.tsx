@@ -79,10 +79,10 @@ export function LibraryPicker({visible, onClose, onPick}: {
   }
 
   const openSettings = () => {
-    void Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));
+    Linking.openSettings().catch(() => Alert.alert('無法開啟設定'));
   };
 
-  return <Modal visible={visible} onShow={() => {void load(true);}}
+  return <Modal visible={visible} onShow={() => {load(true);}}
     onRequestClose={close} animationType="slide">
     <SafeAreaProvider>
       <SafeAreaView style={styles.library}>
@@ -101,7 +101,7 @@ export function LibraryPicker({visible, onClose, onPick}: {
               <Pressable accessibilityRole="button" style={styles.button} onPress={openSettings}>
                 <Text style={styles.action}>開啟系統設定</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" style={styles.button} onPress={() => {void load(true);}}>
+              <Pressable accessibilityRole="button" style={styles.button} onPress={() => {load(true);}}>
                 <Text style={styles.action}>重試</Text>
               </Pressable>
             </View> : undefined}
@@ -115,20 +115,20 @@ export function LibraryPicker({visible, onClose, onPick}: {
               <Text accessibilityLiveRegion="polite" style={styles.body}>
                 {problem === 'permission' ? '需要相簿權限；也可只授權選取的照片。' : '無法開啟相簿'}
               </Text>
-              <Pressable accessibilityRole="button" onPress={() => {void load(!cursor);}} style={styles.button}>
+              <Pressable accessibilityRole="button" onPress={() => {load(!cursor);}} style={styles.button}>
                 <Text style={styles.action}>重試</Text>
               </Pressable>
               {problem === 'permission' && <Pressable accessibilityRole="button" style={styles.button}
                 onPress={openSettings}>
                 <Text style={styles.action}>開啟系統設定</Text>
               </Pressable>}
-            </> : cursor ? <Pressable accessibilityRole="button" onPress={() => {void load(false);}} style={styles.button}>
+            </> : cursor ? <Pressable accessibilityRole="button" onPress={() => {load(false);}} style={styles.button}>
               <Text style={styles.action}>載入更多照片</Text>
             </Pressable> : null}
           </View>}
           renderItem={({item}) => <Pressable accessibilityRole="button"
             accessibilityLabel={item.filename} accessibilityHint="選擇照片 · 編輯後另存副本"
-            disabled={Boolean(busy)} style={styles.thumbnail} onPress={() => {void pick(item);}}>
+            disabled={Boolean(busy)} style={styles.thumbnail} onPress={() => {pick(item);}}>
             <Image source={{uri: item.uri}} style={styles.image} contentFit="cover" />
           </Pressable>}
         />
@@ -141,8 +141,8 @@ const steps = [
   {Icon: Camera, title: '取景與拍攝', description: '直拍時，短按快門拍照，長按開始錄影。錄影中再按快門即可停止。'},
   {Icon: Aperture, title: '智慧構圖', description: '直拍點下方的光圈圖示，橫拍從側邊開啟。工具亮起時會顯示名稱。選好人物構圖後就能挑姿勢，自動快門可從上方開關。'},
   {Icon: Focus, title: '調整姿勢輪廓', description: '點上方的調整輪廓圖示。直拍工具在按鈕下方展開，橫拍會切換側邊工具。一指移動、雙指縮放，最後按完成調整。'},
-  {Icon: FlipHorizontal2, title: '左右反轉構圖', description: '在構圖面板切換「左右反轉構圖」，可查看目前是原方向或已反轉。要反轉姿勢，請使用輪廓調整工具。可從「顯示」再次開啟教學。'},
-  {Icon: Images, title: '相簿與照片編輯', description: '直拍從快門旁開啟相簿，橫拍從「顯示」開啟。照片可套用濾鏡、修容與裁切，再另存一份。'},
+  {Icon: FlipHorizontal2, title: '左右反轉構圖', description: '在構圖面板切換「左右反轉構圖」，可查看目前是原方向或已反轉。要反轉姿勢，請使用輪廓調整工具。可從「拍攝」再次開啟教學。'},
+  {Icon: Images, title: '相簿與照片編輯', description: '直拍從快門旁開啟相簿，橫拍從「拍攝」開啟。照片可套用濾鏡、修容與裁切，再另存一份。'},
 ] as const;
 export function QuickStart({visible, onClose}: {visible: boolean; onClose: () => void}) {
   const [step, setStep] = useState(0);

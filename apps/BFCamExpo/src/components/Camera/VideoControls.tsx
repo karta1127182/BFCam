@@ -6,7 +6,7 @@ import {Pressable, Text, View} from '../../i18n/components';
 import {colors} from '../../theme';
 
 type Props = {
-  state: 'idle' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
+  state: 'idle' | 'starting' | 'recording' | 'stopping' | 'saving' | 'saveFailed';
   ready: boolean;
   audio: boolean;
   changingMicrophone: boolean;
@@ -41,11 +41,11 @@ function VideoControl({icon: Icon, label, selected, disabled, onPress}: {
 export function VideoControls(props: Props) {
   const {state} = props;
   const recording = state === 'recording';
-  const busy = state === 'stopping' || state === 'saving';
+  const busy = state === 'starting' || state === 'stopping' || state === 'saving';
   const captureDisabled = busy || props.changingMicrophone || (!recording && !props.ready);
   const action = recording ? '停止錄影' : '開始錄影';
 
-  const status = props.error || (recording ? '錄影中' : !props.audio ? '無聲錄影' : '');
+  const status = props.error || (state === 'starting' ? '準備中…' : recording ? '錄影中' : !props.audio ? '無聲錄影' : '');
   const {bottom, left, right} = props.insets;
 
   return <View style={[styles.dock, {

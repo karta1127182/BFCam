@@ -6,7 +6,7 @@ export function CameraPanelTransition({children, style}: {children: ReactNode; s
   useEffect(() => {
     let active = true;
     let animation: Animated.CompositeAnimation | undefined;
-    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
       if (!active) return;
       if (enabled) {
         progress.setValue(1);

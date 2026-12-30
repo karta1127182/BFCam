@@ -1,10 +1,11 @@
+import {PoseZoom} from '../CameraControls/PoseZoom';
 import React from 'react';
 import {StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
 import {colors, radii} from '../../theme';
 import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
 import type {SilhouetteDefinition} from '../../types/composition';
-import {PoseDrawing} from '../Silhouette/Silhouette';
+import {PoseThumbnail} from '../Silhouette/PoseThumbnail';
 
 type Props = {
   templateId: string;
@@ -20,8 +21,8 @@ export function CompositionPoseSuggestions({templateId, personCount, onSelect}: 
     <View style={styles.row}>
       {poses.map(pose => <Pressable key={pose.id} accessibilityRole="button" accessibilityLabel={pose.name}
         onPress={() => onSelect(pose.id)} style={styles.choice}>
-        <View style={styles.thumbnail}><PoseDrawing variant={pose.id} /></View>
-        <Text style={styles.label} numberOfLines={2}>{pose.name}</Text>
+        <View style={styles.thumbnail}><PoseThumbnail variant={pose.id} /></View>
+        <Text style={styles.label} numberOfLines={2}>{pose.name}<PoseZoom id={pose.id} templateId={templateId} /></Text>
       </Pressable>)}
     </View>
   </View>;

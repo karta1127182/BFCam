@@ -1,30 +1,37 @@
 # BFCamExpo 功能分類與同步狀態
 
-更新：2026-12-02。新版以本機 BFCam 1.1.4（`64f632c`）為同步基準。功能編號沿用 BFCam 的 FEATURE_CATALOG.md。
+更新：2026-12-28。新版以本機 BFCam 1.1.4（`64f632c`）為同步基準。功能編號沿用 BFCam 的 FEATURE_CATALOG.md。
 
 這份表記錄程式位置與差異，不代表 iOS 已完成實機或商店驗收。編號只用於文件，不加入 App；新增續編、不重排、不重用。輪廓調整 OVL-001 與照片參數 EDT-003 分開處理。
 
 | 編號 | 功能 | Expo 程式位置 | 同步狀態與限制 |
 |---|---|---|---|
-| CAM-001 | 相機預覽與權限 | [CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
+| CAM-001 | 相機預覽與權限 | [FocusFrame.tsx](src/components/Camera/FocusFrame.tsx)<br>[CameraPermission.tsx](src/components/Camera/CameraPermission.tsx)<br>[src/components/Camera/CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-002 | 相機錯誤恢復 | [src/utils/cameraErrors.ts](src/utils/cameraErrors.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CAM-003 | 快門與照片取得 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 啟動預設 1×，虛擬鏡頭依主鏡頭切換點換算。拍照倍率依裝置支援範圍顯示廣角端及 1、2、3、5、10×。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 |
-| CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
-| CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 相機主畫面的「濾鏡」捷徑可直接開關濾鏡，工具列收合時也能使用（EDT-002、CAM-008）。輪廓可從相機主畫面進入調整、旋轉與重設，選單可垂直捲動。 |
-| CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 |
+| CAM-004 | 倍率與超廣角切換 | [ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx)<br>[src/hooks/useCameraZoom.ts](src/hooks/useCameraZoom.ts)<br>[CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 啟動預設 1×，虛擬鏡頭依主鏡頭切換點換算。拍照倍率依裝置支援範圍顯示廣角端及 1、2、3、5、10×。選中倍率有獨立圓底與 × 標記，超廣角使用 .5 入口。切回主鏡頭時套用點選的倍率，換鏡或倍率時保留智慧構圖並重新判定。 遠端取景（CAM-011）按顯示倍率去重。若拍攝端提供獨立超廣角，0.5× 優先切換鏡頭，否則保留拍攝端支援的數值倍率。 遙控端自動補入的倍率最高為 10×，保留拍攝端明列的選項及雙指縮放範圍。 |
+| CAM-005 | 前後鏡頭與閃光燈 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 手動閃光優先，操作時停用自動補燈。 |
+| CAM-006 | 主畫面工具列與面板 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 相機主畫面的「濾鏡」捷徑可直接開關濾鏡，工具列收合時也能使用（EDT-002、CAM-008）。輪廓可從相機主畫面進入調整、旋轉與重設，選單可垂直捲動。 「光線」調整自動補燈、臉部自動曝光與提示。「構圖」控制構圖線及反轉。「姿勢」（橫拍為「輪廓」）控制輪廓與透明度。「拍攝」提供倒數、快速上手和橫拍相簿。 |
+| CAM-007 | 相機偏好保存 | [src/store/cameraPreferences.ts](src/store/cameraPreferences.ts) | 保留舊偏好格式，加入美食盤杯、角度、排列。 保存美食構圖並轉換舊寵物姿勢。 |
 | CAM-008 | 工具面板收合 | [CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | iOS 收合／展開按鈕只顯示箭頭，保留 VoiceOver 操作標籤與展開狀態。收合工具仍可使用取景上的浮動倍率；Android 收合工具時同步收起倍率。 |
-| CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。停止錄影後回到拍照，並短暫顯示儲存結果。錄影時隱藏上方模式切換。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 |
+| CAM-009 | iOS 錄影與構圖引導 | [useVideoRecording.ts](src/hooks/useVideoRecording.ts) | H.264 錄影預設 1080p，可切換為 720p 並保留選擇。取景與三分線對齊 16:9。儲存時優先無轉碼封裝為 MP4，完整照片權限下寫入 BFCam 相簿。停止錄影後回到拍照，並短暫顯示儲存結果。錄影時隱藏上方模式切換。 相簿寫入失敗時保留本次影片，可回到拍照並從畫面重試儲存或捨棄。 直橫向從「拍攝」選「錄影」，起始靜音，錄前可開啟收音。 雙平台在原生回報開始後才顯示錄影中。iOS 透過 Expo 相機修補轉送 didStartRecordingTo，後續進度亦可確認啟動。iOS 準備超過 8 秒或進入背景會要求停止。 |
 | CAM-010 | 相機相簿入口與照片匯入 | [LibraryAndOnboarding.tsx](src/components/Camera/LibraryAndOnboarding.tsx) | 從相機底列開啟相簿，可選照片進入編輯並另存副本。 清單沒有可存取的照片時提供系統設定及重試入口，方便更新個別照片授權後重新讀取。 重新匯入時沿用同一相簿項目的識別（PRO-001）。 |
-| CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[BFCamRemoteCameraModule.swift](modules/bfcam-pose-detector/ios/BFCamRemoteCameraModule.swift) | iPhone 直拍畫面的遠端拍攝按鈕產生 QR code。另一台手機加入同一個 Wi-Fi 後，可從 BFCam 掃碼看取景、構圖線及參考姿勢輪廓，並遙控拍照、選構圖、拖曳縮放參考輪廓、切鏡頭及調倍率。掃碼成功後關閉掃描視窗，既有相機畫面直接切換取景及工具列目的地；中斷即恢復本機相機。配對期間提高取景更新頻率。直橫轉換、照片編輯與錄影時保留配對，暫時收不到取景時繼續重試。任一端可手動斷線，App 到背景時關閉該端連線。iPhone 控制端在直向及橫向都可點按快門旁的錄影按鈕開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。區網 HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 智慧構圖時由拍攝端傳送方向、強度及四邊色調，遙控端於取景解碼後繪製金色邊光、遠近箭頭及對齊綠光，並觸發對齊震動。等待影格、清除、停止連線或舊版未提供狀態時隱藏邊光（CMP-011、CMP-013）。 |
-| CAM-012 | 即時光線引導 | [LightingGuide.tsx](src/components/Camera/LightingGuide.tsx)、[lighting.ts](src/utils/lighting.ts)、[原生取樣與驗收](../../docs/adr/lighting-frame-source.md) | 拍照工具列「光線」預設關閉，點按切換，長按選人像與場景或僅曝光警告。記住模式與開關。點選主臉，提示過暗、過亮、高反差、疑似逆光、側光亮側、面光均勻、臉部陰影及多人光照差異。避開評分與倍率，空間不足時縮短或隱藏。人像與場景模式中，光線良好時綠色提示持續顯示，觸控穿透至取景區。 暖機期間同步確認候選，首個提示至少三筆且穩定 400 ms，切換冷卻 600 ms。 |
+| CAM-011 | 雙手機區網遙控拍攝 | [RemoteCamera.tsx](src/components/RemoteCamera/RemoteCamera.tsx)<br>[BFCamRemoteCameraModule.swift](modules/bfcam-pose-detector/ios/BFCamRemoteCameraModule.swift) | iPhone 直拍畫面的遠端拍攝按鈕產生 QR code。遠端單拍與兩端的定時連拍直接存入拍攝手機相簿。拍攝手機本機單拍及原有智慧自動快門仍進修圖。另一台手機加入同一個 Wi-Fi 後，可從 BFCam 掃碼看取景、構圖線及參考姿勢輪廓，並遙控拍照、選構圖、拖曳縮放參考輪廓、切鏡頭及調倍率。掃碼成功後關閉掃描視窗，既有相機畫面直接切換取景及工具列目的地；中斷即恢復本機相機。配對期間提高取景更新頻率。直橫轉換、照片編輯與錄影時保留配對，暫時收不到取景時繼續重試。任一端可手動斷線，App 到背景時關閉該端連線。iPhone 控制端在直向及橫向都可點按快門旁的錄影按鈕開始錄影。按圓環中央的紅色方塊停止錄影，影片儲存在拍攝端。區網 HTTP 傳輸未加密。 由 BFCam 掃碼，遙控倍率及可用長焦鏡頭。 關閉自動快門後，等待拍攝端確認時暫停顯示倒數；若未收到確認且拍攝端仍回報倒數，恢復顯示。 智慧構圖時由拍攝端傳送方向、強度及四邊色調，遙控端於取景解碼後繪製金色邊光、遠近箭頭及對齊綠光，並觸發對齊震動。等待影格、清除、停止連線或舊版未提供狀態時隱藏邊光（CMP-011、CMP-013）。 本機與遙控切換濾鏡均讀取拍攝手機記住的各款強度（含 0%），並更新拍攝端最近使用紀錄。遙控端拖曳時先更新滑桿與數字，放開後送出最終強度，由拍攝端套用並記住。拍攝端暫停取景（204）時保留配對。配對失效（403）立即離開，連續 8 秒未收到取景或暫停回應即退回本機，橫向上方可手動中斷。 智慧構圖分數及方向隨已解碼影格更新，短暫方向變化保留原指示（CMP-007、CMP-013）。 配對碼上限放大至 288 點。掃碼時暫用後置主鏡頭、獨立 1.5× 倍率，關閉濾鏡和補光。相機就緒或點按掃碼框時，先對中央單次對焦，接著連續追焦。退出或配對成功後取消排程並切回拍照鏡頭及倍率。 控制端首次取景失敗維持原頻率，連續失敗兩次後等待 160 毫秒重試，第三次起等待 200 毫秒。收到有效影格或 204 即恢復原頻率，403 立即斷線。僅在同次配對重用未改變的構圖線及輪廓解析結果。 連線後依 CAM-004 補入倍率，iOS 拍攝端依 CAM-009 的原生進度回報錄影中。 |
+| CAM-012 | 即時光線引導 | [LightingGuide.tsx](src/components/Camera/LightingGuide.tsx)、[lighting.ts](src/utils/lighting.ts)、[原生取樣與驗收](../../docs/adr/lighting-frame-source.md) | 「光線 → 光線提示」預設關閉，從提示模式選人像與場景或僅曝光警告。記住模式與開關。點選主臉，提示過暗、過亮、高反差、疑似逆光、側光亮側、面光均勻、臉部陰影及多人光照差異。避開評分與倍率，空間不足時縮短或隱藏。人像與場景模式中，光線良好時綠色提示持續顯示，觸控穿透至取景區。 暖機期間同步確認候選，首個提示至少三筆且穩定 400 ms，切換冷卻 600 ms。 取樣中斷自動重試，保留光線、曝光與補燈設定。只開姿勢距離或補光時不顯示光線警告。 |
+| CAM-013 | 臉部自動曝光 | [LightingGuide.tsx](src/components/Camera/LightingGuide.tsx)、[lighting.ts](src/utils/lighting.ts)、[CameraPreview.tsx](src/components/Camera/CameraPreview.tsx) | 「光線」面板可開關，預設關閉並記住選擇。獨立於光線提示，依主臉雙頰亮度逐步調整整張畫面的曝光。連續兩次同方向才調整，間隔至少 600 ms，失去臉部取樣 700 ms 後於後續取樣重設。iOS 手動調曝光時關閉自動調整。 本機與遙控皆可選自然、標準、加強，補償上限依序為正負一、二、三階。Android 依 CameraX 裝置步進與範圍，iOS 每階 1/3 EV。 |
+| CAM-014 | 智慧臉部補光 | [faceFill.ts](src/utils/faceFill.ts)、[lighting.ts](src/utils/lighting.ts)、[CameraPreview](src/components/Camera/CameraPreview.tsx)、[LightingGuide](src/components/Camera/LightingGuide.tsx)、[RemoteCameraViewer](src/components/RemoteCamera/RemoteCameraViewer.tsx)、[原生燈光](scripts/native-camera/BFCamCameraExtensions.swift) | 本機與遠端拍照於「光線」獨立開關自動補燈，預設關。後鏡頭「補燈亮度」可直接選低、中、高。Android 僅支援兩檔時顯示低、高，無法調光時僅提供開關。主臉持續偏暗 400 ms 後直接使用選定亮度，亮燈時換檔不重新啟動測光。每次調燈後等 800 ms 再測，仍暗時可由曝光補償接手。連續兩次過亮先逐段降燈至關閉，這次追蹤暫停升檔以避免來回閃爍。另開 CAM-013 才會調曝光。預覽與成片均移除臉部漸層。 |
+| CAM-015 | 姿勢推薦倍率 | [poseZoom.ts](src/silhouettes/poseZoom.ts)、[PoseZoom.tsx](src/components/CameraControls/PoseZoom.tsx)、[ZoomStrip.tsx](src/components/CameraControls/ZoomStrip.tsx) | [poseZoom.test.tsx](../../__tests__/poseZoom.test.tsx) | 圖鑑、情境、智慧推薦顯示建議倍率。輪廓顯示時，倍率列以星號標示建議檔位，保留實際倍率。依目前構圖、姿勢、裁切範圍及拍攝端可用倍率共同決定。情境預覽採用該情境將套用的構圖，遙控使用拍攝端構圖。保留自拍、特寫與寬幅合照取景需求。切換構圖或姿勢只更新建議，不自動變焦。 |
+| CAM-016 | 姿勢拍攝距離 | [usePoseDistance](src/hooks/usePoseDistance.ts)、[LightingGuide](src/components/Camera/LightingGuide.tsx)、[CompositionEdgeGuide](src/components/CompositionEdgeGuide/CompositionEdgeGuide.tsx)、[RemoteCameraViewer](src/components/RemoteCamera/RemoteCameraViewer.tsx) | [距離測試](../../__tests__/burst.test.tsx) | 選取人物輪廓後，依人臉佔比與輪廓尺寸在取景兩側顯示原有流光箭頭。一般姿勢距離合適時亮綠框，智慧構圖優先顯示構圖方向，僅在整體對齊時亮綠框。遙控端跟隨已解碼取景，倍率列不顯示距離文字。有標定時用臉框，其他按姿勢類型估計。人數不符、沒有臉部或有效輪廓時不提供提示。不改變倍率。 坐姿包含多人坐姿與舊版情侶坐姿。距離提示在門檻附近保留已確認狀態，多人同時出現過近與過遠時隱藏提示。 |
+| CAM-017 | 定時連拍 | [useBurst](src/hooks/useBurst.ts)、[CameraControls](src/components/CameraControls/CameraControls.tsx)、[CameraScreen](src/screens/CameraScreen/CameraScreen.tsx) | [連拍測試](../../__tests__/burst.test.tsx) | 拍攝 → 自動連拍預設關閉，可選 3、5、10 張，間隔 1、2、3、5 秒，預設 2 秒。沿用首張倒數，逐張存檔、逐張計次，寫入較慢時等上一張完成。進度顯示於快門，再按停止後續拍攝。進背景、額度不足、存檔或計次失敗會停止。遠端失聯會停止遠端連拍。 長按啟動後，放開同一次按壓不停止連拍。下次點按才停止。間隔從每張開拍起算，逐張完成寫入與計次。 |
+| CAM-018 | 遠端成品預覽 | [RemoteRoll](src/components/RemoteCamera/RemoteRoll.tsx)、[useShotSession](src/hooks/useShotSession.ts)、[useRemotePhoto](src/hooks/useRemotePhoto.ts) | [預覽測試](../../__tests__/remoteScanPreview.test.tsx) | 配對期間控制端點左側縮圖，放大及左右瀏覽最近 10 張遠端照片預覽。頁碼和「關閉」位於底部安全區內，點右下角關閉後保留配對。原檔只存拍攝手機，預覽按配對存於記憶體，沿用已授權的區網 HTTP。預覽失敗不重存、不重計。 預覽開啟期間會追加傳回的連拍照片，保留目前瀏覽頁。 |
+| CAM-019 | 遠端拍攝操作與狀態 | [RemoteCameraViewer](src/components/RemoteCamera/RemoteCameraViewer.tsx)、[RemoteRoll](src/components/RemoteCamera/RemoteRoll.tsx) | [遠端操作測試](../../__tests__/cameraControls.test.tsx) | 遠端長按快門開始一組連拍，未選張數時預設 3 張。本機長按錄影維持原流程。右側人物箭頭切換同類姿勢或構圖推薦。取景時顯示可取得的拍攝端電量、可用 GB 與取景請求延遲，超過 400 ms 變色。收到新的存檔確認時震動。 遙控畫面的推薦濾鏡列避開倍率、最近拍攝與下一姿勢按鈕。iPhone 直向將姿勢教學放在推薦列上方。 |
 | CMP-001 | 拍攝情境預設 | [src/scenarios/index.ts](src/scenarios/index.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | CMP-002 | 構圖模板與線條顯示 | [src/templates/index.ts](src/templates/index.ts)<br>[GuideRenderer.tsx](src/components/GuideRenderer/GuideRenderer.tsx) | 取景與構圖卡使用固定細線寬及柔和暖白。保留 Expo 額外模板，追加來源最新五種模板；subjectScale 支援手動輪廓縮放。 兩版均提供 24 個模板，既有模板索引保留。 構圖面板可左右反轉參考線與站位。 |
 | CMP-003 | 人物智慧構圖推薦 | [src/utils/compositionRecommender.ts](src/utils/compositionRecommender.ts) | 同步參考輪廓選擇：站／坐姿、排除自拍與對鏡；不依骨架斷言性別。 專用場景、線條與人物建議一起排序，移除重複模板。高低角度使用手機重力與場景線索。 視線留白、極簡留白及單手伸展依取景左右對稱推薦。 |
 | CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts) | 同步背景構圖策略；原生回傳全部物件框而非僅美食。 保留美食、風景與物件的專用候選，符合物件位置及背景低邊緣密度時可推薦極簡留白。 |
 | CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | 同步人物／寵物策略；原生 cat／dog 物件標籤是否可用須實機確認，不足時退回基本推薦。 兩版均支援高低雙主體。 |
 | CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx) | 盤杯各 0～4、五種排列、三種角度及 iOS CoreMotion 自動角度；可拖曳縮放與旋轉的 SVG 輪廓。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。選擇 3 盤 2 杯時，「推薦」改用主餐居中，並可手動選擇「斜向錯落」。更改成其他盤杯數量時，斜向錯落會回到推薦。 |
-| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 取景以人臉位置、大小與邊距評分。iOS 進入智慧構圖即保留右上角分數卡，等候人臉時顯示「–/100」。選構圖與姿勢時用可用的預覽幀更新分數，姿勢追蹤可改用照片分析。iPhone 需連續兩次有效取樣。自動快門需人物構圖對齊、單人人臉穩定且達 80 分才開始 3 秒倒數。僅在背景鎖定時另要求背景對齊（CMP-016）。倒數中背景偏移至 6% 仍可拍攝，超過 6% 時暫緩拍攝，持續 0.5 秒取消。有人物遮罩且無法確認背景時，已啟動的倒數最多容許 1 秒，期間不觸發快門。人物未對齊、失去人臉或分數不足即取消，重新符合條件後從 3 秒開始。歸零後以新取樣再次確認。多人姿勢使用手動快門。開啟自動快門時若正在調整輪廓，會先完成調整。智慧構圖完成取樣後，分數下方的深色膠囊顯示人物，鎖定背景時加上背景圖示和文字。兩項各自依即時對齊狀態由金色轉為薄荷綠並加勾，保留的舊分數不會觸發綠色。關閉自動快門及精簡版分數卡仍顯示。綠色只代表該項對齊，快門另有分數及穩定條件。 [AlignmentPill.tsx](src/components/CompositionScoreBadge/AlignmentPill.tsx) |
+| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 取景以人臉位置、大小與邊距評分。iOS 進入智慧構圖即保留右上角分數卡，等候人臉時顯示「–/100」。選構圖與姿勢時用可用的預覽幀更新分數，姿勢追蹤可改用照片分析。iPhone 需連續兩次有效取樣。自動快門需人物構圖對齊、單人人臉穩定且達 80 分才開始 3 秒倒數。僅在背景鎖定時另要求背景對齊（CMP-016）。倒數中背景偏移至 6% 仍可拍攝，超過 6% 時暫緩拍攝，持續 0.5 秒取消。有人物遮罩且無法確認背景時，已啟動的倒數最多容許 1 秒，期間不觸發快門。人物未對齊、失去人臉或分數不足即取消，重新符合條件後從 3 秒開始。歸零後以新取樣再次確認。多人姿勢使用手動快門。開啟自動快門時若正在調整輪廓，會先完成調整。智慧構圖完成取樣後，分數下方的深色膠囊顯示人物，鎖定背景時加上背景圖示和文字。兩項各自依即時對齊狀態由金色轉為薄荷綠並加勾，保留的舊分數不會觸發綠色。關閉自動快門及精簡版分數卡仍顯示。綠色只代表該項對齊，快門另有分數及穩定條件。 [AlignmentPill.tsx](src/components/CompositionScoreBadge/AlignmentPill.tsx) 構圖取樣在 compositionFrame.ts 使用 CPU 點陣表面，長邊 128 像素，不改變姿勢素材或拍照輸出解析度。 |
 | CMP-008 | 智慧構圖狀態與清除 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 讀取場景後由使用者選構圖，選完直接進入姿勢清單；可返回上一步或直接重試場景。 |
 | CMP-009 | 構圖分類瀏覽 | [src/templates/categories.ts](src/templates/categories.ts) | 新增靠牆、樓梯構圖分類；篩選保留原陣列索引，並補上 Expo 額外模板的分類。構圖縮圖沿用目前選取的姿勢，依各模板顯示站位、角度與參考線。 |
 | CMP-010 | 人物骨架選構圖 | [geometryComposition.ts](src/utils/geometryComposition.ts) | 依肩、髖與肢體關節決定推薦模板。 兩版初次分析都讀取姿勢，可依手肘外展或雙腳站寬提供三角構圖，風景小人物可用骨架尺寸。 |
@@ -37,37 +44,40 @@
 | OVL-001 | 輪廓調整入口與鎖定 | [OutlineRail.tsx](src/components/CameraControls/OutlineRail.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
 | OVL-003 | 輪廓旋轉與重設 | [CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
-| OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts)<br>[分組姿勢與素材](src/silhouettes/shootingReferencePoses.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 女女合照共 22 款，男男合照共 26 款。餐桌吃飯、背影各 20 款（男生、女生各 10 款），三人 28 款、四人 27 款。新增輪廓採手動快門並提供四語教學。每款提供透明紅線縮圖、取景輪廓及三步教學（POS-001、SYS-001）。 |
+| OVL-004 | 輪廓分類、選擇與素材 | [src/silhouettes/catalog.ts](src/silhouettes/catalog.ts)<br>[分組姿勢與素材](src/silhouettes/shootingReferencePoses.ts) | 移除兩款舊綠色樓梯人形。樓梯場景與構圖推薦採用紅色參考輪廓，既有相機設定會轉換到對應姿勢（OVL-007、CAM-007、CMP-014、CMP-015）。iOS 縮圖與取景採紅色參考輪廓，智慧構圖隱藏偵測輪廓圖層。 替換人物與寵物姿勢素材，沿用原姿勢 ID、分類及手勢入口（OVL-007、POS-001／002）。 女女合照共 22 款，男男合照共 26 款。配件共 148 款（男 52、女 96）。餐桌吃飯、背影各 40 款（男、女各 20 款），三人 28 款、四人 27 款。新增輪廓採手動快門並提供四語教學。每款提供透明紅線縮圖、取景輪廓及三步教學（POS-001、SYS-001）。 兩平台可選 877 項，含 6 款男生引導姿勢及 11 款寵物輪廓。保留原 ID，扶欄姿勢列入樓梯場景。 「男或女 → 配件 → 圍巾」提供男女各 10 款，含各 4 款半身，皆提供三步教學與手動快門。半身由 posePlacement.ts 分別設定眼線、臉框與腰部裁切位置。 |
 | OVL-005 | 輪廓透明度、顯示及跟隨倍率 | [src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | OVL-006 | 新輪廓初始位置 | [src/utils/posePlacement.ts](src/utils/posePlacement.ts) | 同步安全區位置，選取新姿勢時重設手勢與旋轉。 |
-| OVL-007 | 姿勢場景交叉篩選 | [src/silhouettes/poseScenes.ts](src/silhouettes/poseScenes.ts) | 支援九種場景、姿態、人物分類交叉篩選；含結果數、清除、無結果提示。 餐桌吃飯與背影可先選男生或女生，再選場景。情侶、女女、男男、三人與四人合照各有坐姿與站姿篩選。新增姿勢可按適用場景篩選；選「全部場景」可看到完整分組。 |
+| OVL-007 | 姿勢場景交叉篩選 | [src/silhouettes/poseScenes.ts](src/silhouettes/poseScenes.ts) | 支援九種場景、姿態、人物分類交叉篩選；含結果數、清除、無結果提示。 先選男或女，再選餐桌吃飯、背影或配件。配件可選全部或七個細項，再依場景篩選。返回時依原路徑逐層回到男女分類。情侶、女女、男男、三人與四人合照各有坐姿與站姿篩選。新增姿勢可按適用場景篩選；選「全部場景」可看到完整分組。 |
 | POS-001 | 分步姿勢教學 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | 同步分步教學；選姿勢、換鏡頭、重設後重啟。 |
 | POS-002 | 基本動作自動判定 | [src/utils/poseReadiness.ts](src/utils/poseReadiness.ts) | 同步基本動作判定；連續兩次符合才到位；坐姿／多人／對鏡等不支援項目請自行確認。 |
 | POS-003 | 原生關節、標籤與物件辨識 | [src/utils/poseDetection.ts](src/utils/poseDetection.ts) | 已有 Expo ML Kit 原生辨識；本次擴充分享、提醒與 iOS CoreMotion 水平儀。 |
 | POS-004 | 姿勢教學收合與展開 | [src/components/PoseCoaching/PoseCoaching.tsx](src/components/PoseCoaching/PoseCoaching.tsx) | iOS 可將教學縮成取景右側 48 點人形按鈕，保留教學步驟與已開啟的姿勢判定；展開接續原步驟。 |
-| EDT-001 | 編輯器分頁與互動 | [EditorHeader.tsx](src/components/Filters/EditorHeader.tsx)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 底部分頁列固定保留安全區空間，照片預覽正下方的箭頭收合或展開工具。預覽隨可用高度調整，工具內容可捲動。  拍後工具預設收合，可直接儲存，也可點編輯或分頁展開。 從更多編輯操作進入輸出設定，可調整畫質、尺寸及定位資料。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。 |
+| EDT-001 | 編輯器分頁與互動 | [EditorHeader.tsx](src/components/Filters/EditorHeader.tsx)<br>[src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 底部分頁列固定保留安全區空間，照片預覽正下方的箭頭收合或展開工具。預覽隨可用高度調整，工具內容可捲動。  拍後工具預設收合，可直接儲存，也可點編輯或分頁展開。 從更多編輯操作進入輸出設定，可調整畫質、尺寸及定位資料。編輯預覽縮小四周留白，修容收起設定後只保留可滑動的一列工具。橫向安全區可用寬度至少 600 且大於可用高度時，左側顯示預覽與歷史操作，右側顯示捲動工具及固定分頁。 [草稿](src/store/editorDraft.ts)與[中斷輸出](src/store/exportRecovery.ts)保存照片身分及編輯設定。 |
 | EDT-002 | 濾鏡與強度 | [film.ts](src/filters/film.ts)、[filmRender.tsx](src/filters/filmRender.tsx)、[src/components/Filters/FilterStrip.tsx](src/components/Filters/FilterStrip.tsx)、[src/filters/index.ts](src/filters/index.ts)、[scripts/native-camera/BFCamCameraExtensions.swift](scripts/native-camera/BFCamCameraExtensions.swift) | 拍照濾鏡縮圖從左側開始，可點選或左右滑動停靠套用，保留原圖入口與分類。縮圖自動取樣，取樣暫不可用時顯示色票。iOS 拍照取景以 Metal 逐幀套用與照片輸出共用的濾鏡矩陣，單一滑桿調整 0～100% 強度；切回原圖則恢復一般取景。取景首次套用失敗時自動重試；強度為 0% 時切換到不同的非原圖濾鏡，從 100% 開始。 相機取景即時套用強度；相機濾鏡縮圖在強度停止變動 120 毫秒後才同步更新。 相機強度滑桿每個畫面更新週期最多送出一次拖曳值，放手時立即套用最後的強度。 iPhone 濾鏡取景長邊上限為 1080 像素；Android 重用已綁定的預覽畫布，矩陣相同時略過更新。 101 款濾鏡（含 24 款底片）的影像縮圖、拍後編輯與輸出共用[完整調色](../../docs/film-filters.md)。主取景使用即時矩陣預覽。 |
 | EDT-003 | 照片色彩參數調整 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 以固定起點換算色彩滑桿拖動位置，滑塊和填色裝飾不攔截觸控。iPhone 原版可重現曝光向右微拖卻跳到 -64%。修正版 TypeScript、57 項 Expo 測試、裝置版建置和簽章通過。iPhone 實機從 0% 小幅右拖顯示 +24%，重設後向左拖顯示 -20%，再次重設顯示 0%。對比小幅右拖顯示 +24%，重設後向左拖顯示 -18%，再重設回 0%。七個參數改為直接點選，共用同一條滑桿。新版簽章、安裝、啟動及實機互動通過，抽測曝光 +16%、對比 +17%、飽和 -12%、色溫 +19%、高光 -12%、陰影 +16%、褪色 -17%。重設褪色後色溫仍為 +19%，再逐項重設。雙平台匯出程式以 Mac CanvasKit 執行，七項色彩參數矩陣各自一致。將上述七個測試值套於同一張正側臉，兩平台 2848×4288 PNG 的 SHA-256 一致；皮膚抽樣區垂直細節對比約為中性輸出的 111.4%，此數值包含對比調整本身。iPhone 實機另以同幅戴眼鏡照比對中性及七項調整 JPEG，兩份均為 4284×5712。皮膚、鏡框鼻橋及遠端背景的垂直細節對比約為中性輸出的 107.0%、104.5%、108.1%，其中包含對比調整本身。測試調整已還原。未存測試調整。 |
 | EDT-004 | 裁切與幾何變換 | [src/filters/index.ts](src/filters/index.ts)<br>[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | iPhone 實機可拖動垂直透視至 +23% 並復原，發現水平校正軌道收縮至零寬度。全寬水平校正軌道的輔助操作可達 ±15°。iPhone 實機右拖至 +3.5°、左拖至 -3.2°，重設回 0.0°。新版把九宮格固定在裁切畫布。建置、簽章、安裝和啟動通過；iPhone 實機從 0° 調到 +5.8°，再旋轉 90°，兩次皆確認格線與可見裁切框對齊。同一張 4284×5712 戴眼鏡照以 +5.8° 校正後旋轉 90°，實機匯出橫向 5712×4284 JPEG，方向已寫入像素。目視四邊未見校正留白，測試變更已復原，未另存相簿。分數角度校正、透視與非 1:1 縮放的匯出使用與預覽相同的線性取樣。TypeScript 通過；Mac CanvasKit 純 90° 旋轉在 884 個對應取樣點 RGB 完全一致，+5.8° 校正加旋轉的參考輸出維持 4288×2848。新版建置、簽章與安裝通過；iPhone 鎖定，尚未啟動驗證。 |
-| EDT-005 | 一鍵美顏 | [src/utils/oneTapBeauty.ts](src/utils/oneTapBeauty.ts) | 接上免費額度檢查與來源美顏參數；缺少詳細膚質輪廓時降低強度。 一鍵美顏以提亮為主，五官保護遮罩完整才做低強度磨皮。 |
+| EDT-005 | 一鍵美顏 | [src/utils/oneTapBeauty.ts](src/utils/oneTapBeauty.ts) | 接上免費額度檢查與來源美顏參數；缺少詳細膚質輪廓時降低強度。 一鍵美顏以提亮為主，五官保護遮罩完整才做低強度磨皮。 輕柔、自然、明亮，可調 0–150% 及指定人臉。 |
 | EDT-006 | 磨皮與膚色處理 | [src/filters/skinSmoothing.ts](src/filters/skinSmoothing.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 預覽與輸出共用保護遮罩規則；內縮臉緣，擴大五官與眼鏡區域的保護範圍，重疊仍保留排除，嘴角與唇緣保留較寬的保護範圍。磨皮預覽與輸出直接取樣照片。膚質濾鏡優先平滑色差，降低跨亮度邊界的取樣權重，保留鏡框與髮絲常見的高反差邊緣。低強度磨皮保有最小取樣半徑，以利用鄰近皮膚的色彩資料。頭部偏轉達 65° 時不套用臉部磨皮，避免使用被遮住的五官推測點。 |
 | EDT-007 | 五官與臉型調整 | [src/filters/faceReshape.ts](src/filters/faceReshape.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-008 | 黑眼圈與局部修飾 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 黑眼圈在預覽與輸出皆以四層羽化局部提亮處理，手動黑眼圈筆刷共用同一色彩曲線。預覽與存檔使用相同的眼下、眼睛與牙齒提亮順序，並統一眼睛提亮的遮罩弧度。 |
-| EDT-009 | 手動筆刷與局部變形 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 手動磨皮的預覽與存檔共用臉部保護遮罩，輪廓不足或未定位時仍可手動磨皮，由使用者在皮膚區域落筆，並避開已辨識到的五官。實機操作與輸出品質待驗收。 |
+| EDT-009 | 手動筆刷與局部變形 | [src/filters/manualRetouch.ts](src/filters/manualRetouch.ts) | 手動磨皮的預覽與存檔共用臉部保護遮罩，輪廓不足或未定位時仍可手動磨皮，由使用者在皮膚區域落筆，並避開已辨識到的五官。實機操作與輸出品質待驗收。 可調筆刷羽化，預覽和輸出共用計算。 |
 | EDT-010 | 編輯畫面縮放與平移 | [src/utils/editorViewport.ts](src/utils/editorViewport.ts) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。修容工具提供 100% 原始像素檢視，依螢幕像素密度換算倍率，在 Skia 畫布內以原始尺寸影像繪製。需要時才載入原尺寸影像，切換影像時保留目前的臉部定位與選取。已定位人臉時對準目前選取的人臉，可按住比較原圖。分割比較依可見畫布寬度定位，放大及旋轉後仍可左右比較。 |
 | EDT-011 | 復原、重做與重設 | [src/screens/EditorScreen/EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 保留既有 Expo 實作；程式存在不代表與來源行為完全一致，iOS 操作與輸出品質仍需實機逐項驗收。 |
 | EDT-012 | 拍後局部拉長 | [verticalStretchModel.ts](src/filters/verticalStretchModel.ts)、[VerticalStretchControls.tsx](src/components/Filters/VerticalStretchControls.tsx) | 拍後「拉長」用兩條水平線框選部位，拖動滑桿調整高度；預覽與匯出共用垂直映射，框外分別依螢幕實體像素和輸出像素整列平移，維持框外比例及輸出像素尺寸，原圖上下邊緣合計最多裁去高度的 6%。可復原、重做與比較原圖。 |
-| EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線只用於預覽。 |
-| EDT-014 | 智慧濾鏡推薦 | [推薦規則](src/filters/filmRecommendation.ts)、[取景狀態](src/hooks/useFilmRecommendation.ts)、[推薦列](src/components/RecommendationPanel/FilmRecommendation.tsx)、[相機](src/screens/CameraScreen/CameraScreen.tsx) | 開啟智慧構圖後從 24 款中單列輪看三款底片與強度，第一款出現和切換時皆即時預覽，點套用後才用於拍攝。漏幀保留上次推薦。[雙平台驗證](../../docs/film-filters.md) |
-| OUT-001 | 輸出渲染與照片儲存 | [src/filters/saveFilteredPhoto.ts](src/filters/saveFilteredPhoto.ts) | 成功相簿保存才計次；若體驗紀錄保存失敗，單獨提示，避免誤報照片儲存失敗。 照片已進相簿時，草稿清理失敗不影響相簿儲存結果。 |
+| EDT-013 | 原圖分割比較 | [CompareRow.tsx](src/components/Filters/CompareRow.tsx)、[CompareHandle.tsx](src/components/Filters/CompareHandle.tsx)、[OriginalCompareButton.tsx](src/components/Filters/OriginalCompareButton.tsx)、[EditorScreen.tsx](src/screens/EditorScreen/EditorScreen.tsx) | 分割線可在畫布 5% 至 95% 間移動。原圖與編輯預覽共用裁切、透視、旋轉與縮放位置，保留按住比較。分割線、把手和標籤只用於預覽。可用滑桿或拖曳照片下半部的把手，靠近中央時把手吸附，點百分比置中。修容、拉長、展開裁切及過小畫布保留滑桿，避免搶手勢。 |
+| EDT-014 | 智慧濾鏡推薦 | [推薦規則](src/filters/filmRecommendation.ts)、[取景狀態](src/hooks/useFilmRecommendation.ts)、[推薦列](src/components/RecommendationPanel/FilmRecommendation.tsx)、[相機](src/screens/CameraScreen/CameraScreen.tsx) | 開啟智慧構圖後從 24 款中單列輪看三款底片與強度，首次顯示、輪看與關閉皆保留現有色彩，按「套用」才更新取景及拍攝設定。漏幀保留上次推薦。[雙平台驗證](../../docs/film-filters.md) |
+| EDT-015 | 姿勢搭配濾鏡 | [poseStocks](src/filters/filmRecommendation.ts)、[FilterStrip](src/components/Filters/FilterStrip.tsx)、[FilmRecommendation](src/components/RecommendationPanel/FilmRecommendation.tsx)、[遠端已套用濾鏡](src/components/RemoteCamera/RemoteFilm.tsx) | [濾鏡測試](../../__tests__/filmRecommendation.test.tsx) | 每項姿勢提供三款不同濾鏡，依人物、配件、取景、場景和可用光線資料調整。濾鏡名稱前加星號。本機一般拍照包含預設及還原姿勢，遙控端採用拍攝端推薦。點名稱只切換推薦，按 × 收起。切換姿勢、構圖或推薦來源後重新顯示第一款。按「套用」才更新拍攝濾鏡及強度，保留姿勢推薦列。開啟選單時隱藏。 |
+| EDT-016 | 未儲存照片離開提醒 | [EditorScreen](src/screens/EditorScreen/EditorScreen.tsx) | 新拍及還原草稿離開均需確認。未改的相簿匯入可直接離開。 |
+| OUT-001 | 輸出渲染與照片儲存 | [src/filters/saveFilteredPhoto.ts](src/filters/saveFilteredPhoto.ts) | 成功相簿保存才計次；若體驗紀錄保存失敗，單獨提示，避免誤報照片儲存失敗。 照片已進相簿時，草稿清理失敗不影響相簿儲存結果。 新拍與草稿顯示儲存成功，僅匯入照片另提示保留原始照片。 渲染進度與取消。拍攝資訊及位置預設關閉。 |
 | OUT-002 | 系統分享 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | iOS 原生完成回報：取消不扣次。Android 分享面板正常交接後計次，系統不回報收件 App 的實際完成。 |
-| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts) | 免費體驗共 20 張，iOS 取景左上角 Pro 旁以「剩餘／總張數」顯示額度，例如 20/20。一般照片與 Pro 照片皆在首次成功輸出時扣一張，同張重複輸出不另扣。草稿保留照片識別與智慧構圖使用狀態。 |
+| PRO-001 | 體驗額度與輸出計次 | [src/hooks/usePremiumTrial.ts](src/hooks/usePremiumTrial.ts) | 免費體驗共 20 張，iOS 取景左上角 Pro 旁以「剩餘／總張數」顯示額度，例如 20/20。一般照片與 Pro 照片皆在首次成功輸出時扣一張，同張重複輸出不另扣。自 1.0.7（98）起以本機快取及裝置限定 Keychain 合併摘要，重裝時若鑰匙圈資料仍在則保留餘額。（99）起另以 [iosTrial.ts](src/services/iosTrial.ts) 同步後端，裝置識別碼保存在 Keychain，連線核對後取較少餘額。草稿保留照片識別與智慧構圖使用狀態。 |
 | PRO-002 | 方案、購買與恢復 | [src/hooks/useStoreBilling.ts](src/hooks/useStoreBilling.ts) | iOS 相機取景左上角的 Pro 按鈕直接開啟方案。支援 RevenueCat 月／年／買斷、恢復／管理／退款／兌換；iOS 已接入 RevenueCat 公開 SDK key，三個 Apple 商品已對應至 `bfcam_pro`。月／年／買斷皆設定全球供應，月／年已設定台灣 3 天試用，商品仍待 Sandbox 驗收與 Apple 審查。 |
 | PRO-003 | 體驗提醒與通知 | [src/services/trialNotifications.ts](src/services/trialNotifications.ts) | 以 Expo 自訂原生模組提供 iOS UserNotifications、Android AlarmManager；系統權限與送達未驗收。 |
 | PRO-004 | 測試存取與版本資格 | [src/store/testingAccess.ts](src/store/testingAccess.ts) | 以原生編譯旗標決定不限張數；預設與 production 為 false；closedTesting profile 明確啟用。 |
 | SYS-001 | 多語系與文字元件 | [src/i18n/index.ts](src/i18n/index.ts) | 同步繁中／英／日／韓字典與顯示邊界；不翻譯儲存 ID。 |
 | SYS-002 | 主題與共用視覺 | [src/theme.ts](src/theme.ts)<br>[app.json](app.json) | 保留 Expo 共用主題，新功能沿用其配色。iOS 主畫面與啟動畫面使用 BFCam 金色 B 相機圖示，系統顯示名稱為「BFCam-男友相機」。 |
-| REL-001 | Android APK 建置 | [android/app/build.gradle](android/app/build.gradle) | 本次 Android Kotlin 編譯受全域 Gradle lock 寫入權限阻擋；未產新 APK。 |
+| SYS-003 | 首次啟動導覽 | [QuickStart](src/components/Camera/LibraryAndOnboarding.tsx) | 完成後保存本機紀錄，可從拍攝面板重開。 |
+| REL-001 | Android APK 建置 | [Android 建置紀錄](../../ANDROID_RELEASE.md) | 由根目錄 Android 專案建置，APK 與 AAB 分別驗證。 |
 | REL-002 | Google Play AAB 與版本 | [android/app/build.gradle](android/app/build.gradle) | 保留 EAS production，新增 closedTesting；本次未產 AAB、未上傳／送審。 |
 | REL-003 | 簽章與安裝相容性 | [android/app/build.gradle](android/app/build.gradle) | 保留 com.bfcam.expo 測試識別與既有簽章；未更換金鑰或卸載 App。 |
 
@@ -601,3 +611,160 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。「多人」與「查看其他姿勢」提供三人、四人坐姿各 10 款，站姿各 11 款。三人總覽 28 款、四人總覽 27 款，含自拍、跳躍及混合姿態。新增 20 張長邊 960 像素的透明紅線輪廓，附四語三步教學，使用手動快門。兩版 TypeScript、435 項 Jest、61 項 Expo 測試通過，素材一致。雙平台實機待驗，未產出 APK／AAB 或 iOS 安裝包。
 
 2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。相機姿勢與「查看其他姿勢」支援男生用餐、女生用餐、男生背影、女生背影各 10 款。保留 30 款原 ID，新增 10 款透明紅線輪廓與四語手動拍攝教學。兩版 TypeScript 通過，Jest 436 項、Expo 61 項通過，圖檔逐一比對一致。未實機驗收，未產出 APK、AAB 或 iOS 安裝檔。
+
+2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。相機「姿勢」新增「配件」，耳環、帽子、包包、眼鏡各 2 款，項鍊、手錶各 1 款。「查看其他姿勢」可直接選配件種類。提供四語三步教學與透明紅線輪廓，使用手動快門。兩版 TypeScript、436 項 Jest、61 項 Expo 檢查通過，圖檔一致。未實機驗收，未產出新版 APK、AAB 或 iOS 安裝檔，未納入已送審的 Android 44、iOS 70。
+
+2026-12-21 OVL-004、OVL-007，相關 POS-001、CMP-014、SYS-001。配件新增 58 款透明紅線姿勢與四語三步教學，保留原 10 款 ID。包包、手錶、眼鏡、耳環各 12 款，帽子、項鍊各 10 款。兩版 TypeScript、436 項 Jest、61 項 Expo 檢查通過，兩平台素材逐一相同。未實機驗收，未建置新版 APK、AAB 或 iOS 安裝檔。
+
+## 2026-12-22 姿勢庫與遠端濾鏡
+
+- OVL-004、OVL-007，相關 SYS-001。兩平台可選 491 項，含 6 款男生引導姿勢及 11 款寵物輪廓。保留原 ID，扶欄姿勢列入樓梯場景。
+- CAM-011，相關 CAM-006、CAM-007、EDT-002。本機與遙控切換濾鏡均讀取拍攝手機記住的各款強度（含 0%），並更新拍攝端最近使用紀錄。遙控端拖曳時先更新滑桿與數字，放開後送出最終強度，由拍攝端套用並記住。
+- 雙平台 TypeScript、439 項 Jest 與 61 項 Expo 檢查通過。兩端 519 張姿勢 PNG 逐檔相同。未進行雙手機實拍，未建置 APK、AAB 或 iOS 封存檔。
+
+## 2026-12-22 輪廓素材容量最佳化
+
+- OVL-004，相關 OVL-001、CMP-014。每平台 519 張姿勢 PNG 從 114,255,797 降至 42,817,102 bytes（減少 62.53%）。270 張兩端均由 tintColor 著色的 redOnly 圖改用 8 位元索引 PNG，調色盤統一為 #FF372F，tRNS 依序保留 0～255。221 張無損重壓，28 張關節模板綁定圖維持原檔。尺寸、ID 及路徑不變。
+- 兩平台 TypeScript、439 項 Jest、61 項 Expo 檢查均通過。Android Metro 與 iOS Expo 匯出各 519 張，與來源逐一相同。Apple ImageIO 解碼及 Android AAPT2 打包後解碼均比對 157,758,502 像素，著色圖逐點比對透明度，其他圖比對 RGBA。僅含姿勢資源的 AAPT2 測試 APK 從 93,262,674 降至 41,202,826 bytes，非商店下載量。未做實機驗收，未建完整 APK、AAB 或 iOS 封存檔。
+
+## 2026-12-22 智慧構圖、橫向編輯與遠端中斷
+
+- CMP-007、EDT-001、CAM-011，相關 CAM-001、CMP-014、OVL-004、EDT-003、EDT-011。兩端改用 CPU 取樣、橫向編輯分欄、持續失聯 8 秒退出，iPhone 橫向常駐遠端按鈕。
+- 雙平台 TypeScript、442 項 Jest 及 61 項 Expo 檢查通過。iPhone 17 封存版 73 與 I2501 APK 48 已實測曝光直橫切換保留 31%、遠端雙向停止後自動恢復本機。智慧構圖與姿勢庫共開逾 40 秒後拍照，iOS 舊閃退本輪未重現。未建置 AAB、未上傳。
+
+## 2026-12-22 遠端倍率去重
+
+- CAM-004，相關 CAM-011。雙平台 ZoomStrip 按顯示值去重，0.5× 優先使用獨立超廣角，保留純數值倍率。
+- 雙平台 TypeScript、443 項 Jest、61 項 Expo 檢查通過。I2501 APK 49 遙控 iPhone 17 封存版 74，兩輪 0.5× 切回 1× 通過。反向實測 1×、2×，I2501 未提供 0.5×，iPhone 遙控端 0.5× 僅程式驗證。未產 AAB 或上傳。
+
+## 2026-12-22 遙控倒數與原圖標示
+
+- CAM-011、EDT-002，相關 CAM-003、CAM-006、EDT-001、OUT-002。遙控端依拍攝端提供的秒數顯示倒數選項，舊版本未回報時不顯示。編輯器選原圖時隱藏先前的濾鏡百分比，保留各濾鏡強度記憶。分享副本清理本次只調整 Android，iOS 沿用既有清理流程。
+- 雙端 TypeScript、447 項 Jest、61 項 Expo 通過。iPhone 17 封存版 75 與 I2501 APK 50 實測從 70% 與 95% 轉回原圖，拍後不再顯示強度。未打包 AAB 或上傳商店。
+- 雙向倒數設定與遙控拍攝通過。iPhone 控制 Android 設定 3 秒後拍攝，10 秒時再按快門可取消。反向設定 10 秒後 iPhone 進入拍後編輯，展開設定面板時未在截圖看到逐秒數字。
+
+2026-12-22 CMP-007，相關 CMP-013、CMP-014、CAM-003。iOS 保留輪廓參考臉的目標位置與面積，與 Android 共用相同評分規則。位置 50 分，依人臉中心與目標的正規化距離每 1% 扣 2.2 分。大小 25 分，面積比 r 小於 1 時扣 −18 ln(r)，大於 1 時扣 18(r−1)。留白 25 分，三項各自取整且最低 0 分。未達 80 分先提示安全邊界，再依扣分較多的項目提示移動或調整距離。連續兩次不同取樣都未偵測到臉時清除分數，單次漏偵測最多保留至上次有效取樣後 1.5 秒。智慧快門仍以即時結果判定，門檻維持 80 分。
+
+雙平台 TypeScript、ESLint、454 項 Jest、61 項 Expo 檢查通過。相同目標與人臉框的 24 組模擬分數一致。另通過 8 組快門計時模擬。Android 52 APK、AAB 已產出，APK 簽章與 bundletool 結構檢查通過，I2501 已安裝。iOS 77 已封存，直接封裝封存內的 App 為本機測試 IPA，ZIP 完整性通過，Xcode 匯出未完成。iPhone 已確認安裝 1.0.7（77）。I2501 顯示人像，iPhone 首輪分析時失焦，只推薦線條構圖。人物偏左 33 分、偏右 31 分，出框後兩次截圖均清空分數。此輪未選姿勢，未開智慧快門。第二輪 XCTest 未找到「基本置中」選項，指定男生站姿的 80 分觸發仍待實機驗證。
+
+2026-12-22 OVL-004、CMP-007，相關 OVL-002、OVL-003、CMP-013、CMP-014、CAM-003。大頭照、胸像、人物半身外框寬×高分別為取景區的 90%×88%、81%×78%、70%×84%，垂直中心為 50%、50%、53.5%。大頭照水平置中，胸像、半身保留模板左右偏向並留 3.5% 側邊空間。手選與智慧推薦均等比顯示原圖，不受遠景模板縮小。智慧構圖按各張素材標定的臉框投影評分，跟隨拖曳、縮放、鏡像與旋轉。快門門檻維持 80 分。見 [posePlacement.ts](src/utils/posePlacement.ts)。
+
+2026-12-22 OVL-004、OVL-007，相關 CMP-007、CMP-014、POS-001、SYS-001。男、女分類各有 10 款蹲姿，包含自然蹲姿、另新增的男生 7 款與女生 9 款，以及原有的男生 2 款與女生 1 款。新圖依各自臉框定位評分。智慧構圖「查看其他姿勢」將單人和多人分開，150 款多人輪廓按情侶、女女、男男、三人及四人分類。一般姿勢庫保留「全部」、收藏及最近。另開放人物半身、胸像與大頭照直接選取，每平台共 511 個可選項。
+
+2026-12-22 CAM-013，相關 CAM-012、CAM-003、SYS-001。本機拍照新增臉部自動曝光。Android 依相機支援範圍調整最多正負三階，iOS 每階 1/3 EV，最多正負 1 EV。
+
+雙平台 TypeScript、ESLint、484 項 Jest 與 61 項 Expo 檢查通過。四種畫幅模擬對齊 100 分、水平偏移 10% 得 78 分。Android 55 APK、AAB 及 iOS 79 IPA 已產出，兩機已安裝。舊版測試 Android 未找到姿勢入口，iPhone 取得半身及胸像畫面後中斷，真人評分與曝光效果待驗。
+
+2026-12-23 OVL-004、CMP-007，相關 OVL-002、OVL-003、CMP-014、CAM-011。大頭照、胸像、人物半身的預設輪廓改以實際取景高度與圖檔可見邊界等比定位，頭頂分別留 13%、16%、14%，下緣延伸至取景區外 1% 並裁切。直式畫面可能裁去兩側肩線。評分、手勢及遠端同步使用同一個實際輪廓框。雙平台 TypeScript、ESLint、489 項 Jest、61 項 Expo 檢查通過。含五種取景尺寸、鏡像及評分模擬。未另打包 APK、AAB、IPA，未實機驗收。
+
+2026-12-23 CAM-011，相關 CMP-007、CMP-013。遙控端顯示拍攝端的智慧構圖分數與方向。等待評分時顯示破折號，舊版未提供分數時隱藏分數。依解碼完成的影格切換指示，方向改變確認 80 ms、短暫失去方向確認 220 ms，持續變動最多保留 320 ms。關閉智慧構圖、暫停取景或錄影時隱藏。顯示防抖不參與快門判定。雙平台 TypeScript、ESLint、491 項 Jest 與 61 項 Expo 檢查通過。含雙平台方向穩定模擬及 Android 遙控端解碼、分數、震動和暫停測試。未重新打包 APK、AAB、IPA，雙向實機待驗。
+
+2026-12-23 OVL-004、CMP-007，相關 OVL-002、OVL-003、CMP-014、CAM-011。人像定位改用 11 張素材各自的眼睛高度、臉框與肩頸或腰部裁切點，取代固定頭頂留白。大頭照臉部水平置中，眼線在高度 48%。胸像、人物半身及另外 8 款半身和自拍輪廓的眼線對準上方三分線，臉部中心依構圖左右定位，靠邊時保留臉部安全距離。鏡像、拖曳和旋轉後的評分依實際輪廓換算。雙平台 TypeScript、ESLint、499 項 Jest 與 61 項 Expo 檢查通過。五種畫幅、左右構圖及鏡像採模擬驗證。未重新打包 APK、AAB、IPA，實機待驗。
+
+2026-12-23 OVL-004、OVL-007、CMP-007，相關 CMP-014、POS-001、CAM-011、SYS-001。雙平台「多人 → 情侶半身」新增並肩扶領、靠肩挽臂、額頭輕碰、錯身環抱四款，情侶總覽共 51 款，全部姿勢共 515 款。每款提供三步引導，使用手動快門。智慧構圖依兩張臉與輪廓的相對位置配對，顯示兩者較低分數，非兩張臉時等待。姿勢設計參考 SLR Lounge 的[雙人站位](https://medium.com/slr-lounge/couples-poses-made-easy-515fdab421d0)及[環抱技巧](https://www.slrlounge.com/hugging-poses/)，透明線稿另行生成。雙平台 TypeScript、ESLint、503 項 Jest、61 項 Expo 檢查通過。模擬四種畫幅、鏡像、偵測順序交換、人數不符及單側偏移。未重新打包 APK、AAB、IPA，雙人實機待驗。
+
+2026-12-23 OVL-004、OVL-007、CMP-007，相關 CMP-014、POS-001、CAM-011、SYS-001。雙平台情侶半身再新增背靠背回望、低頭吻手、牽手轉圈、捧臉對望、輕吻額角和一起看戒指，保留原四款，共 10 款。情侶總覽共 57 款，多人 160 款，全庫 521 款。參考 [Jennifer Hoehn](https://www.jenniferhoehnphotography.com/blog/engagement-photoshoot-poses/) 與 [Alyssa Rowe](https://alyssa-rachelle.com/engagement-photo-poses/) 的作品與動作引導，重新繪製透明輪廓。各圖獨立設定取圖邊界及兩人臉框，依雙臉間距限制取景縮放。雙平台 TypeScript、ESLint、509 項 Jest、61 項 Expo 檢查通過。10 款均驗證四種畫幅、鏡像、交換偵測順序、人數與單側偏移。未重新打包 APK、AAB、IPA，雙人實機待驗。
+
+2026-12-23（OVL-004、OVL-007、CMP-007，相關 CMP-014、POS-001、CAM-011、SYS-001）雙平台「多人 → 情侶半身」新增耳邊悄悄話、牽手慢舞、傘下並肩、坐姿回眸，共 14 款。情侶總覽 61 款，多人 164 款，全庫 525 款。參考 [Jason Moody](https://jasonmoodyphoto.com/engagement-session-posing-guide/)、[Sarah Tapp](https://sarahtappphoto.com/engagement-session-posing-prompts/) 與 [Sarah Murray](https://sarahmurrayphotography.com/chatham-lighthouse-beach-engagement-session-on-cape-cod-kaylee-tom/) 的攝影作品和引導，重繪為 couple-half-extra.png，在 coupleHalf.ts 設定雙人臉框和三步提示。雙平台 TypeScript、ESLint、513 項 Jest、61 項 Expo 檢查通過，涵蓋四種畫幅、鏡像與雙臉模擬評分。未打包 APK、AAB、IPA，實機待驗。
+
+2026-12-23（OVL-004、OVL-007、POS-001，相關 CMP-007、CMP-014、CAM-011、SYS-001）雙平台姿勢庫由 525 款調整為 857 款。30 個末層分類及寵物、美食、風景、建築、商品各新增 10 款，總覽沿用子項。18 款舊圖自選單與一般人像推薦下架，retiredPoseIds 保留舊設定相容性。studioPoses.ts、coupleHalf.ts 引用 assets/poses/studio 下 350 張透明圖。情侶半身另校準雙臉，配件近景貼底，新增人物採手動快門。動作與構圖參考 [Koby](https://www.koby.photography/blog/70-lifestyle-photography-poses-prompts-ideas-for-dating-app-profile-photos-with-examples)、[Skylum](https://blog.skylum.com/group-photo-ideas/)、[Junebug Weddings](https://junebugweddings.com/wedding-blog/engagement-photo-poses-to-bring-to-your-photographer/) 與 [Brent Herrig](https://brentherrig.com/food-photography)，輪廓為重新繪製。雙平台 TypeScript、ESLint、525 項 Jest、61 項 Expo 檢查通過，含各組 10 款、檔案比對、多語名稱與取景。單平台新增 PNG 合計 8,321,504 bytes。未產出 APK、AAB、IPA，未實機驗收。
+
+2026-12-23（OVL-004、OVL-007、POS-001，相關 CMP-007、SYS-001）雙平台重繪男男坐姿、女女站姿、情侶站姿、四人站姿、女生對鏡拍、男生背影各 10 款及男生用餐 5 款，共 65 款。調整 23 個姿勢名稱和四語文字，沿用原 ID，原收藏會顯示替換後的版本。保留全庫 857 款。牽手小跑參考 [Kelsie Marie Artistry](https://www.kelsiemarieartistry.com/blog/prompts-for-creating-movement-couples-edition) 的互動引導。雙平台 PNG 一致，這 65 款單平台檔案由 1,587,905 增至 2,553,209 bytes。TypeScript、ESLint、525 項 Jest 和 61 項 Expo 檢查通過。未打包 APK、AAB、IPA，實機待驗。
+
+2026-12-23 CAM-014，相關 CAM-013、CAM-012、CAM-011、CAM-006、CAM-003、EDT-002、EDT-006、SYS-001。雙平台新增智慧臉部補光，拍攝端與遙控端可開關及切換三段強度。預覽依影格套用，照片依實際臉部位置重新測光。雙平台 TypeScript、ESLint、535 項 Jest、61 項 Expo 檢查及 Swift 語法檢查通過。尚未實機驗收逆光、側光、雙向遙控與成片效果，未產出 APK、AAB 或 IPA。
+
+2026-12-23 CAM-006、CAM-011、CAM-014，相關 CAM-001、CAM-003、CAM-004、CAM-008、CAM-012、CAM-013、OVL-001、SYS-001、SYS-003。雙平台依功能重整光線、構圖、姿勢和拍攝面板，補光改為直接選擇強度。掃碼獨立使用後鏡頭和中央對焦。雙平台 TypeScript、ESLint、535 項 Jest、61 項 Expo 檢查通過。改版前 Android 56 APK／AAB、iOS 80 IPA 已產出，兩台實機通過本機補光開關、三段強度及記憶。Android 57 APK／AAB、iOS 81 IPA 已產出。雙機通過直拍面板和補光直選，Android 遙控 iPhone 三段強度、關閉和恢復已驗。iPhone 掃碼近距離偏糊，調整掃碼倍率、配對碼及點按對焦後待複測。
+
+2026-12-23 CAM-013、CAM-014，相關 CAM-003、CAM-005、CAM-006、CAM-011、CAM-012、OVL-001、SYS-001。兩平台改用實體補燈與原生曝光補償，拍攝端回報遙控設定。兩平台型別與 lint 通過，Jest 536 項及 Expo 61 項通過，涵蓋先調燈再調曝光、過亮降燈及失去人臉重設。Android 60 與 iOS 83 實機分別驗證燈光及曝光強度與開關。iPhone 掃碼成功，遙控 Android 的燈光上限與曝光切換通過。反向連線、真人明暗及 LED 輸出待驗。
+
+2026-12-23 OVL-004、OVL-006、OVL-007、POS-001，相關 CMP-007、CAM-011、SYS-001。雙平台新增圍巾 20 款，合計 877 款。保留指定 5 張，7 張改冬季街拍，另加入 8 張半身。支援繁中、英、日、韓。雙平台型別及 ESLint 通過，541 項 Jest 和 61 項 Expo 測試通過。含四種長寬比與鏡像，並比對兩端 PNG。Android 64 APK／AAB、iOS 86 IPA 已產出，兩機安裝後抽查圍巾分類與半身遮嘴笑，未驗真人評分。
+
+2026-12-23 OVL-004、OVL-006、CMP-002，相關 POS-001、CMP-003、CMP-007、CMP-014、CAM-011。CameraControls 和 CameraScreen 共用 posePlacement 的構圖規則。大頭、胸像及半身以臉部安全邊界與下緣貼底為準。大景小人、極簡留白僅全身人物顯示小框，近照隱藏小框。一般全身依構圖位置與比例，四肢允許出界，多人水平置中。構圖卡依自身尺寸計算輪廓及反轉。評分與快門門檻本輪健檢未調整。程式檢查通過雙端型別、547 項 Jest、61 項 Expo。877 × 24 組合預設縮放，四種比例與鏡像共 1,010,304 組定位比對，另查 168,384 組卡片，兩端幾何一致。8 款向量以外接框估算。實機驗收僅確認 Android 67 耳環貼底及構圖卡，iPhone 88 完整流程、真人評分及遠端未驗。產出 Android 67 APK／AAB 與 iOS 88 開發 IPA，兩機已安裝。
+
+2026-12-23 CMP-007、CMP-002、OVL-006，相關 OVL-004、CMP-003、CMP-014、CAM-011。取景與縮圖共用 posePlacement。大景小人全身以可見腳底貼小框底。大景小人和極簡留白的半身貼取景底，眼睛對原小框中心，近照隱藏小框，大頭照保留臉部優先。倒影半身下緣貼上框底線（目前為畫面高度 46%）。兩種留白構圖由 spaceFraming 和 compositionScore 分別評估全身、半身和大頭照，多人按指定人數和整組人臉外框中心評分，人數不足不給分。程式檢查通過雙平台型別、Android 相關檔案 ESLint、561 項 Jest、61 項 Expo。雙平台 168,384 組縮圖與 25,792 組模擬人臉評分一致。背身扣鍊與背身蝴蝶結無正臉目標，未計入評分比對。實機尚未驗收。未產出 APK、AAB 或 IPA。
+
+2026-12-23 CMP-007、CMP-002、OVL-006，相關 OVL-004、CMP-003、CMP-014、CAM-011。Android 68、iOS 89 實機驗收大景小人、極簡留白及倒影構圖。兩台均以手動選擇檢視全身、半身與大頭照。前兩種半身貼底，倒影半身貼上框底。倒影全身與半身有工具列遮臉，倒影大頭照中線穿過眼部。程式驗證見前次紀錄。Android APK 簽章與 AAB 驗證通過，iOS Archive 與 IPA 匯出成功，兩台安裝版本已讀回。兩台智慧構圖無人時未顯示數字，Android 返回前景仍見綠框。未驗收指定構圖的人像分數與自動快門。實測截圖見本機 artifacts/BFCam-frame-6889/report.html。
+
+2026-12-23 CMP-007、CMP-002、OVL-006，相關 OVL-004、CMP-003、CMP-014、CAM-011。雙平台 posePlacement 將大頭照納入半身定位。大景小人及極簡留白隱藏小框，眼高對齊原小框中心，肩部貼取景底，左右保留臉部安全邊界。倒影大頭照下緣貼上框底。縮圖共用定位，評分依大頭照實際臉框投影。雙平台型別、Android 相關 ESLint、563 項 Jest、61 項 Expo 通過。168,384 組縮圖比對一致。此次未建置 APK、AAB、IPA，實機待驗。
+
+2026-12-23 OVL-004、OVL-007，相關 CMP-014、POS-001。CameraControls 與智慧構圖 OtherPoseBrowser 將餐桌吃飯、背影和配件移入男、女。studioPoses 補齊 60 款配件標記，保留七個配件細項及原素材 ID、收藏與最近使用。雙平台型別、Android 相關 ESLint、564 項 Jest、61 項 Expo 通過。未重新建置 APK、AAB、IPA，實機待驗。
+
+2026-12-23 OVL-004、OVL-006、OVL-007，相關 CMP-002、CMP-007、CMP-014、REL-001～003。大頭照在大景小人及極簡留白依原框中心定位眼高，倒影構圖貼上框底。iOS 90 實測發現倒影說明擋住雙眼，91 改由 CameraControls 在構圖面板顯示，與 Android 一致。雙平台型別、564 項 Jest、61 項 Expo、根目錄 src 和 __tests__ ESLint 通過。Android 2.0.10（69）產出 APK、AAB，1,547 個 AAB 項目與 45 版憑證一致。iOS 1.0.7（91）產出開發及商店 IPA。I2501 與 iPhone 17 已安裝，男女用餐、背影、配件、耳環及圍巾篩選與逐層返回通過。大頭照三種構圖位置已驗收，iPhone 倒影說明不再遮眼。未重測人像評分。
+
+2026-12-24 CAM-014，相關 CAM-006、CAM-011、CAM-012、CAM-013、SYS-001。雙平台本機與遙控改為直接選擇補燈亮度，修正 Android 硬體檔位重複及切換時回到低檔。雙平台 TypeScript、568 項 Jest 與 61 項 Expo 檢查通過。Expo 強制 lint 仍有既有問題。實機 LED 亮度待驗，未產出 APK、AAB 或 IPA。
+
+2026-12-24 EDT-001、SYS-001，相關 OUT-001、PRO-001、SYS-003、CAM-001、CAM-003、CAM-009、CAM-011、CAM-014、OVL-004。iOS 舊草稿轉存失敗時保留原稿，清除舊資料失敗時保留新稿。修正編輯器自動儲存與相機狀態更新、首次導覽儲存異常。補齊 Android 翻譯來源，新增重建檢查，統一雙平台共用譯文。Android 保留固定品牌名稱，明訂需要任一相機，後鏡頭非必要。雙平台 TypeScript、571 項 Jest、62 項 Expo、4 項後端與底片測試通過。兩平台 895 張姿勢圖逐檔一致。iOS Release 未簽名建置通過，Expo ESLint 108 項警告。Android Kotlin／Java 編譯通過，完整 Lint 在 worklets、reanimated 分析時崩潰，略過這兩項後 0 錯誤、40 警告。未實機驗收，未產出 APK、AAB 或 IPA。
+
+2026-12-24 CAM-011，相關 CAM-001、CAM-003。雙平台掃碼和遠端預覽圖片若超過 1 秒未回報解碼結果，下一張抵達時取代待載入圖片，保留已顯示的畫面並忽略過期回報。Android 預覽請求與一般控制指令分開排隊，iOS 沿用非同步 URLSession。漏回報測試修正前失敗、修正後通過。16 項遠端測試、62 項 Expo 檢查、雙平台 TypeScript、Android Release Kotlin 編譯通過。未接實機，未產出 APK／AAB。
+
+2026-12-24 CAM-011，相關 CAM-003、CAM-004、CAM-012。雙平台將一般遙控操作錯誤與連線狀態分開，提示保留約 2.2 秒。當前配對收到 403 時退出，舊連線回覆不影響新配對。拍攝端允許新指令取代已過期的待處理指令。17 項遠端測試、62 項 Expo 檢查、雙平台 TypeScript、Android Release Kotlin 與 iOS 未簽名 Release 編譯通過。雙機延遲與過期指令仍待實測，未產出 APK、AAB 或 IPA。
+
+2026-12-24 SYS-002、OVL-004、EDT-001，相關 SYS-001、CAM-004、CAM-011、OVL-007、EDT-002、OUT-001、OUT-002。雙平台更新深色主題、相機面板、姿勢卡選取與收藏、分割比較及編輯工具列。姿勢配件、場景與結果可直接返回分類。倍率列超出畫面時自動顯示目前檔位。編輯器依可用寬度及字級顯示分享與儲存圖示、忙碌指示。雙平台 TypeScript、574 項 Jest、62 項 Expo 檢查通過。320 與 420 寬度元件預覽已檢視，非實機驗收。未產出 APK、AAB 或 IPA。
+
+2026-12-24 OVL-004、OVL-007、EDT-002、SYS-001，相關 SYS-002、EDT-001、CAM-004、CAM-011。雙平台新增 components/CameraControls/PoseCatalogList.tsx、silhouettes/poseBrowser.ts 與 store/poseLibrary.ts。快取場景分類，最近姿勢瀏覽時固定順序，收藏與最近紀錄先讀後寫。可一鍵回到所選姿勢，圖鑑採高對比縮圖，取景輪廓維持原色。編輯器自動捲至畫面外的所選濾鏡。改用系統語系介面並同步 2,324 筆翻譯。雙平台 TypeScript、586 項 Jest、62 項 Expo 檢查、主專案 ESLint、Android Release Kotlin／Java、完整 iOS Release 簽名建置通過。iOS 獨立模擬器元件版略過 ML Kit，檢查中英日韓與兩種尺寸。iPhone 17 已安裝 1.0.7（93），鎖屏時無法自動開啟。Android 未接機，未產出 APK／AAB／IPA。遠端長測遇主機暫停而超時，另跑 90 秒模擬傳輸通過，含 5 次重連與 12 次停滯，未驗收雙機網路。
+
+2026-12-24 OVL-004、OVL-007、EDT-001，相關 SYS-002。姿勢卡依清單實際寬度決定是否顯示回到所選，分類路徑最多三行。窄螢幕與大字體優先顯示設定文字。編輯器依工具列實際寬度決定標題與圖示。588 項 Jest、62 項 Expo、雙平台 TypeScript、主專案 ESLint、Android Release Kotlin／Java、iOS 1.0.7（94）簽名建置通過。SE 大字體與 iPhone 17 一般字體用獨立模擬器元件檢查，橫向寬度變更以測試驗證。實機未連線，未安裝，未產出 APK、AAB、IPA。
+
+2026-12-24 CAM-011、EDT-002、OVL-004、OVL-007、CMP-014，相關 CAM-003、CAM-009、CAM-012、EDT-003、SYS-002。雙平台 RemoteCameraViewer 預覽逾 2.5 秒未更新暫停手動拍攝與開始錄影，保留停止錄影及取消倒數，推薦選單不再放行快門。ColorSlider 遇多指、停用或切換濾鏡時取消拖曳。新增 components/Silhouette/PoseThumbnail.tsx，放大其他姿勢縮圖，切換收藏時重用圖案。store/poseLibrary.ts 重選同項可重試讀取，store/filterLibrary.ts 分開讀寫收藏、最近使用和強度，讀取失敗後合併本機變更。593 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查與 Android Release Kotlin／Java 編譯通過。模擬傳輸與圖片載入，Android 3050 秒重連 16 次、停滯保護 63 次，iOS 270 秒重連 4 次、停滯保護 6 次。SE 與 iPhone 17 模擬器檢視獨立元件。iOS 1.0.7（95）簽名建置、iPhone 17 安裝及啟動確認。Android 未連線，未驗收雙機 Wi-Fi，未產出 APK、AAB、IPA。
+
+2026-12-24 OVL-005，相關 OVL-001、OVL-002、OVL-003、OVL-004、CAM-011。雙平台新增 components/Silhouette/FlowOutline.tsx。Silhouette.tsx 與 RemoteOutlineGesture.tsx 的本機及遠端取景輪廓使用彩色流光、深色描邊及透明底。5.2 秒循環，減少動態效果時靜止。保留原有透明度、圖鑑縮圖、獨立美食構圖和拍攝輸出。595 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。iPhone 17 模擬器獨立元件以明暗背景驗證單人、情侶坐姿與物品線稿。未實機驗收，未產出 APK、AAB、IPA。
+
+2026-12-24 OVL-005，相關 OVL-004、CAM-011、SYS-002。雙平台新增 components/CameraControls/OutlineOptions.tsx 與 store/outlineMotion.ts。圖鑑並列姿勢輪廓、透明度和流光動畫。關閉動畫保留彩色描邊，偏好儲存於本機並套用至本機及遠端取景。系統減少動態效果優先，不覆蓋偏好。596 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。獨立元件在 iPhone 17 繁中及 SE 英文模擬器檢查。未安裝實機，未產出 APK、AAB 或 IPA。
+
+2026-12-24 OVL-004、OVL-007，相關 OVL-005、SYS-002。雙平台 PoseCatalogList.tsx 在目前分類包含所選姿勢且有多張卡時，原提示列顯示序號及上一個、下一個按鈕，到兩端停用。重新開啟定位已選卡，手動滑動後不重置位置。切換與點卡沿用同一最近使用紀錄。597 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。iPhone 17 繁中與 SE 英文獨立元件模擬確認第 17／20 張置中。未實機驗收或產出 APK、AAB、IPA。
+
+2026-12-24 OVL-004、OVL-007、CAM-004，相關 OVL-005、SYS-001、SYS-002。雙平台 CameraControls/posePanelLayout.ts 依空間配置姿勢圖鑑，標題可收合輪廓設定。橫拍卡左圖右文，改變方向時重新定位。分類列記住各層滑動位置，顯示可用收藏及最近數量。空清單可回到分類，收藏頁可復原剛移除的姿勢至原位。ZoomStrip 合併同一顯示倍率，完整可見時不捲動。605 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。圖鑑元件模擬 24 分鐘 1,286 輪，包含 2,572 次選取、2,572 次收藏變更。iPhone 17、SE 模擬器檢查獨立元件，橫拍以 463 × 239 點面板模擬。iOS 1.0.7（97）簽名建置、Android Release 原生編譯及 JS 打包通過。Android Lint 分析 worklets、reanimated 時出現 Kotlin 內部錯誤，本次命令排除上述兩個分析任務後 App 報告 0 錯誤、40 警告。未安裝實機，未產出 APK、AAB 或 IPA。
+
+2026-12-24 PRO-001，相關 CAM-010、OUT-001、PRO-002。iOS 1.0.7（98）在 src/store/premiumTrial.ts、src/hooks/usePremiumTrial.ts 與 BFCamPoseDetectorModule.swift 以裝置限定的 Keychain 和 App 本機快取合併最多 20 個照片識別碼摘要。首次開啟移轉 v1，確認寫入後才移除舊鍵。重複輸出不重扣，讀寫異常走既有重試。Android Release 維持既有裝置餘額 API。兩者均未修改訂閱。獨立 SE 模擬器測試 App 使用相同 Swift 程式，寫入 4 筆後移除重裝仍有 4 筆；iOS 新增 4 項 Jest 驗證移轉、額度用盡、雙份紀錄及錯誤恢復。Android 後端 2 項模擬重裝測試通過。iOS（98）簽名建置通過，未安裝實機，未產出 APK、AAB、IPA。限制為更新後首次啟動前已刪除的舊資料不可回復，且 Apple 不保證卸載後保留 Keychain。
+
+2026-12-24 PRO-001，相關 PRO-002、CAM-010、OUT-001、SYS-001。iOS 1.0.7（99）新增 services/iosTrial.ts，使用與 Android 相同的 Worker /v1/usage。BFCamPoseDetectorModule.swift 在本機 Keychain 保存獨立隨機 UUID。只送平台專用裝置摘要和最多 20 個照片識別碼摘要。啟動時匯入既有紀錄，取後端及本機較少餘額。輸出成功先記本機再同步。連線失敗不重發額度，可手動重試或返回前景重試，付費資格及封閉測試免扣。兩平台方案頁增加同步說明，更新 docs/privacy、docs/terms 與後端 README。共用服務不代表跨機共用額度。615 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint 及翻譯檢查通過。獨立 iOS 模擬器 App 重裝後保留同一裝置摘要及 4 筆用量。正式 API 僅驗證隨機識別碼空查詢，扣次以 iOS 請求對本機 Worker 與記憶體資料庫驗證重送、重裝及耗盡。iOS（99）簽名建置、Android Release 原生編譯及 JS 打包通過。未安裝實機，未發布網站或商店，未產出 APK、AAB 或 IPA。
+
+2026-12-24 OUT-001、PRO-001，相關 PRO-002、EDT-001、SYS-001、SYS-002。雙平台 hooks/usePremiumTrial.ts 在成功保存本機用量後即釋放輸出流程，背景傳送完整用量。忽略較舊回覆，核對失敗時重試或返回前景再同步。初次啟動仍需核對，未變更免費額度上限。新增 components/TrialBalanceCard.tsx 並在 PremiumTrialPanel 頂部區分讀取、剩餘、用完與核對失敗，重試不重新輸出。Android 方案頁增加固定關閉鈕。619 項 Jest、62 項 Expo、雙平台 TypeScript、ESLint、翻譯檢查通過。含延遲回覆、儲存失敗與重試狀態。iPhone 17 與 SE 模擬器檢視獨立繁中及英文額度卡。iOS 1.0.7（100）簽名建置及 Android Release Kotlin／Java 與 JS 打包通過。未安裝實機，未產出 APK、AAB、IPA。
+
+2026-12-24 EDT-013、CAM-001、CAM-011，相關 EDT-001、EDT-002、EDT-004、EDT-009、EDT-010、EDT-012、SYS-001、SYS-002。雙平台在照片上提供 48 點觸控區，可拖曳分割線並在中央附近 4 點內吸附。開啟時短暫顯示左右標籤，拖曳時再顯示。下方百分比可置中，讀屏每次調整 5 個百分點。按住看原圖時標示狀態，退至背景解除。相機與遙控端使用 FocusFrame.tsx 的透明四角框，只限制框的位置，保留實際測光點。忽略過期對焦結果。iOS 長按鎖定和單點解除共用最新請求，控制錯誤自動消失。補齊英文、日文、韓文的拉長及對焦提示。程式檢查通過雙平台 TypeScript、ESLint、翻譯核對、625 項 Jest、63 項 Expo。32 項相機、遙控與比較回歸另連跑 12 次均通過。兩組重疊執行的元件測試分別完成 22 分 30 秒 1,669 輪與 15 分鐘 1,104 輪。另以模擬 iOS 相機回應檢查鎖定、解鎖、逾時和切換鏡頭。兩種 iPhone 模擬器以測試圖檢查編輯器，另檢視亮暗背景的對焦框。建置通過 iPhone 1.0.7（101）Release 與簽名驗證、Android Release Kotlin、Java 和 JS 打包。本輪未產出 APK、AAB 或 IPA，未送審。實機觸控、相機對焦與雙機連線待驗收。
+
+2026-12-24 EDT-006，相關 EDT-005、EDT-009、SYS-001。兩平台共用的 skinSmoothing.ts 降低中心像素權重，加強低反差膚質的亮度平滑，細紋避免重複提亮。保留高反差保護和五官遮罩。手動磨皮標示調整後須在皮膚塗抹，強度只套用新筆畫。scripts/check-skin-smoothing.cjs 用 CanvasKit 執行實際 SkSL，合成紋理綠色通道標準差降幅手動 80% 約 30% → 56%、自然模式參數約 9% → 36%，未計羽化或後續色彩處理。高反差邊界檢查、雙平台 TypeScript、相關 Jest 20 項、Expo 63 項、翻譯和指定檔案 ESLint 通過。未建置安裝包，實機人像與存檔效果待驗收。
+
+2026-12-24 OVL-004、OVL-007，相關 OVL-005、CAM-011、SYS-001。依四張參考圖右側姿勢重繪，以現有側肩回眸等素材為線稿參照，區分外輪廓、髮束與衣褶線寬，更新四款透明遮罩及圖像邊界。扶帽回眸採左腳在前、右腳在後的窄站姿，畫面右側小腿遮住後腳一部分，後鞋從左側露出。雙平台女站姿新增回眸遮陽、迎風撥髮、街拍輕招手，女背影新增扶帽回眸。src/assets/poses/shooting/ 的 travel-* 和 back-hood-turn 由 referencePoses.ts 及 figureBounds.ts 登錄，均可從街拍旅遊篩選，採手動快門，附四語三步引導。可選輪廓共 881 款。雙平台 TypeScript、626 項 Jest、63 項 Expo、ESLint 與翻譯核對通過，檢查四款透明素材一致性與輪廓預覽。後續建置與安裝見 REL-001～003。
+
+2026-12-24 REL-001、REL-002、REL-003，相關 OVL-004、OVL-007。建置 Android 2.0.11（70）APK／AAB 與 iOS 1.0.8（103）Release 封存檔，確認三者均含四款街拍旅遊輪廓。簽章核對通過。I2501 與 iPhone 17 均已覆蓋安裝、核對版號並啟動，尚未實拍驗收。商店進度見 ANDROID_RELEASE.md 與 apps/BFCamExpo/IOS_VALIDATION.md。
+
+2026-12-24 REL-001、REL-002、REL-003，相關 CAM-001、CAM-011、OVL-004、OVL-007。AndroidManifest.xml 將 android.hardware.camera.any 改回選用。Google Play 正式版改送 2.0.11（71），70 未送審。iOS 不涉及 Play 硬體篩選，維持 1.0.8（103）。APK、AAB 與簽章驗證通過。I2501 覆蓋安裝與啟動通過，未實拍驗收。Play 七類裝置停止支援數均為 0，71 已送審。
+
+2026-12-28 CAM-011，相關 OUT-001、PRO-001、EDT-001、EDT-002、SYS-001。雙平台 CameraScreen 依快門來源分流，hooks/useRemotePhoto.ts 套用快門當下的濾鏡與強度，無濾鏡直接寫入原尺寸照片。RemoteCameraViewer 顯示儲存狀態。儲存中鎖定快門，完成後繼續取景，失敗時保留在修圖頁重試。成功寫入後才計次，Android PhotoPickerModule.kt 使用與匯入相同的檔案雜湊，iOS 使用相簿資產識別碼，避免回編同一張原檔重複扣次。iOS 相簿匯入預設原圖，避免重複疊加拍攝濾鏡。iOS 僅在加入 BFCam 相簿失敗時保留已寫入圖庫的照片，不重複儲存。雙平台 TypeScript、633 項 Jest、63 項 Expo 與翻譯核對通過。Android 相簿模組單獨 Kotlin 編譯通過。修復 SDK 後，Android 2.0.11（72）ARM64 Release APK 與 iOS 1.0.8（104）Release 封存檔建置、簽章核對通過。兩台實機未連線，尚未安裝或驗收。未產出 AAB 或 IPA。
+
+2026-12-28 CAM-015，相關 CAM-004、CAM-011、OVL-004、CMP-014。雙平台 881 個可選圖鑑項目加入倍率建議。依既有姿勢分組、構圖尺寸、配件裁切及個別姿勢設定，遠端使用拍攝手機的檔位。星號只提示，不發送變焦指令。雙平台 TypeScript、Jest 637 項、Expo 63 項通過。未實機驗收，本次未產出 APK、AAB 或 IPA。
+
+2026-12-28 CAM-016～019、EDT-015，相關 CAM-003、CAM-004、CAM-011、CAM-012、CAM-015、EDT-014、OUT-001、PRO-001、SYS-001。雙平台加入姿勢距離提示、一般及遠端定時連拍、遠端成品預覽、姿勢濾鏡推薦與遠端狀態。遠端照片只分享本次配對的遠端快門成品縮圖，Android 以 BitmapFactory 降採樣，iOS 以 ImageIO 產生預覽。雙平台 TypeScript、Android Kotlin Debug、iOS Release 無簽章建置、658 項 Jest、63 項 Expo、翻譯檢查通過。未產出新 APK、AAB、IPA 或安裝。待雙機交換角色，核對 10 張連拍的實際間隔、取消、斷線、計次、低容量、縮圖與震動；另驗橫直拍距離提示與三款濾鏡。
+
+## CAM-016、CAM-011 距離提示與遠端取景調整
+
+相關 CAM-015、CAM-017、CAM-019。雙平台 TypeScript 檢查、660 項 Jest 測試及 63 項 Expo 檢查通過。涵蓋距離門檻、多人距離衝突、斷線恢復、快門取消確認與構圖資料重用。待實機驗收多人取景、弱網切換與預覽流暢度。本次未建置安裝包。
+
+## CAM-012 光線分析中斷恢復
+
+相關 CAM-013、CAM-014、CAM-016、SYS-001。雙平台 TypeScript、670 項 Jest 測試及 63 項 Expo 檢查通過。涵蓋短暫例外、持續缺幀、過期回覆、臨界熱狀態與提示開關。Android 原生串流重接及兩端實機補光恢復待驗，未產出安裝包。
+
+## 2026-12-28 POS-004、CAM-017、OUT-001、EDT-016 回歸修正
+
+相關 CAM-003、CAM-006、EDT-011、SYS-001、SYS-002、REL-001～003。Android 調整教學觸控層，iOS 補齊連拍狀態依賴、區分儲存提示。新增 `lint:platforms` 檢查雙平台來源。原 Android 目錄重號的離開提醒改列 EDT-016，EDT-011 保留給復原、重做與重設，歷史紀錄不追改。見[複測報告](../../docs/qa-retest-2026-12-28.md)。
+
+## 2026-12-28 雙平台功能對照修正
+
+主要 CAM-009、EDT-001、EDT-016、OUT-001，相關 CAM-001、003、006、007、010、013、014，CMP-006、007、013、014，EDT-004、005、008、009，OUT-002、PRO-001、SYS-001、003、REL-001～003。
+
+兩端統一智慧快門前資格檢查、錄影前設定、未存退出確認與美顏操作。Android 在支援的鏡頭長按鎖焦、滑動調曝光補償，增加構圖提示、個別重設、私有草稿及輸出選項。相簿、分享、硬體補光與本機防重置保留平台實作。詳見[本輪程式、建置與待實機驗收紀錄](../../docs/qa-parity-2026-12-28.md)。
+
+### 取景推薦更新
+
+主要 CAM-015、EDT-014、EDT-015，相關 CAM-004、CAM-011、CMP-001。倍率建議同時參考構圖與姿勢。保留一般拍照推薦列。智慧構圖依目前使用的姿勢或場景提供同一份本機及遙控推薦，切換來源重設輪看位置。按「套用」才改變顏色，遙控畫面跟隨拍攝端確認的設定。雙平台 TypeScript、Android 端 ESLint、696 項 Jest、64 項 Expo 檢查通過。Android 已產出並驗簽 ARM64 APK，iOS 已建置並驗簽 Release App。未產出 AAB 或 IPA。Android I2501 2.0.11（81）及 iPhone 17 1.0.8（112）均已覆蓋安裝並啟動，待雙機實測預覽色彩、縮放流暢度及套用後成片。
+
+### 2026-12-29 錄影啟動與遙控倍率
+
+主要 CAM-004、CAM-009、CAM-011，相關 CAM-017、CAM-018、CAM-019、REL-001～003。修正 iOS 錄影狀態過早顯示、雙平台遙控端將原生數位上限列為快捷倍率的問題。程式檢查、雙向連拍與候選版驗收分列於[發版檢查報告](../../docs/qa-release-2026-12-29.md)。
+
+### 2026-12-29 姿勢距離流光提示
+
+主要 CAM-016，相關 CAM-004、CAM-011、CMP-011、CMP-013。一般姿勢、智慧構圖及遠端共用流光箭頭與對齊回饋。保留無障礙語音與其他操作提示。距離提示僅供取景，不觸發快門或切換倍率。
+
+程式檢查通過雙平台 TypeScript、ESLint、703 項 Jest、64 項 Expo 檢查。Android 84 已產出 arm64 APK 並驗簽、檢查對齊，iOS 116 已建置並驗簽。I2501 與 iPhone 17 均完成覆蓋安裝、核對版號及啟動。真人遠近變化及雙機同步觀感待實測。本輪未產出 AAB，未上傳或送審。

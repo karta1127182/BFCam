@@ -1,8 +1,12 @@
+import {studioPeople} from './studioPoses';
+import {coupleHalves} from './coupleHalf';
+import {squatOutlines} from './squatOutlines';
 import type {ImageSourcePropType} from 'react-native';
 import type {PoseSceneId} from './poseScenes';
 import {shootingReferencePoses} from './shootingReferencePoses';
 
-export type ReferencePoseGroup = '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影';
+export type ReferencePoseGroup = '對鏡拍' | '蹲姿' | '坐姿' | '站姿' | '趴姿' | '情侶' | '女女合照' | '男男合照' | '三人' | '四人' | '餐桌吃飯' | '背影'
+  | '耳環' | '帽子' | '包包' | '眼鏡' | '項鍊' | '手錶' | '圍巾';
 export type ReferencePoseSubject = 'male' | 'female' | 'couple' | 'group' | 'pet' | 'person';
 
 export type ReferencePoseGuide = {
@@ -18,6 +22,15 @@ export type ReferencePoseGuide = {
 const pose = <T extends string>(id: T, name: string, subject: ReferencePoseSubject, group: ReferencePoseGroup, source: ImageSourcePropType, mirrorSelfie = false, redOnly = false, guide?: ReferencePoseGuide) => ({id, name, subject, group, source, mirrorSelfie, redOnly, guide});
 
 export const referencePoses = [
+  pose('ref-squat-relaxed', '男生自然蹲姿', 'male', '蹲姿', require('../assets/poses/redrawn/squat-relaxed.png'), false, true, {
+    width: .93, height: .79, centerInFrame: true,
+    scenes: ['street', 'home'],
+    steps: [
+      '雙腳分開踩穩，側身蹲下。',
+      '前臂自然靠在膝蓋上，手掌放鬆。',
+      '臉轉向鏡頭，取景時保留頭頂和鞋底。',
+    ],
+  }),
   pose('ref-male-selfie-collar', '男生整理衣領自拍', 'male', '站姿', require('../assets/poses/redrawn/male-selfie-collar.png'), false, true, {
     width: .72, height: .59,
     centerInFrame: true,
@@ -212,6 +225,12 @@ export const referencePoses = [
   pose('ref-couple-kiss-seated-embrace', '情侶環抱盤腿親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-seated-embrace.png'), false, true),
   pose('ref-couple-kiss-standing-embrace', '情侶站姿環抱親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-standing-embrace.png'), false, true),
   pose('ref-couple-kiss-floor-side', '情侶地面並坐親額頭', 'couple', '情侶', require('../assets/poses/redrawn/couple-kiss-floor-side.png'), false, true),
+  pose('ref-guide-male-jacket-side', '男生夾克側身站姿', 'male', '站姿', require('../assets/poses/guide-male-jacket-side.png')),
+  pose('ref-guide-male-bench-seated', '男生長椅前傾坐姿', 'male', '坐姿', require('../assets/poses/guide-male-bench-seated.png')),
+  pose('ref-guide-male-collar-standing', '男生拉衣領站姿', 'male', '站姿', require('../assets/poses/guide-male-collar-standing.png')),
+  pose('ref-guide-male-arms-crossed', '男生抱臂交叉腿站姿', 'male', '站姿', require('../assets/poses/guide-male-arms-crossed.png')),
+  pose('ref-guide-male-stool-lean', '男生方凳托臉坐姿', 'male', '坐姿', require('../assets/poses/guide-male-stool-lean.png')),
+  pose('ref-guide-male-athletic-stance', '男生連帽衫開腿站姿', 'male', '站姿', require('../assets/poses/guide-male-athletic-stance.png')),
   pose('ref-pet-dog-sit-together', '跪坐摸狗狗背', 'pet', '坐姿', require('../assets/poses/photo-pet-dog-sit-together.png'), false, true),
   pose('ref-pet-dog-treat', '單膝跪姿餵狗', 'pet', '坐姿', require('../assets/poses/photo-pet-dog-treat.png'), false, true),
   pose('ref-pet-dog-pet-hands', '摸摸狗狗特寫', 'pet', '站姿', require('../assets/poses/photo-pet-dog-pet-hands.png'), false, true),
@@ -448,7 +467,36 @@ export const referencePoses = [
   pose('ref-male-b-16', '男生方台側坐姿', 'male', '坐姿', require('../assets/poses/male-guide-b-16.png')),
   pose('ref-male-b-17', '男生回身插袋站姿', 'male', '站姿', require('../assets/poses/male-guide-b-17.png')),
   pose('ref-male-b-18', '男生方台抬膝側坐姿', 'male', '坐姿', require('../assets/poses/male-guide-b-18.png')),
+  ...coupleHalves.map(item => pose(item.id, item.name, 'couple', '情侶', item.source, false, true, {
+    width: .91, height: .86, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['date', 'home', 'street'], steps: item.steps,
+  })),
+  pose('ref-travel-shade', '女生回眸遮陽', 'female', '站姿', require('../assets/poses/shooting/travel-shade.png'), false, true, {
+    width: .92, height: .96, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'beach'],
+    steps: ['背側朝向鏡頭，取景到大腿。', '屈肘抬高手臂，手背輕靠髮際。', '回頭微仰，眼睛看向手肘上方。'],
+  }),
+  pose('ref-travel-wind', '女生迎風撥髮', 'female', '站姿', require('../assets/poses/shooting/travel-wind.png'), false, true, {
+    width: .92, height: .96, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'beach'],
+    steps: ['側身站好，畫面收到腰下。', '一手從額角撥髮，手肘朝身前。', '另一手輕貼腰側，轉臉看鏡頭。'],
+  }),
+  pose('ref-travel-wave', '女生街拍輕招手', 'female', '站姿', require('../assets/poses/shooting/travel-wave.png'), false, true, {
+    width: .92, height: .89, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'date'],
+    steps: ['在步行區站穩，正面朝鏡頭。', '一手抬到臉側輕招，另一手放鬆。', '重心留在直腿，另一腳往側前方點地。'],
+  }),
+  pose('ref-back-hood-turn', '女生扶帽回眸', 'female', '背影', require('../assets/poses/shooting/back-hood-turn.png'), false, true, {
+    width: .92, height: .89, centerInFrame: true, manualCaptureOnly: true,
+    scenes: ['street', 'date'],
+    steps: ['左腳在前踩穩，右腳在後，腳尖朝前、腳跟微抬。', '手指輕勾肩旁的帽沿，手肘自然垂下。', '肩膀微轉，從肩上回望鏡頭。'],
+  }),
   ...shootingReferencePoses,
+  ...studioPeople,
+  ...squatOutlines.map(item => pose(item.id, item.name, item.subject, '蹲姿', item.source, false, true, {
+    width: .86, height: .82, centerInFrame: true, scenes: ['street', 'home'],
+    steps: ['雙腳分開踩穩，慢慢蹲下。', item.hint, '讓頭頂和鞋底都留在畫面內。'],
+  })),
 ] as const;
 
 export type ReferencePoseId = typeof referencePoses[number]['id'];
@@ -465,3 +513,25 @@ export function isReferencePose(id: string): id is ReferencePoseId {
 export function isManualCaptureReference(id: string) {
   return getReferencePose(id)?.guide?.manualCaptureOnly === true;
 }
+
+// Keep saved choices readable, but retire redundant artwork from browsing and suggestions.
+export const retiredPoseIds = new Set([
+  'ref-final-36', // 情侶床邊靠肩
+  'ref-final-37', // 情侶站立抱起
+  'ref-couple-guide-16', // 情侶側靠肩胸前手勢
+  'ref-mixed-13', // 情侶側身抬腿相擁
+  'ref-single-guide-07', // 女生地面屈膝後撐
+  'ref-female-b-05', // 女生跪坐側身姿勢
+  'ref-final-27', // 女生正面交疊手勢
+  'ref-mixed-04', // 女生側背自拍站姿
+  'ref-six-02', // 女生雙手框身站姿
+  'ref-female-a-07', // 女生側躺托臉趴姿
+  'ref-female-b-08', // 女生地面側躺姿勢
+  'ref-four-03', // 男生方椅前傾坐姿
+  'ref-male-b-05', // 男生方台前傾坐姿
+  'ref-male-b-06', // 男生方台抬膝坐姿
+  'ref-mixed-06', // 男生抱胸站姿
+  'ref-male-a-09', // 男生肩背包仰身站姿
+  'ref-male-b-02', // 男生仰頭插袋站姿
+  'ref-male-b-04', // 男生抱臂交叉腿站姿
+]);

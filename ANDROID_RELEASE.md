@@ -3,6 +3,10 @@
 目前套件 ID：`com.bfcam`，顯示名稱 `BFCam-男友相機`，版本名稱 `2.0.7`，versionCode `36`（Release 與 ClosedTesting 共用）。
 
 
+## 2026-12-21 Android 2.0.9（45）
+
+REL-002、REL-003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。[正式 AAB](artifacts/BFCam-2.0.9-45-upload.aab) 包含 68 張配件圖，通過 bundletool 1.18.3、四種 ABI 及全部 1168 項簽章檢查，憑證與 44 一致。SHA-256 `76e04aa7d28e5d4b81dea88e03b69259ba53fea3dea2f1a7cec40c08beea07da`。[Google Play](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 已列入審查中的變更，沿用原指定地區 100% 推出，繁中與美式英文更新說明。未建置測試 APK，未實機驗收。
+
 ## 2026-12-21 Android 2.0.8（44）
 
 - REL-001～003，相關 OVL-004、OVL-007、POS-001、CMP-014、SYS-001。以本次工作區覆寫建置版號，兩版 TypeScript、436 項 Jest、61 項 Expo 檢查通過。
@@ -632,3 +636,60 @@ Set-Location C:\Workspace\BFCam
 - REL-002、REL-003，相關 CAM-001／003／011、EDT-002。以 `ac84f48` 與本次版本號設定建置。正式 AAB 核對套件 `com.bfcam`、2.0.4（33）、四種 ABI、Hermes bundle 與 bundletool 結構。926 個項目均符合正式版 30 使用的既有上傳憑證。
 - [BFCam-2.0.4-33-upload.aab](artifacts/BFCam-2.0.4-33-upload.aab) SHA-256 `e102219943fa116326b9f2614c0d3cdab51c4d25af428dc843b52edf7cd4e31c`。
 - 依發佈順序先留存，尚未上傳至 Google Play。等含本批濾鏡與遠端更新的 iPhone 版本公開上架後再發佈。
+
+## 2026-12-24 Android 2.0.11（70）
+
+REL-001、REL-002、REL-003，相關 OVL-004、OVL-007、CAM-001。以 Gradle 初始化腳本指定版本。Release APK 與 AAB 都含四款新輪廓，APK 簽章、bundletool 與 JAR 簽章核對通過，AAB 憑證與 69 相同。AAB SHA-256 為 `dc5ee9c77a5e5e311c43e220904730de352b3541b106031a829d8368b90d95ca`。
+
+I2501 已覆蓋安裝、核對版號並冷啟動，未逐款實拍驗收。Play 正式版草稿已上傳 AAB 與繁中、英文說明。預覽警告較 69 少支援 131 款裝置，清單比對顯示新增必要功能 android.hardware.camera.any，暫未送審。
+
+## 2026-12-24 Android 2.0.11（71）
+
+REL-001、REL-002、REL-003，相關 CAM-001、CAM-011、OVL-004、OVL-007。依確認移除 70 草稿套件，改送 71。將 android.hardware.camera.any 改為非必要，保留 CAMERA 權限。此設定只影響 Google Play 的硬體篩選，iOS 維持 103。
+
+- 建置與驗證。Release APK 與 AAB 已產出。APK 必要硬體清單和 69 一致，AAB 合併清單確認兩項相機功能皆非必要，含四款新輪廓。APK、AAB 簽章與 bundletool 檢查通過，AAB 上傳憑證與 69 相同。AAB SHA-256 為 `64ea3bcfa3523aa9595cca77f4424252c1127584fa64889a484a14586fba4609`。
+- 實機。I2501 從 70 覆蓋安裝至 71，核對版號與啟動成功，未逐款實拍驗收。
+- 商店。[Google Play 發布總覽](https://play.google.com/console/u/0/developers/7508203931877511368/app/4975917397274348275/publishing) 的 71（2.0.11）已列入「審查中的變更」。繁中與英文說明，既有指定地區 100% 推出。七種板型停止支援數皆為 0，70 的 131 款裝置警告已消失。送審尚不代表核准上架。
+
+## 2026-12-28 遠端連拍實機包 2.0.11（72）
+
+REL-001、REL-003，相關 CAM-011、OUT-001、PRO-001。macOS 改以本機 android/local.properties 指向 ~/Library/Android/sdk，避免暫存目錄清理造成缺檔。本機路徑不納入 Git。依 Google 官方套件清單驗證並安裝 NDK 27.1.12297006、CMake 3.22.1、Android 37.0 平台、Build Tools 36.0.0 與 37.0.0、Platform Tools。
+
+- 編譯與驗證。獨立 ARM64 編譯連結及 Gradle assembleRelease 通過。使用本機版本覆寫與 -PreactNativeArchitectures=arm64-v8a。APK 簽章與 71 一致，確認內含遠端儲存提示及原生 exportPhotoId。
+- 安裝與驗收。ADB 未列出 I2501，待覆蓋安裝及雙機連拍測試。未產出 AAB，未送審。
+
+## 2026-12-28 推薦倍率與遠端連拍 2.0.11（73）
+
+CAM-015、CAM-011，相關 REL-001、REL-003。Gradle assembleRelease 產出 arm64-v8a APK，簽章與 72 一致，確認包內有推薦倍率與遠端存檔。I2501 從 71 覆蓋安裝至 73，啟動及程序確認通過。推薦標示和遠端連拍實拍待驗。未產出 AAB，未送審。
+
+## 2026-12-28 姿勢推薦與遠端拍攝 2.0.11（74）
+
+CAM-016～019、EDT-015，相關 CAM-011、CAM-015、OUT-001、PRO-001、REL-001、REL-003。Gradle Release APK 編譯與簽章驗證通過，已核對五項功能的套件內容。I2501 從 73 覆蓋安裝至 74，啟動及程序確認通過。雙機實拍待驗。未產出 AAB，未送審。
+
+## 2026-12-28 距離提示與遠端取景優化 2.0.11（75）
+
+CAM-016、CAM-011，相關 CAM-017、CAM-019、REL-001、REL-003。Gradle assembleRelease 產出 arm64-v8a APK，已核對程式包更新、版本及簽章與 74 相符。I2501 從 74 覆蓋安裝到 75，冷啟動及程序確認通過。拍攝距離、弱網恢復與預覽流暢度待實測。未產出 AAB，未送審。
+
+## 2026-12-28 光線分析恢復 2.0.11（76）
+
+CAM-012，相關 CAM-013、CAM-014、CAM-016、REL-001、REL-003。Gradle arm64 Release APK 建置與簽章比對通過。I2501 從 75 覆蓋更新至 76，光線提示開關、曝光與補燈設定保留、回前景取景通過。未產出 AAB，未送審。詳見[雙平台 QA 報告](docs/lighting-qa-2026-12-28.md)。
+
+## 2026-12-28 POS-004、CAM-006、REL-001～003 複測
+
+相關 CAM-003、CAM-011、CAM-017、EDT-011、OUT-001。2.0.11（77）為本機 QA 覆寫版號。離線建置使用已安裝的 React Native CLI 產生 autolinking 設定。arm64 APK 與 76 簽章一致，I2501 覆蓋安裝、教學切步及單拍儲存通過。另建四架構 AAB，R8 檢查通過，1,551 筆內容簽章符合既有上傳憑證。未上傳。見[複測報告](docs/qa-retest-2026-12-28.md)。
+
+## 2026-12-28 本機 QA 2.0.11（78）
+
+REL-001～003，相關 CAM-001、003、007、009、013、CMP-007、013、014、EDT-001、004、005、009、016、OUT-001、002、PRO-001、SYS-001。以本機 Gradle 版號覆寫建置，通用 APK、四架構 AAB、R8 及簽章驗證成功。未實機安裝、未上傳。[QA 與產物說明](docs/qa-parity-2026-12-28.md)
+
+## 2026-12-29 Android 2.0.11（78）實機驗收
+
+REL-001、003、CAM-003、009、EDT-001、016、OUT-001。I2501 覆蓋安裝成功。單拍、草稿恢復與音軌檢查完成，1080p 設定輸出 720p 待處理。[單機實測](docs/qa-android-78-2026-12-29.md)
+
+## 2026-12-29 Android 2.0.11（79）錄影解析度複測
+
+CAM-009，相關 CAM-002、007、013、REL-001、003。ARM64 Release APK 通過簽章檢查，I2501 覆蓋安裝後實錄 1080p 並確認音軌。720p 已驗證待錄串流。未建置 AAB，未上傳。[複測報告](docs/qa-android-79-2026-12-29.md)
+
+## 2026-12-29 Android 2.0.11（80）遠端連拍複測
+
+CAM-011、017～019、EDT-014、015、REL-001、003。ARM64 Release APK 簽章驗證及 I2501 覆蓋安裝完成。iPhone 17 遙控長按、定時連拍各 3 張皆入庫。未建置 AAB 或上傳。[驗收報告](docs/qa-remote-2026-12-29.md)

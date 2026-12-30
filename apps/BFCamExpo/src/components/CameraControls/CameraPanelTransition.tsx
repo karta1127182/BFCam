@@ -5,7 +5,7 @@ export function useCameraPanelLayout() {
   const reduceMotion = useRef(true);
   useEffect(() => {
     let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
       if (active) reduceMotion.current = enabled;
     }).catch(() => undefined);
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
@@ -32,7 +32,7 @@ export function CameraPanelTransition({children, style}: {children: ReactNode; s
   useEffect(() => {
     let active = true;
     let animation: Animated.CompositeAnimation | undefined;
-    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+    AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
       if (!active) return;
       if (enabled) {
         progress.setValue(1);
