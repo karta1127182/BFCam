@@ -22,6 +22,7 @@ type Props = {
   referenceSilhouette?: SilhouetteDefinition;
   heldScore?: CompositionScore | null;
   showPendingScore?: boolean;
+  alignmentStatus?: React.ComponentProps<typeof CompositionScoreBadge>['alignmentStatus'];
   scoreTop?: number;
   onScoreHeightChange?: (height: number) => void;
   guidesVisible: boolean;
@@ -52,7 +53,7 @@ export function CompositionOverlay(props: Props) {
       <DetectionOverlay faces={props.detectedFaces} mirrored={props.mirrored} />
       {props.smartCompositionActive && !reference && props.silhouetteVisible && props.smartGeometry &&
         <PoseDetectionOverlay geometry={props.smartGeometry} mirrored={props.mirrored} opacity={props.silhouetteOpacity} />}
-      <CompositionScoreBadge onHeightChange={props.onScoreHeightChange} score={score ?? props.heldScore ?? null} showPending={props.showPendingScore} top={props.scoreTop} />
+      <CompositionScoreBadge alignmentStatus={props.alignmentStatus} onHeightChange={props.onScoreHeightChange} score={score ?? props.heldScore ?? null} showPending={props.showPendingScore} top={props.scoreTop} />
       {props.foodComposition && props.silhouetteVisible && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, {opacity: props.silhouetteOpacity}]}><FoodCompositionDrawing config={props.foodComposition} detectedAngle={props.detectedFoodAngle} /></View>
       )}

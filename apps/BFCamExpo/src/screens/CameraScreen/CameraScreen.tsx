@@ -5,8 +5,8 @@ import {createTrackingDisplay, waitingForPerson} from '../../utils/trackingDispl
 import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {analysisNow, compositionAnalysisUnavailable, compositionResultTtl, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
 import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
-import {backgroundFrame, faceInsideOutline, fitBackground, type BackgroundReference} from '../../utils/backgroundReference';
-import {BackgroundReferenceLayer} from '../../components/BackgroundReferenceLayer';
+import {autoShutterAligned, backgroundFrame, combinedAlignment, fitBackground, type BackgroundReference} from '../../utils/backgroundReference';
+import {BackgroundReferenceLayer, useBackgroundMatch} from '../../components/BackgroundReferenceLayer';
 import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
@@ -410,7 +410,8 @@ export function CameraScreen() {
    * 因為使用者也可能手動使用構圖或輪廓。
    */
   const [background, setBackground] = useState<BackgroundReference | null>(null);
-  const [insideOutline, setInsideOutline] = useState(false);
+  const {personOnly, backgroundAligned, backgroundOpacity, cancelBackgroundAt, observeBackground} =
+    useBackgroundMatch(background?.image);
   const [smartCompositionActive, setSmartCompositionActive] =
     useState(false);
   const [smartHint, setSmartHint] = useState('');
@@ -765,9 +766,15 @@ export function CameraScreen() {
   const lineGuide = useCompositionEdgeGuide();
   const showEdgeGuide = edgeGuideVisible && (countdown === 0 || autoCountdown.current);
   const faceAlignment = smartStep === 'tracking' && smartGuideOnly ? null : alignmentFromFramingHint(trackingScore?.hint);
-  const edgeAlignment = autoCountdown.current && countdown > 0 && smartReady ? {direction: 'aligned' as const, strength: 0}
-    : faceAlignment;
-  const updateLineGuide = lineGuide.update;
+  const alignmentStatus = background ? {
+    person: faceAlignment?.direction === 'aligned',
+    background: personOnly ? undefined : backgroundAligned,
+  } : undefined;
+  const edgeAlignment = combinedAlignment(faceAlignment, backgroundAligned, !!trackingScore);
+  const updateLineGuide = useCallback((...args: Parameters<typeof lineGuide.update>) => {
+    lineGuide.update(...args);
+    return observeBackground(args[0], autoCountdown.current);
+  }, [observeBackground, lineGuide.update]);
   const showLineScan = lineGuide.showScan;
   const trackingGuidance = useMemo(() => createGuidanceExpiry(() => {
     setTrackingScore(null);
@@ -804,7 +811,7 @@ export function CameraScreen() {
   // matching contributes only to the text, never to the frame or shutter.
   const displayScore = trackingScore ?? (isIOS && !smartGuideOnly ? heldScore : null);
   const displayAlignment = !trackingScore && displayScore
-    ? alignmentFromFramingHint(displayScore.hint) ?? edgeAlignment : edgeAlignment;
+    ? combinedAlignment(alignmentFromFramingHint(displayScore.hint), backgroundAligned, false) : edgeAlignment;
   const poseConfirmed = smartPoseFitActive && smartPoseAligned && displayAlignment?.direction === 'aligned';
   const displayHint = !silhouetteLocked ? '調整輪廓中，自動快門暫停。'
     : !trackingScore && displayScore ? displayScore.hint
@@ -970,7 +977,11 @@ export function CameraScreen() {
           }
           observeFilm(lines.status === 'fulfilled' ? lines.value : null, capturedAt,
             faces.status === 'fulfilled' ? faces.value.faces.length : undefined);
-          if (lines.status === 'fulfilled' && edgeGuideVisible) updateLineGuide(lines.value, false, capturedAt);
+          if (lines.status === 'fulfilled' && edgeGuideVisible) {
+            const boxes = faces.status === 'fulfilled'
+              ? normalizeFaceBounds(faces.value.faces.map(face => face.bounds), faces.value.width, faces.value.height) : [];
+            updateLineGuide(backgroundFrame(lines.value, boxes, poseFrame.status === 'fulfilled' ? poseFrame.value.pose : null, []), false, capturedAt);
+          }
           if (faces.status === 'fulfilled' && trackingGuidance.refresh(capturedAt)) {
             const faceFrame = faces.value;
             const normalized = normalizeFaceBounds(faceFrame.faces.map(face => face.bounds), faceFrame.width, faceFrame.height);
@@ -980,18 +991,17 @@ export function CameraScreen() {
           return;
         }
 
-        if (lineOnly) {
-          const lineFrame = await readCompositionFrame(uri);
+        if (lineOnly || previewScoring) {
+          const [lineFrame, result] = await Promise.all([
+            lineOnly ? readCompositionFrame(uri) : null, detectFaces(uri).catch(() => null),
+          ]);
           if (!fresh()) return;
-          observeFilm(lineFrame, capturedAt);
-          updateLineGuide(lineFrame, false, capturedAt);
-          if (!previewScoring) return;
-        }
-
-        if (previewScoring) {
-          const result = await detectFaces(uri);
-          if (!fresh() || !trackingGuidance.refresh(capturedAt)) return;
-          const faces = normalizeFaceBounds(result.faces.map(face => face.bounds), result.width, result.height);
+          const faces = result ? normalizeFaceBounds(result.faces.map(face => face.bounds), result.width, result.height) : [];
+          if (lineOnly) {
+            observeFilm(lineFrame, capturedAt);
+            updateLineGuide(backgroundFrame(lineFrame, faces, null, []), false, capturedAt);
+          }
+          if (!previewScoring || !result || !trackingGuidance.refresh(capturedAt)) return;
           filmScene.current.people = faces.length;
           shareFaces(uri, result);
           publishScore(scoreFaceComposition(faces, fitBackground(orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored), background)), capturedAt);
@@ -999,10 +1009,18 @@ export function CameraScreen() {
         }
 
         if (tracking) {
-          const faces = await detectFaces(uri);
+          const groupTracking = Boolean(group && isGroupPoseAvailable);
+          const poseAnalysis = groupTracking
+            ? detectGroupPoseFrame(uri).catch(() => null).then(groupFrame => ({frame: null, groupFrame}))
+            : detectPoseFrame(uri).catch(() => null).then(frame => ({frame, groupFrame: null}));
+          const [faces, lineFrame, {frame, groupFrame}] = await Promise.all([
+            detectFaces(uri), readCompositionFrame(uri).catch(() => null), poseAnalysis,
+          ]);
           if (!fresh() || !trackingGuidance.refresh(capturedAt)) return;
           const outline = outlinePlacementReader.current?.();
           const normalizedFaces = normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height);
+          const liveBackground = backgroundFrame(lineFrame, normalizedFaces, frame?.pose ?? null, []);
+          const aligned = edgeGuideVisible && updateLineGuide(liveBackground, false, capturedAt);
           shareFaces(uri, faces);
           const project = outline ? makeCoverProjection(faces, outline.viewport) : null;
           const projectedFaces = project ? normalizedFaces.map(face => {
@@ -1017,13 +1035,16 @@ export function CameraScreen() {
           const score = scoreFaceComposition(projectedFaces, fitBackground(orientComposition(compositionTemplates[templateIndex], compositionMirrored), background), target, previousFramingHint);
           previousFramingHint = score?.hint ?? '';
           publishScore(score, capturedAt);
-          if (silhouetteVisible && faceInsideOutline(projectedFaces, outline)) setInsideOutline(true);
           const multiplePeople = !isIOS && groupedAutoCapturePose;
-          const matched = autoCaptureSupported && silhouetteLocked && silhouetteVisible &&
+          const eligible = autoCaptureSupported && silhouetteLocked && silhouetteVisible &&
             compositionMeetsAutoCapture(score?.total, projectedFaces.length, multiplePeople, autoCaptureMinimum);
           const now = Date.now();
-          readyStreak.current = matched ? (now - lastAnalysisAt.current < 3000 ? readyStreak.current + 1 : 1) : 0;
-          lastAnalysisAt.current = now;
+          const sampledAt = now - (analysisNow() - capturedAt);
+          const matched = eligible && autoShutterAligned(alignmentFromFramingHint(score?.hint),
+            aligned ? sampledAt : 0, now);
+          if (!matched && autoCountdown.current) clearCountdown();
+          readyStreak.current = matched ? (sampledAt - lastAnalysisAt.current < (zoomCapabilities.previewFrames ? 1000 : 3000) ? readyStreak.current + 1 : 1) : 0;
+          lastAnalysisAt.current = sampledAt;
           if (!matched) autoCapturePaused.current = false;
           setSmartReady(readyStreak.current >= 2);
 
@@ -1041,15 +1062,6 @@ export function CameraScreen() {
           }
 
           const needsAdvisoryImage = isIOS && zoomCapabilities.previewFrames && normalizedFaces.length === 1;
-          const groupTracking = Boolean(group && isGroupPoseAvailable);
-          const poseAnalysis = groupTracking
-            ? detectGroupPoseFrame(uri).catch(() => null).then(groupFrame => ({frame: null, groupFrame}))
-            : detectPoseFrame(uri).catch(() => null).then(frame => ({frame, groupFrame: null}));
-          const [{frame, groupFrame}, lineFrame] = await Promise.all([
-            poseAnalysis,
-            edgeGuideVisible || needsAdvisoryImage ? readCompositionFrame(uri).catch(() => null) : null,
-          ]);
-          if (!fresh()) return;
           if (smartPoseFitActive && frame) {
             observeSelectedSmartPose({
               capturedAt, width: frame.width, height: frame.height, front: position === 'front',
@@ -1058,9 +1070,8 @@ export function CameraScreen() {
             });
           } else if (smartPoseFitActive) clearSelectedSmartPoseMatch();
           observeFilm(lineFrame, capturedAt, normalizedFaces.length);
-          if (edgeGuideVisible) updateLineGuide(lineFrame, false, capturedAt);
           const advisoryImage = needsAdvisoryImage ? lineFrame : null;
-          if (matched && !autoCaptureEnabled) {
+          if (eligible && !autoCaptureEnabled) {
             if (group && groupFrame && groupFrame.poses.length >= 2 &&
                 !matchOutlineGroup(group, groupFrame.poses, groupFrame, outline)) {
               setSmartHint('請兩人依各自的輪廓調整站位和姿勢。');
@@ -1119,7 +1130,7 @@ export function CameraScreen() {
         const backgroundImage = backgroundFrame(frame, sampleFaces, pose, scene.objects ?? []);
         const jpeg = await new File(toFileUri(uri)).base64().catch(() => null);
         if (!job.canPublish()) return;
-        const referenceFrame = {uri: jpeg ? 'data:image/jpeg;base64,' + jpeg : null, fits: showLineScan(backgroundImage)};
+        const referenceFrame = {uri: jpeg ? 'data:image/jpeg;base64,' + jpeg : null, image: backgroundImage, fits: showLineScan(backgroundImage)};
         const suggested = buildSubjectRecommendations({
           faces: faces?.faces.map(face => face.bounds) ?? [],
           width: faces?.width ?? scene.imageWidth ?? poseFrame?.width ?? 0, height: faces?.height ?? scene.imageHeight ?? poseFrame?.height ?? 0,
@@ -1161,7 +1172,7 @@ export function CameraScreen() {
     };
 
     void sample();
-    const interval = analyzingScene ? 200 : (zoomCapabilities.previewFrames ? 400 : 2000);
+    const interval = analyzingScene ? 200 : (zoomCapabilities.previewFrames ? (autoCaptureEnabled ? 250 : 400) : 2000);
     const timer = setInterval(() => {
       if (sceneFinished) clearInterval(timer);
       else void sample();
@@ -1269,7 +1280,7 @@ export function CameraScreen() {
       if (autoCountdown.current) clearCountdown();
       return;
     }
-    if (!smartReady || countdown > 0) return;
+    if (!backgroundAligned || !smartReady || countdown > 0) return;
     const tryCapture = () => {
       if (!readyRef.current || captureLock.current || countdownTimer.current || autoCapturePaused.current ||
           !trackingGuidance.isFresh() || !hasFreshCompositionMatch(readyStreak.current, lastAnalysisAt.current, Date.now())) return;
@@ -1278,7 +1289,7 @@ export function CameraScreen() {
     tryCapture();
     const timer = setInterval(tryCapture, 350);
     return () => clearInterval(timer);
-  }, [autoCaptureEnabled, manualCapturePose, smartCompositionActive, smartStep, smartReady, silhouetteLocked, silhouetteVisible, appActive, pendingPhotoPath,
+  }, [autoCaptureEnabled, manualCapturePose, smartCompositionActive, smartStep, backgroundAligned, smartReady, silhouetteLocked, silhouetteVisible, appActive, pendingPhotoPath,
     countdown, libraryVisible, onboardingVisible, flashEnabled, zoomCapabilities.previewFrames, clearCountdown, trackingGuidance]);
 
   useEffect(() => {
@@ -1397,6 +1408,17 @@ export function CameraScreen() {
     Vibration.vibrate(18);
     countdownTimer.current = setInterval(() => {
       const now = Date.now();
+      if (automatic && cancelBackgroundAt.current !== null && now >= cancelBackgroundAt.current) {
+        readyStreak.current = 0;
+        setSmartReady(false);
+        clearCountdown();
+        return;
+      }
+      if (automatic && (!autoCountdown.current || readyStreak.current < 2 ||
+          now - lastAnalysisAt.current >= (zoomCapabilities.previewFrames ? 1000 : 3000))) {
+        clearCountdown();
+        return;
+      }
       const remaining = Math.ceil((deadline - now) / 1000);
       if (remaining > 0) {
         if (displayed !== remaining) {
@@ -1406,6 +1428,8 @@ export function CameraScreen() {
         }
         return;
       }
+      // Never release the shutter while waiting for a transient shake to settle.
+      if (automatic && cancelBackgroundAt.current !== null) return;
       const freshMatch = hasFreshCompositionMatch(readyStreak.current, lastAnalysisAt.current, now);
       if (automatic && isIOS && freshMatch && lastAnalysisAt.current < deadline && now - deadline < 3000) {
         setCountdown(0);
@@ -1426,7 +1450,7 @@ export function CameraScreen() {
         void capture();
       }
     }, 100);
-  }, [capture, captureDelaySeconds, clearCountdown, isIOS, trackingGuidance]);
+  }, [capture, captureDelaySeconds, clearCountdown, isIOS, trackingGuidance, zoomCapabilities.previewFrames, cancelBackgroundAt]);
   useEffect(()=>{captureRequest.current=requestCapture;},[requestCapture]);
   const exportEdit = useCallback(async (operation: 'save' | 'share', edit: number[], geometry: PhotoGeometry, retouch: RetouchSettings, options: ExportOptions) => {
     if (!pendingPhotoPath || exportLock.current) return;
@@ -1494,7 +1518,6 @@ export function CameraScreen() {
     if (!premium.requireAccess()) return;
     if (landscapePhoto) setLandscapeToolsVisible(true);
     setFoodComposition(null);
-    setInsideOutline(false);
     setBackground(null);
     setSmartGuideOnly(false);
     setSmartStep('scene');
@@ -2174,8 +2197,8 @@ export function CameraScreen() {
           />
         </View>
 
-        {!videoMode && smartCompositionActive && background?.uri &&
-          <BackgroundReferenceLayer uri={background.uri} mirrored={false} inside={insideOutline} />}
+        {!videoMode && smartCompositionActive && !personOnly && background?.uri &&
+          <BackgroundReferenceLayer uri={background.uri} mirrored={false} targetOpacity={backgroundOpacity} />}
         {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" onVisibilityChange={setLightingVisible} {...lightSlot} />}
         {lightSlot && isIOS && lightingEnabled && !premium.plansVisible && !libraryVisible && !onboardingVisible && <LightingGuide
             key={`${position}-${cameraSession}-${selectedLens}-${landscape}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
@@ -2235,16 +2258,16 @@ export function CameraScreen() {
       {!remote && countdown>0&&<Text accessibilityLiveRegion="assertive" style={{position:'absolute',top:'40%',alignSelf:'center',fontSize:64,color:'white'}}>{countdown}</Text>}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:"white",opacity:shutterOpacity,zIndex:60}]} />
       {!remote && isIOS && showRecommendationPanel &&
-        <CompositionScoreBadge score={displayScore} showPending compact top={landscapePhoto ? insets.top + 8 : photoHintTop} right={insets.right + 14} />}
+        <CompositionScoreBadge score={displayScore} alignmentStatus={alignmentStatus} onHeightChange={setScoreHeight} showPending compact top={landscapePhoto ? insets.top + 8 : photoHintTop} right={insets.right + 14} />}
       {!remote && smartCompositionActive && smartStep === 'tracking' && !smartGuideOnly &&
-        <CompositionScoreBadge score={displayScore} onHeightChange={setScoreHeight}
+        <CompositionScoreBadge score={displayScore} alignmentStatus={alignmentStatus} onHeightChange={setScoreHeight}
           showPending
           compact={landscapePhoto || portraitAdjustingOutline}
           autoCaptureThreshold={autoCaptureEnabled && autoCaptureSupported
             ? autoCaptureMinimum : undefined}
           autoCaptureStatus={manualCapturePose ? '此姿勢使用手動快門。' : !autoCaptureEnabled ? isIOS ? undefined : '自動快門已關閉。'
             : autoCountdown.current && countdown > 0 ? '自動快門倒數中。'
-            : autoCaptureSupported ? undefined : '此姿勢使用手動快門。'}
+            : autoCaptureSupported ? (personOnly ? '人物對齊且達 80 分後倒數' : '背景與人物對齊且達 80 分後倒數') : '此姿勢使用手動快門。'}
           trackingHint={displayHint}
           top={landscapePhoto ? insets.top + 8 : photoHintTop}
           right={insets.right + 14} />}
@@ -2300,7 +2323,7 @@ export function CameraScreen() {
         hint={smartHint}
         fixedFrame={landscapePhoto}
         {...(landscapePhoto ? landscapePanelFrame : {
-          top: photoHintTop + (isIOS ? 56 : 0),
+          top: photoHintTop + (isIOS ? scoreHeight + 6 : 0),
           bottom: photoDockHeight + 12,
           left: insets.left + 14,
           right: insets.right + 14,

@@ -1,3 +1,4 @@
+import {AlignmentPill, type AlignmentStatus} from './AlignmentPill';
 import {Text, View} from '../../i18n/components';
 import React from 'react';
 import {StyleSheet} from 'react-native';
@@ -5,16 +6,18 @@ import {autoCaptureCompositionMinimum, type CompositionScore} from '../../utils/
 import {colors, radii} from '../../theme';
 
 type Props = {
+  alignmentStatus?: AlignmentStatus;
   onHeightChange?: (height: number) => void;
   score: CompositionScore | null; showPending?: boolean; top?: number};
 
-export function CompositionScoreBadge({onHeightChange, score, showPending, top}: Props) {
+export function CompositionScoreBadge({alignmentStatus, onHeightChange, score, showPending, top}: Props) {
   const value = score?.total;
   if (value === undefined && !showPending) return null;
   const tone = value === undefined ? styles.pending : value >= autoCaptureCompositionMinimum ? styles.good : value >= 60 ? styles.fair : styles.needsWork;
   return <View onLayout={event => onHeightChange?.(event.nativeEvent.layout.height)}
     pointerEvents="none" style={[styles.badge, tone, top !== undefined && {top}]}>
     <View style={styles.row}><Text style={styles.label}>構圖</Text><Text style={styles.score}>{value ?? '—'}</Text><Text style={styles.maximum}>/100</Text></View>
+    {alignmentStatus && <AlignmentPill {...alignmentStatus} />}
   </View>;
 }
 

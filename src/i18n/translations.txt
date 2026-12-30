@@ -1,3 +1,8 @@
+尚未對齊|Not aligned|位置合わせ中|정렬 필요
+已對齊|Aligned|位置合わせ完了|정렬됨
+背景|Background|背景|배경
+人物對齊且達 80 分後倒數|Align the subject and score 80 to start|人物が合い80点以上で開始|인물이 맞고 80점 이상이면 시작
+背景與人物對齊且達 80 分後倒數|Align background and subject and score 80 to start|背景と人物が合い80点以上で開始|배경과 인물이 맞고 80점 이상이면 시작
 推薦濾鏡|Suggested|おすすめ|추천 필터
 切換推薦濾鏡|Next suggested filter|次のおすすめフィルター|다음 추천 필터
 套用|Apply|適用|적용

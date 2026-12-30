@@ -57,12 +57,80 @@ for (const background of [androidBackground, expoBackground]) {
     expect(original.guides[2]).toMatchObject({startY: 1 / 3});
   });
 
-  test('fade requires a live face inside the placed outline', () => {
-    const outline = {viewport: {width: 400, height: 800}, centerX: 260, centerY: 440, width: 120, height: 520, scale: 1};
-    const face = {x: .6, y: .25, width: .1, height: .1};
-    expect(background.faceInsideOutline([face], outline)).toBe(true);
-    expect(background.faceInsideOutline([{...face, x: .1}], outline)).toBe(false);
-    expect(background.faceInsideOutline([face], null)).toBe(false);
+  test('background recovers after drift independent of people and exposure', () => {
+    const ref = image([[.12, 0, .12, 1], [.8, 0, .8, 1], [0, .5, 1, .5]]);
+    const shifted = image([[.21, 0, .21, 1], [.89, 0, .89, 1], [0, .6, 1, .6]]);
+    const changed = {...ref, pixels: ref.pixels.map((v, i) =>
+      i % 96 > 35 && i % 96 < 62 ? 100 : v * .8 + 15)};
+    expect(background.backgroundOffset(ref, changed)).toEqual({x: 0, y: 0});
+    const offset = background.backgroundOffset(ref, shifted);
+    expect(offset?.x).toBeCloseTo(.09, 1);
+    expect(offset?.y).toBeCloseTo(.10, 1);
+    expect(background.backgroundGuidance(offset).aligned).toBe(false);
+    expect(background.backgroundOffset(ref, ref)).toEqual({x: 0, y: 0});
+    expect(background.backgroundOffset(image([]), image([]))).toBeNull();
+    expect(background.backgroundOffset({...ref, excluded: new Uint8Array(96*96).fill(1)}, ref)).toBeNull();
+  });
+
+  test('plain scenes use subject-only framing without treating failed captures as blank walls', () => {
+    const wall = image([]);
+    const white = {...wall, pixels: wall.pixels.map((_, i) => 246 + i % 6)};
+    expect(background.isPlainBackground(white)).toBe(true);
+    expect(background.isPlainBackground(image([[.08, .1, .08, .9], [.8, .1, .8, .9]]))).toBe(false);
+    expect(background.isPlainBackground(null)).toBe(false);
+    expect(background.isPlainBackground({...wall, excluded: new Uint8Array(96*96).fill(1)})).toBe(false);
+    const portrait = image([[.45, .2, .45, .8], [.55, .2, .55, .8]]);
+    const masked = background.backgroundFrame(portrait, [{x: .4, y: .15, width: .2, height: .2}], null, []);
+    expect(background.isPlainBackground(masked)).toBe(true);
+  });
+
+  test('live people do not displace the background, but motion at the edges still matters', () => {
+    const ref = {width: 96, height: 96, pixels: Array.from({length: 96 * 96}, (_, i) =>
+      Math.round(128 + 110 * Math.sin(i * i * .007)))};
+    const face = {x: .36, y: .1, width: .28, height: .2};
+    for (const dx of [0, 8]) {
+      const live = {...ref, pixels: ref.pixels.map((_, i) =>
+        i % 96 > 20 && i % 96 < 76 ? ref.pixels[i + 12] : ref.pixels[Math.max(0, i - dx)])};
+      const masked = background.backgroundFrame(live, [face], null, [])!;
+      expect(background.backgroundOffset(ref, masked)).toEqual({x: dx / 96, y: 0});
+    }
+    const hidden = {...ref, excluded: new Uint8Array(96 * 96).fill(1)};
+    expect(background.backgroundOffset(ref, hidden)).toBeNull();
+  });
+
+  test('background changes opacity without giving movement directions', () => {
+    const guide = background.backgroundGuidance;
+    expect(guide({x: .03, y: -.03})).toMatchObject({aligned: true, opacity: 0});
+    const hold = guide({x: .06, y: 0});
+    expect(hold).toMatchObject({aligned: false, withinTolerance: true});
+    expect(hold.opacity).toBeCloseTo(.1);
+    expect(hold).not.toHaveProperty('hint');
+    expect(guide({x: 0, y: .061}).withinTolerance).toBe(false);
+    expect(guide(null)).toMatchObject({aligned: false, withinTolerance: false, opacity: .3});
+    const allowed = background.countdownBackgroundAllowed;
+    expect(allowed(false, false, null, 1000)).toBe(false);
+    expect(allowed(false, true, null, 1000)).toBe(true);
+    expect(allowed(false, true, 1500, 1499)).toBe(true);
+    expect(allowed(false, true, 1500, 1500)).toBe(false);
+  });
+
+  test('auto shutter rejects drift, missing subjects and stale samples even at the deadline', () => {
+    const face = {direction: 'aligned'};
+    expect(background.autoShutterAligned(face, 1000, 1200)).toBe(true);
+    expect(background.autoShutterAligned(face, 0, 1300)).toBe(false);
+    expect(background.autoShutterAligned({direction: 'closer'}, 1300, 1400)).toBe(false);
+    expect(background.autoShutterAligned(null, 1500, 1500)).toBe(false);
+    expect(background.autoShutterAligned(face, 1500, 2500)).toBe(false);
+    expect(background.autoShutterAligned(face, 2600, 2500)).toBe(false);
+    expect(background.autoShutterAligned(face, 2700, 2700)).toBe(true);
+  });
+
+  test('green frame needs both live subject and background, movement cues remain', () => {
+    const ready = {direction: 'aligned'};
+    expect(background.combinedAlignment(ready, true, true)).toBe(ready);
+    expect(background.combinedAlignment(ready, false, true)).toBeNull();
+    expect(background.combinedAlignment(ready, true, false)).toBeNull();
+    expect(background.combinedAlignment({direction: 'left'}, false, false)).toEqual({direction: 'left'});
   });
 }
 

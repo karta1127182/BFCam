@@ -4,7 +4,7 @@ import type {GrayImage, LineComposition} from './geometryComposition';
 import type {NormalizedPose, SceneObject} from './poseDetection';
 import {compositionTemplates} from '../templates';
 
-export type BackgroundReference = {uri: string | null; fits: LineComposition[]};
+export type BackgroundReference = {uri: string | null; image?: GrayImage | null; fits: LineComposition[]};
 
 export function backgroundFrame(image: GrayImage | null, faces: FaceBounds[], pose: NormalizedPose | null, objects: SceneObject[]) {
   if (!image) return null;
@@ -101,17 +101,118 @@ export function fitBackground(template: CompositionTemplate, reference?: Backgro
     silhouette: {...silhouette, x: targetX, y: targetY, width: silhouette.width * scale, height: silhouette.height * scale}};
 }
 
-type Outline = {
-  viewport: {width: number; height: number};
-  centerX: number; centerY: number; width: number; height: number; scale: number;
-};
+const minimumFeatures = 10;
 
-export function faceInsideOutline(faces: FaceBounds[], outline?: Outline | null) {
-  if (!outline) return false;
-  const {viewport, centerX, centerY, width, height, scale} = outline;
-  return faces.some(face => {
-    const x = (face.x + face.width / 2) * viewport.width;
-    const y = (face.y + face.height / 2) * viewport.height;
-    return Math.abs(x - centerX) < width * scale / 2 && Math.abs(y - centerY) < height * scale / 2;
-  });
+function referenceFeatures(ref: GrayImage) {
+  const {width: w, height: h, pixels: a, excluded} = ref;
+  const features: {x: number; y: number; gx: number; gy: number; power: number; weight: number}[] = [];
+  for (let top = 2; top < h - 2; top += 6) {
+    for (let left = 2; left < w - 2; left += 6) {
+      let best = null;
+      for (let y = top; y < Math.min(top + 6, h - 2); y++) {
+        for (let x = left; x < Math.min(left + 6, w - 2); x++) {
+          const i = y * w + x;
+          if (excluded?.[i] || excluded?.[i - 2] || excluded?.[i + 2] ||
+              excluded?.[i - 2 * w] || excluded?.[i + 2 * w]) continue;
+          const gx = a[i + 2] + 2 * (a[i + 1] - a[i - 1]) - a[i - 2];
+          const gy = a[i + 2 * w] + 2 * (a[i + w] - a[i - w]) - a[i - 2 * w];
+          const power = gx * gx + gy * gy;
+          if (power > (best?.power ?? 3600)) best = {x, y, gx, gy, power};
+        }
+      }
+      if (best) {
+        const edge = Math.min(best.x / w, 1 - best.x / w, best.y / h, 1 - best.y / h);
+        features.push({...best, weight: edge < .2 ? 2 : 1});
+      }
+    }
+  }
+  return features;
+}
+
+// Only classify the initial sample. A missing frame or complete occlusion is
+// not evidence of a blank wall.
+export function isPlainBackground(ref?: GrayImage | null) {
+  if (!ref || Math.min(ref.width, ref.height) < 16 || ref.pixels.length !== ref.width * ref.height) return false;
+  if (ref.excluded && ref.excluded.every(value => value !== 0)) return false;
+  return referenceFeatures(ref).length < minimumFeatures;
+}
+
+// Match signed gradients, with one strong feature per cell to limit the
+// influence of a moving subject. Both input thumbnails have a 128px long edge.
+export function backgroundOffset(ref: GrayImage, live: GrayImage) {
+  const {width: w, height: h} = ref;
+  if (Math.min(w, h, live.width, live.height) < 16) return null;
+  const scale = Math.min(live.width / w, live.height / h);
+  const b = new Uint8Array(w * h);
+  const mask = live.excluded ? new Uint8Array(w * h) : null;
+  for (let y = 0; y < h; y++) {
+    const row = Math.floor((y + .5 - h / 2) * scale + live.height / 2) * live.width;
+    for (let x = 0; x < w; x++) {
+      const source = row + Math.floor((x + .5 - w / 2) * scale + live.width / 2);
+      b[y * w + x] = live.pixels[source];
+      if (mask && live.excluded) mask[y * w + x] = live.excluded[source];
+    }
+  }
+  const features = referenceFeatures(ref);
+  if (features.length < minimumFeatures) return null;
+  // Require support relative to the visible background, even for a close portrait.
+  // A feature needs all five pixels across each axis, including at zero offset.
+  const blocked = mask && new Uint8Array(w * h);
+  if (mask && blocked) {
+    for (let i = 2 * w; i < w * (h - 2); i++) {
+      blocked[i] = mask[i] | mask[i - 1] | mask[i + 1] | mask[i - 2] | mask[i + 2] |
+        mask[i - w] | mask[i + w] | mask[i - 2 * w] | mask[i + 2 * w];
+    }
+  }
+  const visible = features.filter(f => !blocked?.[f.y * w + f.x]).length;
+  if (visible < minimumFeatures) return null;
+  const rx = Math.ceil(w * .15), ry = Math.ceil(h * .15);
+  let peak = .46, offset = null;
+  for (let dy = -ry; dy <= ry; dy++) {
+    for (let dx = -rx; dx <= rx; dx++) {
+      let sum = 0, count = 0, weight = 0;
+      for (let n = 0; n < features.length; n++) {
+        const f = features[n], x = f.x + dx, y = f.y + dy;
+        if (x < 2 || x >= w - 2 || y < 2 || y >= h - 2) continue;
+        const i = y * w + x;
+        // Test the live mask at the shifted position, including the gradient stencil.
+        if (blocked?.[i]) continue;
+        const gx = b[i + 2] + 2 * (b[i + 1] - b[i - 1]) - b[i - 2];
+        const gy = b[i + 2 * w] + 2 * (b[i + w] - b[i - w]) - b[i - 2 * w];
+        weight += f.weight;
+        sum += f.weight * 2 * (gx * f.gx + gy * f.gy) / (f.power + gx * gx + gy * gy);
+        count++;
+      }
+      if (count < Math.max(minimumFeatures, visible * (blocked ? .45 : .6))) continue;
+      const x = dx / w, y = dy / h;
+      // Prefer the smallest correction when a line is uniform along one axis.
+      const score = sum / weight - .15 * (Math.abs(x) + Math.abs(y));
+      if (score > peak) {
+        peak = score;
+        offset = {x, y};
+      }
+    }
+  }
+  return offset;
+}
+
+export function backgroundGuidance(offset: {x: number; y: number} | null) {
+  const distance = offset ? Math.max(Math.abs(offset.x), Math.abs(offset.y)) : Infinity;
+  return {aligned: distance <= .03, withinTolerance: distance <= .06,
+    opacity: .3 * clamp((distance - .03) / .09)};
+}
+
+export function countdownBackgroundAllowed(aligned: boolean, running: boolean, cancelAt: number | null, now: number) {
+  return aligned || (running && (cancelAt === null || now < cancelAt));
+}
+
+export function combinedAlignment<T extends {direction: string}>(
+  hint: T | null, backgroundReady: boolean, currentPersonReady: boolean,
+) {
+  return hint?.direction === 'aligned' && !(backgroundReady && currentPersonReady) ? null : hint;
+}
+
+// The automatic shutter requires a live match, never the retained display score.
+export function autoShutterAligned(person: {direction: string} | null, backgroundAt: number, now: number) {
+  return person?.direction === 'aligned' && backgroundAt > 0 && backgroundAt <= now && now - backgroundAt < 1000;
 }

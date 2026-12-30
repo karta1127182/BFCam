@@ -1,3 +1,4 @@
+import {AlignmentPill, type AlignmentStatus} from './AlignmentPill';
 import {waitingForPerson} from '../../utils/trackingDisplay';
 import {Pressable, Text, View} from '../../i18n/components';
 import React from 'react';
@@ -6,6 +7,7 @@ import type {CompositionScore} from '../../utils/compositionScore';
 import {colors, radii} from '../../theme';
 
 type Props = {
+  alignmentStatus?: AlignmentStatus;
   onHeightChange?: (height: number) => void;
   score: CompositionScore | null;
   jointScore?: number;
@@ -21,7 +23,7 @@ type Props = {
   maxWidth?: number;
 };
 
-export function CompositionScoreBadge({onHeightChange, score, jointScore, showPending, compact, trackingHint, autoCaptureThreshold, autoCaptureStatus, autoCaptureToggle, top, right, left, maxWidth}: Props) {
+export function CompositionScoreBadge({alignmentStatus, onHeightChange, score, jointScore, showPending, compact, trackingHint, autoCaptureThreshold, autoCaptureStatus, autoCaptureToggle, top, right, left, maxWidth}: Props) {
   const value = score?.total ?? jointScore;
   if (value === undefined && !showPending) return null;
   const label = !score && jointScore !== undefined ? '關節辨識' : '構圖';
@@ -35,6 +37,7 @@ export function CompositionScoreBadge({onHeightChange, score, jointScore, showPe
       <Text style={styles.score}>{value ?? '–'}</Text>
       <Text style={styles.maximum}>/100</Text>
     </View>
+    {alignmentStatus && <AlignmentPill {...alignmentStatus} />}
     {autoCaptureToggle && <Pressable accessibilityRole="switch" accessibilityLabel="自動快門"
       accessibilityState={{checked: autoCaptureToggle.enabled}} onPress={autoCaptureToggle.onToggle} style={styles.toggle}>
       <Text style={styles.hint}>自動快門</Text>

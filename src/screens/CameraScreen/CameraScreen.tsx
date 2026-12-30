@@ -7,8 +7,8 @@ import {analysisNow, compositionAnalysisUnavailable, createAnalysisGate, createG
 import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
 import {Vibration} from 'react-native';
 import {decodeCompositionFrame} from '../../utils/compositionFrame';
-import {backgroundFrame, faceInsideOutline, fitBackground, type BackgroundReference} from '../../utils/backgroundReference';
-import {BackgroundReferenceLayer} from '../../components/BackgroundReferenceLayer';
+import {autoShutterAligned, backgroundFrame, combinedAlignment, fitBackground, type BackgroundReference} from '../../utils/backgroundReference';
+import {BackgroundReferenceLayer, useBackgroundMatch} from '../../components/BackgroundReferenceLayer';
 import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
@@ -308,8 +308,11 @@ export function CameraScreen() {
    * 不直接用 guideVisible / silhouetteVisible 判斷，
    * 因為使用者也可能手動使用構圖或輪廓。
    */
+  const livePeople = useRef<{faces: NormalizedFaceBounds[]; at: number}>({faces: [], at: -Infinity});
+  const liveBody = useRef<{pose: Awaited<ReturnType<typeof detectPose>>; at: number} | null>(null);
   const [background, setBackground] = useState<BackgroundReference | null>(null);
-  const [insideOutline, setInsideOutline] = useState(false);
+  const {personOnly, backgroundAligned, backgroundOpacity, cancelBackgroundAt, observeBackground} =
+    useBackgroundMatch(background?.image);
   const [smartCompositionActive, setSmartCompositionActive] =
     useState(false);
 
@@ -853,6 +856,7 @@ export function CameraScreen() {
           clearSelectedSmartPoseMatch();
           return;
         }
+        liveBody.current = {pose: poseSample.value, at: capturedAt};
         const seenFaces = faceSample.status === 'fulfilled' ? faceSample.value.length : null;
         const observation = {
           capturedAt, width, height, front: position === 'front',
@@ -931,16 +935,23 @@ export function CameraScreen() {
   }, [appActive, cameraReady]);
 
   const edgeGuideVisible = smartCompositionActive && !isDetecting &&
-    !videoMode && !remote && appActive && cameraReady && !pendingPhotoPath && !trial.plansVisible && !autoCountdown;
+    !videoMode && !remote && appActive && cameraReady && !pendingPhotoPath && !trial.plansVisible;
   const onLineAligned = useCallback(() => Vibration.vibrate(16), []);
   const lineGuide = useCompositionEdgeGuide();
-  const showEdgeGuide = edgeGuideVisible || Boolean(autoCountdown && smartCompositionActive && !videoMode && appActive && !pendingPhotoPath);
-  const edgeAlignment = autoCountdown ? {direction: 'aligned' as const, strength: 0}
-    : alignmentFromFramingHint(smartHint);
+  const showEdgeGuide = edgeGuideVisible;
+  const faceAlignment = alignmentFromFramingHint(smartHint);
+  const edgeAlignment = combinedAlignment(faceAlignment, backgroundAligned, detectedFaces.length > 0);
   const displayHint = androidSmartComposition && !detectedFaces.length && heldScore ? heldScore.hint : smartHint;
-  const displayAlignment = autoCountdown ? edgeAlignment : alignmentFromFramingHint(displayHint);
+  const displayAlignment = combinedAlignment(alignmentFromFramingHint(displayHint), backgroundAligned, detectedFaces.length > 0);
   const poseConfirmed = sampleSelectedSmartPose && smartPoseAligned && displayAlignment?.direction === 'aligned';
-  const updateLineGuide = lineGuide.update;
+  const backgroundMatchAt = useRef(0);
+  const updateLineGuide = useCallback((...args: Parameters<typeof lineGuide.update>) => {
+    const age = analysisNow() - (args[2] ?? analysisNow());
+    const aligned = observeBackground(age < 500 ? args[0] : null, autoCaptureDeadline.current > 0);
+    backgroundMatchAt.current = aligned ? Date.now() - age : 0;
+    if (!aligned && autoCaptureDeadline.current) clearAutoCountdown();
+    lineGuide.update(...args);
+  }, [observeBackground, lineGuide.update, clearAutoCountdown]);
   const showLineScan = lineGuide.showScan;
   useLayoutEffect(() => {
     updateLineGuide(null);
@@ -960,7 +971,11 @@ export function CameraScreen() {
           const frame = decodeCompositionFrame(data);
           if (!cancelled) {
             observeFilm(frame, capturedAt);
-            updateLineGuide(frame, false, capturedAt);
+            const people = livePeople.current, body = liveBody.current;
+            const masked = backgroundFrame(frame,
+              Math.abs(capturedAt - people.at) < 500 ? people.faces : [],
+              body && Math.abs(capturedAt - body.at) < 500 ? body.pose : null, []);
+            updateLineGuide(masked, false, capturedAt);
           }
         } finally {data.dispose();}
       } catch {
@@ -968,12 +983,12 @@ export function CameraScreen() {
       } finally {sampling = false;}
     };
     void sample();
-    const timer = setInterval(() => {void sample();}, 650);
+    const timer = setInterval(() => {void sample();}, autoCaptureEnabled ? 250 : 500);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [edgeGuideVisible, updateLineGuide, observeFilm, samplePreviewJpeg, position, device?.id, landscapePhoto,
+  }, [edgeGuideVisible, autoCaptureEnabled, updateLineGuide, observeFilm, samplePreviewJpeg, position, device?.id, landscapePhoto,
     viewfinderSize.width, viewfinderSize.height, zoomLevel]);
 
   const sampleFilterPreview = useCallback(async () => {
@@ -1137,7 +1152,10 @@ export function CameraScreen() {
     if (now - runtime.lastLiveFaceUpdate < 180) return;
     runtime.lastLiveFaceUpdate = now;
 
-    if (!videoMode) filmScene.current.people = faces.length;
+    if (!videoMode) {
+      filmScene.current.people = faces.length;
+      livePeople.current = {faces, at: analysisNow()};
+    }
     const trackingFaces = !videoMode && Platform.OS === 'android' && faces.length !== 1 ? [] : faces;
     const tracked = updateLiveComposition(runtime.tracking, trackingFaces, now,
       videoMode ? compositionTemplates[0].silhouette : runtime.liveSilhouette ?? undefined, position === 'front');
@@ -1158,8 +1176,6 @@ export function CameraScreen() {
     }
     runtime.previousFramingHint = trackingFaces.length === 1 ? score?.hint ?? '' : '';
     setDetectedFaces(facesForScore);
-    const displayFaces = position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore;
-    if (faceInsideOutline(displayFaces, outlinePlacementReader.current?.())) setInsideOutline(true);
     setSmartHint(androidSmartComposition
       ? faces.length === 0 ? waitingForPerson
         : trackingFaces.length !== 1 ? '請讓一張人臉入鏡。'
@@ -1174,7 +1190,8 @@ export function CameraScreen() {
       if (autoCaptureDeadline.current) clearAutoCountdown();
       return;
     }
-    if ((score?.total ?? 0) < autoCaptureCompositionMinimum) {
+    if ((!autoCaptureDeadline.current && !backgroundAligned) || (score?.total ?? 0) < autoCaptureCompositionMinimum ||
+        !autoShutterAligned(alignmentFromFramingHint(score?.hint), personOnly ? now : backgroundMatchAt.current, now)) {
       if (autoCaptureDeadline.current) clearAutoCountdown();
       return;
     }
@@ -1189,13 +1206,15 @@ export function CameraScreen() {
       return;
     }
 
+    // Wait for a background sample taken after zero, not the previous preview.
+    if (!personOnly && (cancelBackgroundAt.current !== null || backgroundMatchAt.current < autoCaptureDeadline.current)) return;
     clearAutoCountdown();
 
     lastAutoCaptureAt.current = now;
     autoCaptureArmedAt.current = Infinity;
     setAutoCaptureEnabled(false);
     void capture();
-  }, [filmScene, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
+  }, [filmScene, personOnly, backgroundAligned, cancelBackgroundAt, androidSmartComposition, appActive, autoCaptureEnabled, baseTemplate, cameraReady, capture, clearAutoCountdown,
     isCapturing, isDetecting, liveGuidance, manualCapturePose, scoreDisplay, pendingPhotoPath, position, recommendations.length, silhouetteLocked,
     smartCompositionActive, trial.plansVisible, videoGuides, videoMode, videoTrackingAvailable]);
 
@@ -1207,10 +1226,13 @@ export function CameraScreen() {
       return;
     }
     const watchdog = setInterval(() => {
-      if (Date.now() - lastEligibleAutoFrame.current > 450) clearAutoCountdown();
+      const now = Date.now();
+      const backgroundLost = now - backgroundMatchAt.current >= 1000 ||
+        (cancelBackgroundAt.current !== null && now >= cancelBackgroundAt.current);
+      if (now - lastEligibleAutoFrame.current > 450 || (!personOnly && backgroundLost)) clearAutoCountdown();
     }, 100);
     return () => clearInterval(watchdog);
-  }, [androidSmartComposition, appActive, autoCaptureEnabled, autoCountdown, cameraReady, clearAutoCountdown,
+  }, [androidSmartComposition, personOnly, cancelBackgroundAt, appActive, autoCaptureEnabled, autoCountdown, cameraReady, clearAutoCountdown,
     manualCapturePose, pendingPhotoPath, silhouetteLocked, trial.plansVisible, videoMode]);
 
   /**
@@ -1366,7 +1388,6 @@ export function CameraScreen() {
 
     setFoodComposition(null);
     setBackground(null);
-    setInsideOutline(false);
     setSmartGeometry(null);
     setSmartReferencePose(false);
     autoCaptureArmedAt.current = autoCaptureEnabled ? Date.now() : Infinity;
@@ -1463,7 +1484,7 @@ export function CameraScreen() {
       const skeleton = detectedSkeleton(nextPose);
       const normalizedFaces = normalizeFaceBounds(bounds, imageSize.width, imageSize.height);
       const backgroundImage = backgroundFrame(geometryImage, normalizedFaces, nextPose, objectDetection.objects);
-      const reference = {uri: referenceUri, fits: showLineScan(backgroundImage, position === 'front')};
+      const reference = {uri: referenceUri, image: backgroundImage, fits: showLineScan(backgroundImage, position === 'front')};
       setBackground(reference);
       const personPoints = [
         ...normalizedFaces.map(face => ({x: face.x + face.width / 2, y: face.y + face.height / 2})),
@@ -1511,8 +1532,8 @@ export function CameraScreen() {
       });
       const freshSubject = liveGuidance.refresh(capturedAt);
       if (freshSubject) setDetectedFaces(previewFaces);
-
       const displayFaces = position === 'front' ? mirrorFaceBounds(previewFaces) : previewFaces;
+
       const displayPose = nextPose && {...nextPose, landmarks: nextPose.landmarks.map(point => {
         const {x, y} = project(point);
         return {...point, x: position === 'front' ? 1 - x : x, y};
@@ -2060,8 +2081,8 @@ export function CameraScreen() {
           />
         </View>
 
-        {!videoMode && smartCompositionActive && background?.uri &&
-          <BackgroundReferenceLayer uri={background.uri} mirrored={position === 'front'} inside={insideOutline} />}
+        {!videoMode && smartCompositionActive && !personOnly && background?.uri &&
+          <BackgroundReferenceLayer uri={background.uri} mirrored={position === 'front'} targetOpacity={backgroundOpacity} />}
         {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" {...lightSlot} />}
         {lightSlot && lightingAttached &&
           <LightingGuide
@@ -2098,6 +2119,10 @@ export function CameraScreen() {
           referenceSilhouette={usesSelectedPose ? template.silhouette : undefined}
           heldScore={androidSmartComposition ? heldScore : null}
           showPendingScore={androidSmartComposition}
+          alignmentStatus={androidSmartComposition && background ? {
+            person: detectedFaces.length > 0 && faceAlignment?.direction === 'aligned',
+            background: personOnly ? undefined : backgroundAligned,
+          } : undefined}
           scoreTop={scoreTop}
           onScoreHeightChange={setScoreHeight}
           guidesVisible={guideVisible}
@@ -2339,7 +2364,7 @@ export function CameraScreen() {
         autoCaptureDisabled={isCapturing || manualCapturePose}
         autoCaptureStatus={manualCapturePose ? '此姿勢使用手動快門。' : !autoCaptureEnabled ? undefined : !silhouetteLocked ? '輪廓調整中，自動快門暫停'
           : detectedFaces.length !== 1 ? '等待單張人臉入鏡並穩定'
-            : autoCountdown > 0 ? '自動快門倒數中' : '構圖達 80 分開始倒數'}
+            : autoCountdown > 0 ? '自動快門倒數中' : (personOnly ? '人物對齊且達 80 分後倒數' : '背景與人物對齊且達 80 分後倒數')}
         onToggleAutoCapture={!landscapePhoto || androidSmartComposition
           ? () => changeAutoCapture(!autoCaptureEnabled) : undefined}
         onDetectComposition={
