@@ -1,4 +1,8 @@
+import {smartPosePlacement} from '../src/utils/posePlacement';
 import {measureLineAlignment} from '../src/utils/compositionAlignment';
+import * as androidBackground from '../src/utils/backgroundReference';
+import * as expoBackground from '../apps/BFCamExpo/src/utils/backgroundReference';
+import {rankStraightLineCompositions} from '../src/utils/geometryComposition';
 import {measureLineAlignment as measureExpoLineAlignment} from '../apps/BFCamExpo/src/utils/compositionAlignment';
 import {extractDominantLines, recommendLineComposition, recommendSkeletonComposition, type GrayImage} from '../src/utils/geometryComposition';
 import {buildSubjectRecommendations} from '../src/utils/subjectComposition';
@@ -25,6 +29,41 @@ function image(segments: number[][], width = 96, height = 96): GrayImage {
     pixels[y * width + x] = 240;
   }
   return {width, height, pixels};
+}
+
+for (const background of [androidBackground, expoBackground]) {
+  test('the person mask removes body edges without creating a new outline', () => {
+    const sample = image([[.5, .25, .5, .85], [.05, .1, .95, .1]]);
+    const masked = background.backgroundFrame(sample, [], skeleton(), [])!;
+    const lines = extractDominantLines(masked);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every(line => Math.max(line.a.y, line.b.y) < .15)).toBe(true);
+    expect(sample.pixels).not.toEqual(masked.pixels);
+  });
+
+  test('a sampled horizon moves the guides and pose while the original template stays fixed', () => {
+    const sample = image([[.02, .42, .98, .42]]);
+    const masked = background.backgroundFrame(sample, [], skeleton(), [])!;
+    const fits = rankStraightLineCompositions(masked, extractDominantLines(masked));
+    const thirds = compositionTemplates[0];
+    const original = {...thirds, silhouette: {...thirds.silhouette, variant: 'full-body' as const}};
+    const fitted = background.fitBackground(original, {uri: null, fits});
+    expect(fitted.guides[2]).toMatchObject({startY: expect.closeTo(.42, 1)});
+    expect(fitted.silhouette.y).toBeGreaterThan(original.silhouette.y);
+    const pose = {id: 'full-body' as const, width: .28, height: .6};
+    const placement = smartPosePlacement(pose, fitted.silhouette, fitted.subjectScale);
+    expect(placement.y).toBe(fitted.silhouette.y);
+    expect(background.fitBackground(original, {uri: null, fits: []})).toBe(original);
+    expect(original.guides[2]).toMatchObject({startY: 1 / 3});
+  });
+
+  test('fade requires a live face inside the placed outline', () => {
+    const outline = {viewport: {width: 400, height: 800}, centerX: 260, centerY: 440, width: 120, height: 520, scale: 1};
+    const face = {x: .6, y: .25, width: .1, height: .1};
+    expect(background.faceInsideOutline([face], outline)).toBe(true);
+    expect(background.faceInsideOutline([{...face, x: .1}], outline)).toBe(false);
+    expect(background.faceInsideOutline([face], null)).toBe(false);
+  });
 }
 
 test('bone geometry selects upright, leaning, triangular and seated compositions', () => {

@@ -6,8 +6,9 @@ import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPose
 import {analysisNow, compositionAnalysisUnavailable, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
 import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
 import {Vibration} from 'react-native';
-import {supportsLineAlignment} from '../../utils/compositionAlignment';
 import {decodeCompositionFrame} from '../../utils/compositionFrame';
+import {backgroundFrame, faceInsideOutline, fitBackground, type BackgroundReference} from '../../utils/backgroundReference';
+import {BackgroundReferenceLayer} from '../../components/BackgroundReferenceLayer';
 import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
@@ -307,6 +308,8 @@ export function CameraScreen() {
    * 不直接用 guideVisible / silhouetteVisible 判斷，
    * 因為使用者也可能手動使用構圖或輪廓。
    */
+  const [background, setBackground] = useState<BackgroundReference | null>(null);
+  const [insideOutline, setInsideOutline] = useState(false);
   const [smartCompositionActive, setSmartCompositionActive] =
     useState(false);
 
@@ -369,6 +372,7 @@ export function CameraScreen() {
     const reset = createSmartCompositionResetState();
     setSmartCompositionActive(reset.smartCompositionActive);
     setDetectedFaces(reset.detectedFaces);
+    setBackground(null);
     setSmartGeometry(reset.smartGeometry);
     setSmartReferencePose(false);
     autoCaptureArmedAt.current = Infinity;
@@ -781,8 +785,9 @@ export function CameraScreen() {
 
   const zoomOptions = useMemo(() => cameraZoomOptions(minimumZoom, maximumZoom, zoomDisplayFactor), [maximumZoom, minimumZoom, zoomDisplayFactor]);
 
-  const baseTemplate = useMemo(() => orientComposition(compositionTemplates[templateIndex], compositionMirrored),
-    [templateIndex, compositionMirrored]);
+  const baseTemplate = useMemo(() => fitBackground(
+    orientComposition(compositionTemplates[templateIndex], compositionMirrored), smartCompositionActive ? background : null,
+  ), [templateIndex, compositionMirrored, smartCompositionActive, background]);
 
   const smartPoseGuide = useSmartPoseGuide({
     available: Platform.OS === 'android' && localCamera && cameraReady && appActive && smartCompositionActive &&
@@ -927,14 +932,13 @@ export function CameraScreen() {
 
   const edgeGuideVisible = smartCompositionActive && !isDetecting &&
     !videoMode && !remote && appActive && cameraReady && !pendingPhotoPath && !trial.plansVisible && !autoCountdown;
-  const lineGuideActive = edgeGuideVisible && supportsLineAlignment(templateIndex);
   const onLineAligned = useCallback(() => Vibration.vibrate(16), []);
-  const lineGuide = useCompositionEdgeGuide(lineGuideActive, templateIndex);
+  const lineGuide = useCompositionEdgeGuide();
   const showEdgeGuide = edgeGuideVisible || Boolean(autoCountdown && smartCompositionActive && !videoMode && appActive && !pendingPhotoPath);
   const edgeAlignment = autoCountdown ? {direction: 'aligned' as const, strength: 0}
-    : alignmentFromFramingHint(smartHint) ?? lineGuide.alignment;
+    : alignmentFromFramingHint(smartHint);
   const displayHint = androidSmartComposition && !detectedFaces.length && heldScore ? heldScore.hint : smartHint;
-  const displayAlignment = autoCountdown ? edgeAlignment : alignmentFromFramingHint(displayHint) ?? lineGuide.alignment;
+  const displayAlignment = autoCountdown ? edgeAlignment : alignmentFromFramingHint(displayHint);
   const poseConfirmed = sampleSelectedSmartPose && smartPoseAligned && displayAlignment?.direction === 'aligned';
   const updateLineGuide = lineGuide.update;
   const showLineScan = lineGuide.showScan;
@@ -1154,6 +1158,8 @@ export function CameraScreen() {
     }
     runtime.previousFramingHint = trackingFaces.length === 1 ? score?.hint ?? '' : '';
     setDetectedFaces(facesForScore);
+    const displayFaces = position === 'front' ? mirrorFaceBounds(facesForScore) : facesForScore;
+    if (faceInsideOutline(displayFaces, outlinePlacementReader.current?.())) setInsideOutline(true);
     setSmartHint(androidSmartComposition
       ? faces.length === 0 ? waitingForPerson
         : trackingFaces.length !== 1 ? '請讓一張人臉入鏡。'
@@ -1359,6 +1365,8 @@ export function CameraScreen() {
     if (landscapePhoto) setLandscapeToolsVisible(true);
 
     setFoodComposition(null);
+    setBackground(null);
+    setInsideOutline(false);
     setSmartGeometry(null);
     setSmartReferencePose(false);
     autoCaptureArmedAt.current = autoCaptureEnabled ? Date.now() : Infinity;
@@ -1383,6 +1391,7 @@ export function CameraScreen() {
       } finally {
         captureLock.current = false;
       }
+      let referenceUri: string | null = null;
       let imageSize: {width: number; height: number};
       try {
         if (!job.canPublish()) return;
@@ -1391,6 +1400,17 @@ export function CameraScreen() {
           if (!job.canPublish()) return;
           imageSize = {width: oriented.width, height: oriented.height};
           path = await oriented.saveToTemporaryFileAsync('jpg', 90);
+          async function encodeBackground(image: typeof oriented) {
+            const ratio = Math.min(1, 960 / Math.max(image.width, image.height));
+            const thumbnail = await image.resizeAsync(Math.round(image.width * ratio), Math.round(image.height * ratio));
+            try {
+              const jpeg = await thumbnail.toEncodedImageDataAsync('jpg', 76);
+              return 'data:image/jpeg;base64,' + bytesToBase64(new Uint8Array(jpeg.buffer));
+            } finally {
+              thumbnail.dispose();
+            }
+          }
+          referenceUri = await encodeBackground(oriented).catch(() => null);
         } finally {
           oriented.dispose();
         }
@@ -1440,9 +1460,11 @@ export function CameraScreen() {
         objectDetection.status === 'available' ? '' : '景物位置辨識暫不可用，本次提供基本構圖建議',
       ].filter(Boolean).join('；'));
       const geometryImage = geometryResult.status === 'fulfilled' ? geometryResult.value : null;
-      showLineScan(geometryImage, position === 'front');
       const skeleton = detectedSkeleton(nextPose);
       const normalizedFaces = normalizeFaceBounds(bounds, imageSize.width, imageSize.height);
+      const backgroundImage = backgroundFrame(geometryImage, normalizedFaces, nextPose, objectDetection.objects);
+      const reference = {uri: referenceUri, fits: showLineScan(backgroundImage, position === 'front')};
+      setBackground(reference);
       const personPoints = [
         ...normalizedFaces.map(face => ({x: face.x + face.width / 2, y: face.y + face.height / 2})),
         ...(skeleton?.landmarks.filter(point => point.confidence >= .55) ?? []),
@@ -1457,7 +1479,7 @@ export function CameraScreen() {
       const nextRecommendations = buildSubjectRecommendations({
         faces: bounds, width: imageSize.width, height: imageSize.height,
         pose: nextPose, labels, objects: objectDetection.objects, mirrored: position === 'front',
-        geometryImage,
+        geometryImage: backgroundImage,
         cameraGravityZ: gravityResult.status === 'fulfilled' ? gravityResult.value : null,
         faceAngles: faces.length === 1 ? {yaw: faces[0].yawAngle} : undefined,
       });
@@ -1512,7 +1534,7 @@ export function CameraScreen() {
         setSmartReferencePose(pair);
         if (pair) setPose(best.pose);
         setCompositionMirrored(Boolean(best.mirrorComposition));
-        const bestTemplate = orientComposition(compositionTemplates[best.templateIndex], best.mirrorComposition);
+        const bestTemplate = fitBackground(orientComposition(compositionTemplates[best.templateIndex], best.mirrorComposition), reference);
         setSilhouetteAnchor({x: bestTemplate.silhouette.x, y: bestTemplate.silhouette.y});
         smartCompositionRuntimeRef.current.liveSilhouette = best.silhouette ?? null;
         setSilhouetteRotationOffset(0);
@@ -1729,6 +1751,7 @@ export function CameraScreen() {
     setSilhouetteLocked(true);
     if ((androidSmartComposition || (iosSelectedPose && smartCompositionActive)) && !targetTemplate) {
       setSmartReferencePose(true);
+      smartCompositionRuntimeRef.current.faceTracking = true;
       setRecommendations([]);
       setRecommendedPosePersonCount(null);
       clearAutoCountdown();
@@ -1893,7 +1916,7 @@ export function CameraScreen() {
           setSilhouetteLocked(true);
           setSmartHint('請依構圖參考線調整取景');
           setCompositionMirrored(Boolean(recommendation.mirrorComposition));
-          const recommendedTemplate = orientComposition(compositionTemplates[recommendation.templateIndex], recommendation.mirrorComposition);
+          const recommendedTemplate = fitBackground(orientComposition(compositionTemplates[recommendation.templateIndex], recommendation.mirrorComposition), background);
           setSilhouetteAnchor({x: recommendedTemplate.silhouette.x, y: recommendedTemplate.silhouette.y});
 
           setSilhouetteRotationOffset(0);
@@ -2037,6 +2060,8 @@ export function CameraScreen() {
           />
         </View>
 
+        {!videoMode && smartCompositionActive && background?.uri &&
+          <BackgroundReferenceLayer uri={background.uri} mirrored={position === 'front'} inside={insideOutline} />}
         {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" {...lightSlot} />}
         {lightSlot && lightingAttached &&
           <LightingGuide
@@ -2087,7 +2112,7 @@ export function CameraScreen() {
           smartCompositionActive={smartCompositionActive || isDetecting}
           mirrored={position === 'front'}
           cameraZoom={zoom}
-          followZoom={followZoom}
+          followZoom={followZoom && !smartCompositionActive}
         />
 
         {autoCountdown > 0 && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.autoCountdownOverlay]}>

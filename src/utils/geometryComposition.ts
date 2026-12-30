@@ -3,7 +3,7 @@ import {compositionTemplates} from '../templates';
 import {classifyHumanPosture} from './humanOutline';
 
 export type GeometryDecision = {templateIndex: number; title: string; reason: string; mirrorComposition?: boolean};
-export type GrayImage = {width: number; height: number; pixels: number[]; warmth?: Uint8Array; filmLight?: import('../filters/filmRecommendation').FilmLight};
+export type GrayImage = {width: number; height: number; pixels: number[]; warmth?: Uint8Array; excluded?: Uint8Array; filmLight?: import('../filters/filmRecommendation').FilmLight};
 type Point = {x: number; y: number};
 export type ImageLine = {a: Point; b: Point; strength: number};
 export const decision = (id: string, title: string, reason: string): GeometryDecision => ({
@@ -46,7 +46,7 @@ export function recommendReflectionComposition(image: GrayImage): GeometryDecisi
   return null;
 }
 
-function recommendCurveComposition({width, height, pixels}: GrayImage): GeometryDecision | null {
+function recommendCurveComposition({width, height, pixels, excluded}: GrayImage): GeometryDecision | null {
   const bands = Array.from({length: 4}, (_, band) => {
     let total = 0;
     let rows = 0;
@@ -55,6 +55,7 @@ function recommendCurveComposition({width, height, pixels}: GrayImage): Geometry
     for (let y = start; y < end; y++) {
       const edges: number[] = [];
       for (let x = 1; x < width - 1; x++) {
+        if (excluded?.[y * width + x]) continue;
         if (Math.abs(pixels[y * width + x + 1] - pixels[y * width + x - 1]) >= 65) edges.push(x);
       }
       if (edges.length < 2 || edges[edges.length - 1] - edges[0] > width * .15) continue;
@@ -116,6 +117,7 @@ export function extractDominantLines(image: GrayImage): ImageLine[] {
   const edges: Array<Point & {weight: number}> = [];
   for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
     const i = y * w + x;
+    if (image.excluded?.[i]) continue;
     const gx = -pixels[i - w - 1] + pixels[i - w + 1] - 2 * pixels[i - 1] + 2 * pixels[i + 1] - pixels[i + w - 1] + pixels[i + w + 1];
     const gy = -pixels[i - w - 1] - 2 * pixels[i - w] - pixels[i - w + 1] + pixels[i + w - 1] + 2 * pixels[i + w] + pixels[i + w + 1];
     const weight = Math.hypot(gx, gy);
@@ -141,7 +143,24 @@ export function extractDominantLines(image: GrayImage): ImageLine[] {
     // Split disconnected collinear fragments, retaining the longest contiguous support.
     let best = support.slice(0, 1); let run = support.slice(0, 1);
     for (let i = 1; i < support.length; i++) {
-      run = support[i].t - support[i - 1].t > 4 ? [support[i]] : [...run, support[i]];
+      const previous = support[i - 1];
+      const current = support[i];
+      const gap = current.t - previous.t;
+      let connected = gap <= 4;
+      // Allow an interrupted line only where a detected person occupies the gap.
+      if (!connected && image.excluded && gap < Math.max(w, h) * .45) {
+        connected = true;
+        for (let step = 2; step < gap - 1; step++) {
+          const x = Math.round(previous.x + (current.x - previous.x) * step / gap);
+          const y = Math.round(previous.y + (current.y - previous.y) * step / gap);
+          if (!image.excluded[y * w + x]) {
+            connected = false;
+            break;
+          }
+        }
+      }
+      if (!connected) run = [];
+      run.push(current);
       if (run.length && run[run.length - 1].t - run[0].t > best[best.length - 1].t - best[0].t) best = run;
     }
     if (best.length < 12) continue;
@@ -168,6 +187,7 @@ export type LineComposition = GeometryDecision & {
   confidence: number;
   anchor?: Point;
   angle?: number;
+  supportLines?: ImageLine[];
 };
 
 export function rankLineCompositions(image: GrayImage, lines = extractDominantLines(image)): LineComposition[] {
@@ -199,7 +219,7 @@ export function rankStraightLineCompositions(
     const lower = horizontals.find(l => spans(l) && near(midpoint(l).y, bottom));
     if (upper && lower)
       candidates.push({...decision('frame', '線條・框架構圖', '主要線條形成近似四邊框，建議以內框集中視覺重心；不代表已辨識門窗。'),
-        confidence: .65 + .34 * support(left, right, upper, lower), anchor: {x: (x1 + x2) / 2, y: (top + bottom) / 2}});
+        confidence: .65 + .34 * support(left, right, upper, lower), supportLines: [left, right, upper, lower], anchor: {x: (x1 + x2) / 2, y: (top + bottom) / 2}});
   }
   for (const a of verticals) for (const b of verticals) if ( a !== b && (a.a.x + a.b.x) / 2 < .4 && (b.a.x + b.b.x) / 2 > .6
     && Math.abs((a.a.x + a.b.x + b.a.x + b.b.x) / 2 - 1) < .1
@@ -220,19 +240,19 @@ export function rankStraightLineCompositions(
       && Math.max(a.a.y, a.b.y) > y + .2 && Math.max(b.a.y, b.b.y) > y + .2
       && (midpoint(a).x - x) * (midpoint(b).x - x) < -.006)
       candidates.push({...decision('leading-lines', '線條・引導線構圖', '多條斜線向畫面內匯聚，建議沿線條引導視線至交會區域。'),
-        confidence: .62 + .32 * support(a, b), anchor: {x, y}});
+        confidence: .62 + .32 * support(a, b), supportLines: [a, b], anchor: {x, y}});
   }
   if (horizontals.length && horizontals[0].strength >= lines[0].strength * .65)
     candidates.push({...decision('rule-of-thirds', '線條・水平三分構圖', '偵測到主要水平線，建議將它安排在上方或下方三分線；不一定是地平線。'), confidence: .47 + .27 * support(horizontals[0]),
-      anchor: midpoint(horizontals[0]), angle: signedAngle(horizontals[0], image)});
+      supportLines: [horizontals[0]], anchor: midpoint(horizontals[0]), angle: signedAngle(horizontals[0], image)});
   const dominantDiagonal = diagonal[0];
   if (dominantDiagonal && dominantDiagonal.strength >= lines[0].strength * .65) {
     const {a, b} = dominantDiagonal;
     candidates.push({...decision('diagonal', '線條・對角線構圖', '主要線條呈斜向，建議依斜線方向安排畫面。'),
-      mirrorComposition: (b.x - a.x) * (b.y - a.y) > 0, confidence: .46 + .26 * support(dominantDiagonal), anchor: midpoint(dominantDiagonal)});
+      mirrorComposition: (b.x - a.x) * (b.y - a.y) > 0, confidence: .46 + .26 * support(dominantDiagonal), supportLines: [dominantDiagonal], anchor: midpoint(dominantDiagonal)});
   }
   if (verticals.length) candidates.push({...decision('centered', '線條・垂直置中', '主要直線呈垂直方向，建議保持相機水平並平衡左右空間。'),
-    confidence: .40 + .26 * support(verticals[0]), anchor: midpoint(verticals[0])});
+    confidence: .40 + .26 * support(verticals[0]), supportLines: [verticals[0]], anchor: midpoint(verticals[0])});
   const ordered = candidates.sort((a, b) => b.confidence - a.confidence);
   return ordered.filter((item, index) =>
     ordered.findIndex(candidate => candidate.templateIndex === item.templateIndex) === index);

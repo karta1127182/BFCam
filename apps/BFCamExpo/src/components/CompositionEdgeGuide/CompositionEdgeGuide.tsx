@@ -1,10 +1,10 @@
 import {analysisNow, compositionResultTtl} from '../../utils/compositionAnalysis';
-import {createOverlayHistory} from '../../utils/trackingDisplay';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {rankStraightLineCompositions} from '../../utils/geometryComposition';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import Svg, {Defs, LinearGradient, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
 import {GuideRenderer} from '../GuideRenderer/GuideRenderer';
-import {measureLineAlignment, projectCompositionLines, type Alignment, type FramingAlignment} from '../../utils/compositionAlignment';
+import {projectCompositionLines, type Alignment, type FramingAlignment} from '../../utils/compositionAlignment';
 import type {Guide} from '../../types/composition';
 import type {GrayImage} from '../../utils/geometryComposition';
 
@@ -228,9 +228,8 @@ function DirectionLight({direction, strength, brightness, width, height, safeTop
   </View>;
 }
 
-export function useCompositionEdgeGuide(active: boolean, templateIndex: number) {
+export function useCompositionEdgeGuide() {
   const [brightness, setEdgeTones] = useState(darkEdges);
-  const [alignment, setAlignment] = useState<Alignment | null>(null);
   const [scanLines, setScanLines] = useState<Guide[]>([]);
   useEffect(() => {
     if (!scanLines.length) return;
@@ -238,38 +237,23 @@ export function useCompositionEdgeGuide(active: boolean, templateIndex: number) 
     return () => clearTimeout(timer);
   }, [scanLines]);
   const viewport = useRef({width: 0, height: 0});
-  const previous = useRef<{alignment: Alignment; capturedAt: number} | null>(null);
-  const history = useMemo(() => createOverlayHistory<Alignment>(setAlignment), []);
-  const clear = useCallback(() => {
-    previous.current = null;
-    history.clear();
-  }, [history]);
-  useEffect(clear, [active, templateIndex, clear]);
-  useEffect(() => history.clear, [history]);
   const onLayout = useCallback(({nativeEvent: {layout}}: LayoutChangeEvent) => {
     viewport.current = layout;
-    clear();
-  }, [clear]);
+  }, []);
   const showScan = useCallback((image: GrayImage | null, mirrored = false) => {
     if (image) setEdgeTones(last => sampleEdgeTones(image, viewport.current, last, mirrored));
-    setScanLines(image ? projectCompositionLines(image, viewport.current, mirrored).map(({a, b}) => ({
+    const lines = image ? projectCompositionLines(image, viewport.current, mirrored) : [];
+    setScanLines(lines.map(({a, b}) => ({
       type: 'line', startX: a.x, startY: a.y, endX: b.x, endY: b.y,
-    })) : []);
+    })));
+    return rankStraightLineCompositions(viewport.current, lines);
   }, []);
   const update = useCallback((image: GrayImage | null, mirrored = false, capturedAt = analysisNow()) => {
-    if (!image) {clear(); return;}
-    setEdgeTones(last => sampleEdgeTones(image, viewport.current, last, mirrored));
-    if (!active) {clear(); return;}
-    const age = analysisNow() - capturedAt;
-    if (!Number.isFinite(age) || age < 0 || age >= compositionResultTtl) return;
-    const next = measureLineAlignment(image, templateIndex, viewport.current, mirrored);
-    const last = previous.current;
-    if (next && last?.alignment.direction === next.direction &&
-        capturedAt > last.capturedAt && capturedAt - last.capturedAt < 1000) history.observe(next, capturedAt);
-    else if (next) history.clear();
-    previous.current = next && {alignment: next, capturedAt};
-  }, [active, clear, history, templateIndex]);
-  return {brightness, alignment: active ? alignment : null, update, onLayout, scanLines, showScan};
+    if (image && analysisNow() - capturedAt < compositionResultTtl) {
+      setEdgeTones(last => sampleEdgeTones(image, viewport.current, last, mirrored));
+    }
+  }, []);
+  return {brightness, update, onLayout, scanLines, showScan};
 }
 
 export function CompositionEdgeGuide({alignment, onLayout, scanLines, visible = false, top = 72, brightness, safeTop, onAligned}: {

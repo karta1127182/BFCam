@@ -7,7 +7,7 @@ type Point = {x: number; y: number};
 export const darkFaceAdvisory = '臉有點暗，可以面向光源。';
 
 export function compositionAdvisory({
-  face, projectedFace, landmarks, projectPose, fullBody, image,
+  face, projectedFace, landmarks, projectPose, fullBody, image, backgroundLocked,
 }: {
   face: Face;
   projectedFace: Face;
@@ -15,6 +15,7 @@ export function compositionAdvisory({
   projectPose: (point: Point) => Point;
   fullBody: boolean;
   image: GrayImage | null;
+  backgroundLocked?: boolean;
 }): string {
   if (fullBody && landmarks.some(point => point.confidence >= .75 &&
       ((point.name.endsWith('Ankle') && projectPose(point).y >= .975) ||
@@ -46,6 +47,7 @@ export function compositionAdvisory({
     }
   }
 
+  if (backgroundLocked) return '';
   const headCenterX = face.x + face.width / 2;
   if (extractDominantLines(image).some(({a, b}) => {
     const top = a.y < b.y ? a : b;

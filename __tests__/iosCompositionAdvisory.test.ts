@@ -27,6 +27,7 @@ test('suggests a small angle change for a strong line rising from behind the hea
   const width = 80;
   const height = 80;
   const pixels = Array.from({length: width * height}, (_, index) => index % width < 40 ? 60 : 210);
+  expect(compositionAdvisory({...base, backgroundLocked: true, image: {width, height, pixels}})).toBe('');
   expect(compositionAdvisory({...base, image: {width, height, pixels}}))
     .toBe('可以稍微換個角度，避開頭後的線條。');
 });

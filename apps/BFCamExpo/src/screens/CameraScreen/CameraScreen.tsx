@@ -5,7 +5,8 @@ import {createTrackingDisplay, waitingForPerson} from '../../utils/trackingDispl
 import {smartPoseRecommendationsEnabled, useSelectedSmartPoseMatch, useSmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {analysisNow, compositionAnalysisUnavailable, compositionResultTtl, createAnalysisGate, createGuidanceExpiry, debugCompositionAnalysis, liveAnalysisTimeout, sceneAnalysisTimeout} from '../../utils/compositionAnalysis';
 import {LightingGuide, LightingNotice, lightingSlot} from '../../components/Camera/LightingGuide';
-import {supportsLineAlignment} from '../../utils/compositionAlignment';
+import {backgroundFrame, faceInsideOutline, fitBackground, type BackgroundReference} from '../../utils/backgroundReference';
+import {BackgroundReferenceLayer} from '../../components/BackgroundReferenceLayer';
 import {alignmentFromFramingHint} from '../../utils/compositionAlignment';
 import {CompositionEdgeGuide, useCompositionEdgeGuide} from '../../components/CompositionEdgeGuide/CompositionEdgeGuide';
 import {bottomAboveZoom} from '../../components/CameraControls/ZoomStrip';
@@ -408,9 +409,14 @@ export function CameraScreen() {
    * 不直接用 guideVisible / silhouetteVisible 判斷，
    * 因為使用者也可能手動使用構圖或輪廓。
    */
+  const [background, setBackground] = useState<BackgroundReference | null>(null);
+  const [insideOutline, setInsideOutline] = useState(false);
   const [smartCompositionActive, setSmartCompositionActive] =
     useState(false);
   const [smartHint, setSmartHint] = useState('');
+  useEffect(() => {
+    if (!smartCompositionActive) setBackground(null);
+  }, [smartCompositionActive]);
   const [smartStep, setSmartStep] = useState<'scene' | 'composition' | 'pose' | 'tracking'>('scene');
   const [smartGuideOnly, setSmartGuideOnly] = useState(false);
   const [smartPersonCount, setSmartPersonCount] = useState(0);
@@ -753,15 +759,14 @@ export function CameraScreen() {
   const [advisory, setAdvisory] = useState('');
   const edgeGuideVisible = smartCompositionActive && smartStep !== 'scene' && !videoMode && !remote &&
       appActive && !pendingPhotoPath && !libraryVisible && !onboardingVisible;
-  const lineGuideActive = edgeGuideVisible && supportsLineAlignment(scoringTemplateIndex);
   const onLineAligned = useCallback(() => {
     void editorRuntime?.alignmentFeedback?.().catch(() => undefined);
   }, []);
-  const lineGuide = useCompositionEdgeGuide(lineGuideActive, scoringTemplateIndex);
+  const lineGuide = useCompositionEdgeGuide();
   const showEdgeGuide = edgeGuideVisible && (countdown === 0 || autoCountdown.current);
   const faceAlignment = smartStep === 'tracking' && smartGuideOnly ? null : alignmentFromFramingHint(trackingScore?.hint);
   const edgeAlignment = autoCountdown.current && countdown > 0 && smartReady ? {direction: 'aligned' as const, strength: 0}
-    : faceAlignment ?? lineGuide.alignment;
+    : faceAlignment;
   const updateLineGuide = lineGuide.update;
   const showLineScan = lineGuide.showScan;
   const trackingGuidance = useMemo(() => createGuidanceExpiry(() => {
@@ -970,7 +975,7 @@ export function CameraScreen() {
             const faceFrame = faces.value;
             const normalized = normalizeFaceBounds(faceFrame.faces.map(face => face.bounds), faceFrame.width, faceFrame.height);
             shareFaces(uri, faceFrame);
-            publishScore(scoreFaceComposition(normalized, orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored)), capturedAt);
+            publishScore(scoreFaceComposition(normalized, fitBackground(orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored), background)), capturedAt);
           }
           return;
         }
@@ -989,7 +994,7 @@ export function CameraScreen() {
           const faces = normalizeFaceBounds(result.faces.map(face => face.bounds), result.width, result.height);
           filmScene.current.people = faces.length;
           shareFaces(uri, result);
-          publishScore(scoreFaceComposition(faces, orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored)), capturedAt);
+          publishScore(scoreFaceComposition(faces, fitBackground(orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored), background)), capturedAt);
           return;
         }
 
@@ -1009,9 +1014,10 @@ export function CameraScreen() {
           const target = group && outline
             ? groupFaceTarget(group, outline, projectedFaces.length, firstFace && firstFace.x + firstFace.width / 2)
             : reference && outline ? outlineFaceTarget(reference, outline) : undefined;
-          const score = scoreFaceComposition(projectedFaces, orientComposition(compositionTemplates[templateIndex], compositionMirrored), target, previousFramingHint);
+          const score = scoreFaceComposition(projectedFaces, fitBackground(orientComposition(compositionTemplates[templateIndex], compositionMirrored), background), target, previousFramingHint);
           previousFramingHint = score?.hint ?? '';
           publishScore(score, capturedAt);
+          if (silhouetteVisible && faceInsideOutline(projectedFaces, outline)) setInsideOutline(true);
           const multiplePeople = !isIOS && groupedAutoCapturePose;
           const matched = autoCaptureSupported && silhouetteLocked && silhouetteVisible &&
             compositionMeetsAutoCapture(score?.total, projectedFaces.length, multiplePeople, autoCaptureMinimum);
@@ -1070,6 +1076,7 @@ export function CameraScreen() {
             if (normalizedFaces.length === 1 && firstFace && silhouetteLocked) {
               try {
                 next = compositionAdvisory({
+                  backgroundLocked: Boolean(background),
                   face: normalizedFaces[0],
                   projectedFace: firstFace,
                   landmarks: frame?.pose?.landmarks ?? [],
@@ -1102,17 +1109,21 @@ export function CameraScreen() {
         const poseFrame = poseResult.status === 'fulfilled' ? poseResult.value : null;
         const cameraGravityZ = gravityResult.status === 'fulfilled' ? gravityResult.value : null;
         const frame = lineResult.status === 'fulfilled' ? lineResult.value : null;
-        showLineScan(frame);
         const pose = poseFrame?.pose ?? null;
         if (!faces && !pose && scene.capability === 'failed') throw new Error('Scene analysis unavailable');
         const subject = resolveSmartSubject(Boolean(faces?.faces.length), Boolean(pose), scene);
         const people = subject === 'person' ? Math.max(1, faces?.faces.length ?? 0) : 0;
         filmScene.current = {people, labels: scene.labels ?? []};
         observeFilm(frame, capturedAt);
+        const sampleFaces = faces ? normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height) : [];
+        const backgroundImage = backgroundFrame(frame, sampleFaces, pose, scene.objects ?? []);
+        const jpeg = await new File(toFileUri(uri)).base64().catch(() => null);
+        if (!job.canPublish()) return;
+        const referenceFrame = {uri: jpeg ? 'data:image/jpeg;base64,' + jpeg : null, fits: showLineScan(backgroundImage)};
         const suggested = buildSubjectRecommendations({
           faces: faces?.faces.map(face => face.bounds) ?? [],
           width: faces?.width ?? scene.imageWidth ?? poseFrame?.width ?? 0, height: faces?.height ?? scene.imageHeight ?? poseFrame?.height ?? 0,
-          pose, labels: scene?.labels ?? [], objects: scene?.objects ?? [], mirrored: false, geometryImage: frame,
+          pose, labels: scene?.labels ?? [], objects: scene?.objects ?? [], mirrored: false, geometryImage: backgroundImage,
           cameraGravityZ: position === 'front' && cameraGravityZ != null ? -cameraGravityZ : cameraGravityZ,
           faceAngles: faces?.faces.length === 1 ? {yaw: faces.faces[0].yawAngle} : undefined,
         });
@@ -1124,16 +1135,15 @@ export function CameraScreen() {
         };
         setSmartPersonCount(people);
         setDetectedFaces([]);
-        const initialFaces = isIOS && faces && fresh()
-          ? normalizeFaceBounds(faces.faces.map(face => face.bounds), faces.width, faces.height)
-          : [];
-        const initialTemplate = orientComposition(compositionTemplates[suggested[0]?.templateIndex ?? defaultIndex], suggested[0]?.mirrorComposition);
+        const initialFaces = isIOS && fresh() ? sampleFaces : [];
+        const initialTemplate = fitBackground(orientComposition(compositionTemplates[suggested[0]?.templateIndex ?? defaultIndex], suggested[0]?.mirrorComposition), referenceFrame);
         setTrackingScore(scoreFaceComposition(initialFaces, initialTemplate));
         const edges = frame ? traceObjectEdges(frame, scene?.objects ?? []) : [];
         setSubjectGeometry(frame && edges.length ? {width: frame.width, height: frame.height, edges, pose: null} : null);
         setFoodObjects(subject === 'food' ? foodSceneObjects(scene?.objects ?? []) : []);
         setRecommendations(suggested.length ? suggested : [fallback]);
         setSmartStep('composition');
+        setBackground(referenceFrame);
         setSmartHint('');
       } catch {
         failed = true;
@@ -1168,7 +1178,7 @@ export function CameraScreen() {
   }, [videoMode, isIOS, smartCompositionActive, smartStep, smartPose, autoCaptureSupported, autoCaptureMinimum, groupedAutoCapturePose, silhouetteLocked, silhouetteVisible, templateIndex, compositionMirrored, scoringTemplateIndex, scoringMirrored, autoCaptureEnabled, appActive, cameraReady,
     pendingPhotoPath, position, selectedLens, cameraSession, flashEnabled, libraryVisible, onboardingVisible,
     analysisRevision, zoomCapabilities.previewFrames, zoomLevel, landscape, window.width, window.height, photoDockHeight,
-    edgeGuideVisible, updateLineGuide, showLineScan, observeFilm, filmScene, clearCountdown, trackingGuidance, localCamera,
+    background, edgeGuideVisible, updateLineGuide, showLineScan, observeFilm, filmScene, clearCountdown, trackingGuidance, localCamera,
     sampleRecommendationPose, observeRecommendationPose, pauseRecommendationPose, smartPoseFitActive,
     observeSelectedSmartPose, clearSelectedSmartPoseMatch]);
   useEffect(()=>{
@@ -1280,8 +1290,9 @@ export function CameraScreen() {
     };
   }, [appActive, pendingPhotoPath, libraryVisible, onboardingVisible, position, selectedLens, cameraSession, clearCountdown]);
 
-  const baseTemplate = useMemo(() => orientComposition(compositionTemplates[templateIndex], compositionMirrored),
-    [templateIndex, compositionMirrored]);
+  const baseTemplate = useMemo(() => fitBackground(
+    orientComposition(compositionTemplates[templateIndex], compositionMirrored), smartCompositionActive ? background : null,
+  ), [templateIndex, compositionMirrored, smartCompositionActive, background]);
 
   const selectedPose =
     poseCatalog.find(item => item.id === pose) ??
@@ -1483,6 +1494,8 @@ export function CameraScreen() {
     if (!premium.requireAccess()) return;
     if (landscapePhoto) setLandscapeToolsVisible(true);
     setFoodComposition(null);
+    setInsideOutline(false);
+    setBackground(null);
     setSmartGuideOnly(false);
     setSmartStep('scene');
     setSmartPersonCount(0);
@@ -1538,6 +1551,7 @@ export function CameraScreen() {
       setDetectedFaces([]); setTrackingScore(null);
       setSubjectGeometry(null);
       setSmartStep('tracking');
+      setSilhouetteLocked(true);
     }
     setPose(value);
     setFoodComposition(null);
@@ -1929,7 +1943,11 @@ export function CameraScreen() {
     <CameraControlLabel text="閃光燈" visible={remote ? !!remote.camera?.flash : flashEnabled} width={42} stacked />
   </Pressable>;
   const portraitPhoto = isIOS && !landscapePhoto && !videoMode;
-  const photoGuidesVisible = guideVisible && (!smartCompositionActive || smartStep === 'pose' || smartStep === 'tracking');
+  const previewTemplate = smartCompositionActive && scoringRecommendation
+    ? fitBackground(orientComposition(compositionTemplates[scoringTemplateIndex], scoringMirrored), background)
+    : template;
+  const photoGuidesVisible = smartCompositionActive && smartStep === 'composition'
+    ? Boolean(scoringRecommendation) : guideVisible && (!smartCompositionActive || smartStep !== 'scene');
   const remoteOutlineLocked = remote ? !remote.adjusting : silhouetteLocked;
   const portraitAdjustingOutline = portraitPhoto && (remote ? remote.adjusting : !silhouetteLocked && silhouetteVisible);
   const remoteOutlineDisabled = remote ? !remote.ready || remote.busy : outlineControlDisabled;
@@ -2033,7 +2051,7 @@ export function CameraScreen() {
           setFlashEnabled(false);
         };
   const applySmartRecommendation = (recommendation: CompositionRecommendation) => {
-          const choice = orientComposition(compositionTemplates[recommendation.templateIndex], recommendation.mirrorComposition);
+          const choice = fitBackground(orientComposition(compositionTemplates[recommendation.templateIndex], recommendation.mirrorComposition), background);
           if (!choice) return;
           setSelectedSmartPose(null);
           setTemplateIndex(recommendation.templateIndex);
@@ -2156,6 +2174,8 @@ export function CameraScreen() {
           />
         </View>
 
+        {!videoMode && smartCompositionActive && background?.uri &&
+          <BackgroundReferenceLayer uri={background.uri} mirrored={false} inside={insideOutline} />}
         {lightSlot && lightingUnavailableVisible && <LightingNotice state="unavailable" onVisibilityChange={setLightingVisible} {...lightSlot} />}
         {lightSlot && isIOS && lightingEnabled && !premium.plansVisible && !libraryVisible && !onboardingVisible && <LightingGuide
             key={`${position}-${cameraSession}-${selectedLens}-${landscape}-${flashEnabled}-${meteringRevision}-${Math.round(Math.log2(zoomLevel)*3)}`}
@@ -2185,7 +2205,7 @@ export function CameraScreen() {
         />
         <CompositionOverlay
           foodComposition={videoMode || smartCompositionActive || !foodComposition ? null : {...foodComposition, angle: foodComposition.angle === 'auto' ? foodAngle ?? 'overhead' : foodComposition.angle}}
-          template={videoMode ? compositionTemplates[0] : template}
+          template={videoMode ? compositionTemplates[0] : previewTemplate}
           showScore={viewfinderChromeVisible && !videoMode && !smartCompositionActive}
           guidesVisible={videoMode ? videoGuides : photoGuidesVisible}
           silhouetteVisible={!videoMode && silhouetteVisible && (!silhouetteLocked || !(smartCompositionActive && smartGuideOnly))}
@@ -2204,7 +2224,7 @@ export function CameraScreen() {
           }
           mirrored={false}
           cameraZoom={zoom}
-          followZoom={followZoom}
+          followZoom={followZoom && !smartCompositionActive}
         />
         {viewfinderChromeVisible && foodObjects.map((box,index)=><View pointerEvents="none" key={index} style={{position:'absolute',left:`${box.x*100}%`,top:`${box.y*100}%`,width:`${box.width*100}%`,height:`${box.height*100}%`,borderColor:'rgba(255,240,207,.75)',borderWidth:1,borderRadius:12}} />)}
         </>}
@@ -2576,7 +2596,7 @@ export function CameraScreen() {
     <RemoteCamera
       scannerAction={remoteScanner} viewing={!!remote}
       active={isIOS}
-      guides={photoGuidesVisible ? template.guides : []}
+      guides={photoGuidesVisible ? previewTemplate.guides : []}
       readOutline={readRemoteOutline}
       cameraState={{
         edge: showEdgeGuide && !remoteCapturePaused ? {alignment: edgeAlignment ?? null, brightness: lineGuide.brightness} : undefined,

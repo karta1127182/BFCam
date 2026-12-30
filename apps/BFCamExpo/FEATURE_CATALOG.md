@@ -33,6 +33,7 @@
 | CMP-013 | 主體追蹤與穩定提示 | [liveComposition.ts](src/utils/liveComposition.ts)、[trackingDisplay.ts](src/utils/trackingDisplay.ts) | 錄影以預覽快照維持主要人臉與提示。iOS 選擇構圖、選姿勢及追蹤時，本機分數與構圖邊框可沿用最近一次有效人臉結果，最久至擷取後 1.5 秒。自動快門仍使用 500ms 有效期。 |
 | CMP-014 | 構圖推薦姿勢 | [poseSuggestions.ts](src/templates/poseSuggestions.ts) | 提供模板推薦與其他可選單人／多人姿勢；姿勢卡標示自動快門支援；選定姿勢後關閉提示面板，取景顯示構圖分數、提示與參考輪廓。  [推薦卡防閃](../../docs/smart-pose-p1.md)由 `src/hooks/useSmartPoseGuide.ts` 控制。  雙平台[固定智慧姿勢輪廓](../../docs/smart-pose-p1.md)，沿用構圖中心，過寬時等比縮小。相關 CMP-013、OVL-001～002。 |
 | CMP-015 | 場景快速搭配 | [guidedCapture.ts](src/scenarios/guidedCapture.ts) | 靠牆、樓梯、咖啡廳可一次套用模板與姿勢，重開 App 後保留搭配與位置。 |
+| CMP-016 | 智慧構圖背景參考與鎖定 | [backgroundReference.ts](src/utils/backgroundReference.ts)／[BackgroundReferenceLayer.tsx](src/components/BackgroundReferenceLayer.tsx) | 取樣影格以 70% 透明度顯示，分析背景線條時排除估計的人物區域。構圖鎖定後以人物對齊，人臉中心進入姿勢外框時淡出參考圖。雙平台驗收紀錄見[主功能文件](../../FEATURE_CATALOG.md)。 |
 | OVL-001 | 輪廓調整入口與鎖定 | [OutlineRail.tsx](src/components/CameraControls/OutlineRail.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
 | OVL-003 | 輪廓旋轉與重設 | [CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
