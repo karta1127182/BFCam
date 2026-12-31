@@ -1,3 +1,4 @@
+import {rangeZoomAction} from '../../silhouettes/poseZoom';
 import {useZoomComposition} from '../../hooks/useZoomComposition';
 import type {LineComposition} from '../../utils/geometryComposition';
 import type {ShotRange} from '../../templates/poseSuggestions';
@@ -2225,6 +2226,14 @@ export function CameraScreen() {
           if (isIOS && smartCompositionActive) restartSmartTracking();
           setZoom(value);
         };
+  const changeShotRange = (range: ShotRange) => {
+    if (remote || captureLock.current || !cameraReady || !readyRef.current) return;
+    setShotRange(range);
+    const action = rangeZoomAction(range, zoomOptions, zoomDisplayFactor, !!toggleUltraWide, ultraWideActive);
+    if (action?.kind === 'openWide') toggleUltraWide?.();
+    if (action?.kind === 'resetWide') setZoom(initialZoom);
+    if (action?.kind === 'zoom') changePhotoZoom(action.value);
+  };
   const flipPhotoCamera = () => {
           if (captureLock.current) {
             return;
@@ -2343,7 +2352,7 @@ export function CameraScreen() {
     poseDistanceAlignment(poseCue, smartCompositionActive);
   const samplePausedPreview = async () => null;
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
-    <PoseZoomProvider onRange={smartCompositionActive && !remote ? setShotRange : undefined} range={smartCompositionActive && !remote ? shotRange : 'auto'} templateId={remote ? remote.camera?.template : baseTemplate.id}
+    <PoseZoomProvider onRange={smartCompositionActive && !remote ? changeShotRange : undefined} range={smartCompositionActive && !remote ? shotRange : 'auto'} templateId={remote ? remote.camera?.template : baseTemplate.id}
       options={remoteOverrides?.zoomOptions ?? zoomOptions}
       factor={remoteOverrides?.zoomDisplayFactor ?? zoomDisplayFactor} remote={!!remoteOverrides}
       ultraWide={!!(remoteOverrides ? remoteOverrides.onToggleUltraWide : toggleUltraWide)}>
@@ -2534,7 +2543,7 @@ export function CameraScreen() {
         })}
         {...(showFilms ? {bottom: filmBottom + filmRowSpace} : {})}
         range={shotRange}
-        onRange={setShotRange}
+        onRange={changeShotRange}
         smartPoseGuide={smartPoseRecommendationsEnabled && zoomCapabilities.previewFrames ? smartPoseGuide : undefined}
         onSelectSmartPose={(poseId, mirror) => {
           selectPose(poseId);

@@ -1,3 +1,4 @@
+import {rangeZoomAction} from '../../silhouettes/poseZoom';
 import {useZoomComposition} from '../../hooks/useZoomComposition';
 import type {LineComposition} from '../../utils/geometryComposition';
 import type {ShotRange} from '../../templates/poseSuggestions';
@@ -954,9 +955,11 @@ export function CameraScreen() {
     setCompositionMirrored(Boolean(best.mirrorComposition));
     setSilhouetteResetKey(key => key + 1);
     setSilhouetteRotationOffset(0);
-    setRecommendations(items => items.length ? fits.map(fit => ({
+    const choices = fits.map(fit => ({
       ...fit, pose: compositionTemplates[fit.templateIndex].silhouette.variant, showSilhouette: false,
-    })) : items);
+    }));
+    if (priorChoices.current.length) priorChoices.current = choices;
+    setRecommendations(items => items.length ? choices : items);
   }, []);
   const {reference: guideReference, observe: observeZoom, remember: rememberFits, keepTemplate} = useZoomComposition(
     smartCompositionActive && !isDetecting, framingLens, cameraReady && appActive && !pinching && !videoMode && !remote,
@@ -2233,7 +2236,7 @@ export function CameraScreen() {
     choosingPose);
   const videoAspect = window.width > window.height ? 16 / 9 : 9 / 16;
   const videoPreviewWidth = Math.max(1, Math.min(viewfinderSize.width - 2, (viewfinderSize.height - 2) * videoAspect));
-  const showPoseCoaching = !guideOnly && !previewTemplate && !selectedGuidedScene && silhouetteVisible && !foodComposition && selectedPose.category === '人物';
+  const showPoseCoaching = !choosingPose && !guideOnly && !previewTemplate && !selectedGuidedScene && silhouetteVisible && !foodComposition && selectedPose.category === '人物';
   const toggleUltraWide = position === 'back' && separateUltraWide && separateUltraWide.id !== preferredDevice?.id && (useSeparateUltraWide || minimumZoom * zoomDisplayFactor >= .9) ? () => {
           if (captureLock.current || !readyRef.current) return;
           markStopped(); setFlashEnabled(false); setCameraError('');
@@ -2250,6 +2253,23 @@ export function CameraScreen() {
     setUseSeparateUltraWide(false);
     setUseSeparateTelephoto(value => !value);
   } : undefined;
+  const changePhotoZoom = (value: number) => {
+    if (useSeparateUltraWide && toggleUltraWide) {
+      if (captureLock.current || !readyRef.current) return;
+      requestedMainZoom.current = value * zoomDisplayFactor;
+      toggleUltraWide();
+    } else {
+      setZoom(value);
+    }
+  };
+  const changeShotRange = (range: ShotRange) => {
+    if (remote || captureLock.current || !cameraReady || !readyRef.current) return;
+    setShotRange(range);
+    const action = rangeZoomAction(range, zoomOptions, zoomDisplayFactor, !!toggleUltraWide, useSeparateUltraWide);
+    if (action?.kind === 'openWide') toggleUltraWide?.();
+    if (action?.kind === 'resetWide') setZoom(initialZoom);
+    if (action?.kind === 'zoom') changePhotoZoom(action.value);
+  };
   const applySmartRecommendation = (recommendation: CompositionRecommendation, localStep = false) => {
           keepTemplate();
           setSelectedSmartPose(null);
@@ -2370,7 +2390,7 @@ export function CameraScreen() {
     (landscapePhoto ? Math.max(insets.bottom, 12) : 0) + (showFilms ? filmRowSpace : 0),
   );
   const renderCamera = (remoteAction: React.ReactNode) => editor ?? (
-    <PoseZoomProvider onRange={smartCompositionActive && !remote ? setShotRange : undefined} range={smartCompositionActive && !remote ? shotRange : 'auto'} templateId={remote ? remote.camera?.template : baseTemplate.id}
+    <PoseZoomProvider onRange={smartCompositionActive && !remote ? changeShotRange : undefined} range={smartCompositionActive && !remote ? shotRange : 'auto'} templateId={remote ? remote.camera?.template : baseTemplate.id}
       options={remoteOverrides?.zoomOptions ?? zoomOptions}
       factor={remoteOverrides?.zoomDisplayFactor ?? zoomDisplayFactor} remote={!!remoteOverrides}
       ultraWide={!!(remoteOverrides ? remoteOverrides.onToggleUltraWide : toggleUltraWide)}>
@@ -2548,7 +2568,7 @@ export function CameraScreen() {
         analyzing={landscapePhoto && isDetecting}
         personCount={recommendedPosePersonCount}
         range={shotRange}
-        onRange={setShotRange}
+        onRange={changeShotRange}
         smartPoseGuide={smartPoseRecommendationsEnabled && Platform.OS === 'android' ? smartPoseGuide : undefined}
         onSelectSmartPose={(value, mirror) => {
           selectPose(value);
@@ -2582,7 +2602,7 @@ export function CameraScreen() {
         onApply={applySmartRecommendation}
         />}
 
-        {!needsConfirmation && !landscapePhoto && !showPoseCoaching && <SmartCompositionHint text={compositionHint}
+        {!previewTemplate && !choosingPose && !needsConfirmation && !landscapePhoto && !showPoseCoaching && <SmartCompositionHint text={compositionHint}
           bottom={filmBottom + (showFilms ? filmRowSpace : 0)} />}
         </>}
         </>}
@@ -2739,15 +2759,7 @@ export function CameraScreen() {
         zoomLevel={zoomLevel}
         zoomOptions={zoomOptions}
         zoomDisplayFactor={zoomDisplayFactor}
-        onZoom={value => {
-          if (useSeparateUltraWide && toggleUltraWide) {
-            if (captureLock.current || !readyRef.current) return;
-            requestedMainZoom.current = value * zoomDisplayFactor;
-            toggleUltraWide();
-          } else {
-            setZoom(value);
-          }
-        }}
+        onZoom={changePhotoZoom}
         ultraWideActive={position === 'back' && useSeparateUltraWide}
         onToggleUltraWide={toggleUltraWide}
         template={template}

@@ -17,10 +17,13 @@ export function LibraryPicker({visible, onClose, onPick}: {
   const [problem, setProblem] = useState<'permission' | 'load' | null>(null);
   const [cursor, setCursor] = useState<string>();
   const loading = useRef(false);
+  const request = useRef(0);
+  const importing = useRef(false);
 
   async function load(reset: boolean) {
     if (loading.current || (!reset && !cursor)) return;
     loading.current = true;
+    const ticket = ++request.current;
     setBusy('loading');
     setProblem(null);
     if (reset) {
@@ -29,6 +32,7 @@ export function LibraryPicker({visible, onClose, onPick}: {
     }
     try {
       const permission = await Library.requestPermissionsAsync(false, ['photo']);
+      if (ticket !== request.current) return;
       if (!permission.granted) {
         setProblem('permission');
         return;
@@ -39,6 +43,7 @@ export function LibraryPicker({visible, onClose, onPick}: {
         mediaType: Library.MediaType.photo,
         sortBy: [Library.SortBy.creationTime],
       });
+      if (ticket !== request.current) return;
       setAssets(previous => {
         const retained = reset ? [] : previous;
         const seen = new Set(retained.map(asset => asset.id));
@@ -51,16 +56,19 @@ export function LibraryPicker({visible, onClose, onPick}: {
       });
       setCursor(page.hasNextPage ? page.endCursor : undefined);
     } catch {
-      setProblem('load');
+      if (ticket === request.current) setProblem('load');
     } finally {
-      loading.current = false;
-      setBusy(null);
+      if (ticket === request.current) {
+        loading.current = false;
+        setBusy(null);
+      }
     }
   }
 
   async function pick(item: Library.Asset) {
     if (loading.current) return;
     loading.current = true;
+    importing.current = true;
     setBusy('importing');
     try {
       const info = await Library.getAssetInfoAsync(item, {shouldDownloadFromNetwork: true});
@@ -69,13 +77,21 @@ export function LibraryPicker({visible, onClose, onPick}: {
     } catch (error) {
       Alert.alert('無法匯入', error instanceof Error ? error.message : String(error));
     } finally {
+      importing.current = false;
       loading.current = false;
       setBusy(null);
     }
   }
 
   function close() {
-    if (!loading.current) onClose();
+    if (importing.current) return;
+    request.current++;
+    loading.current = false;
+    setBusy(null);
+    setAssets([]);
+    setCursor(undefined);
+    setProblem(null);
+    onClose();
   }
 
   const openSettings = () => {
@@ -88,11 +104,15 @@ export function LibraryPicker({visible, onClose, onPick}: {
       <SafeAreaView style={styles.library}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>選擇照片</Text>
-          <Pressable accessibilityRole="button" disabled={Boolean(busy)} onPress={close}
-            style={[styles.button, busy && styles.disabled]}>
+          <Pressable accessibilityRole="button" disabled={busy === 'importing'} onPress={close}
+            style={[styles.button, busy === 'importing' && styles.disabled]}>
             <Text style={styles.action}>返回相機</Text>
           </Pressable>
         </View>
+        {busy === 'importing' && <View style={styles.importing}>
+          <ActivityIndicator color={colors.primary} />
+          <Text accessibilityLiveRegion="polite" style={styles.body}>正在匯入照片…</Text>
+        </View>}
         <FlatList data={assets} numColumns={3} keyExtractor={item => item.id}
           contentContainerStyle={styles.gallery}
           ListEmptyComponent={!busy && !problem
@@ -106,10 +126,10 @@ export function LibraryPicker({visible, onClose, onPick}: {
               </Pressable>
             </View> : undefined}
           ListFooterComponent={<View style={styles.footer}>
-            {busy ? <>
+            {busy === 'importing' ? null : busy ? <>
               <ActivityIndicator color={colors.primary} />
               <Text accessibilityLiveRegion="polite" style={styles.body}>
-                {busy === 'importing' ? '正在匯入照片…' : '正在讀取照片'}
+                正在讀取照片
               </Text>
             </> : problem ? <>
               <Text accessibilityLiveRegion="polite" style={styles.body}>
@@ -180,6 +200,7 @@ export function QuickStart({visible, onClose}: {visible: boolean; onClose: () =>
 
 const styles = StyleSheet.create({
   library: {flex: 1, backgroundColor: colors.background},
+  importing: {flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 12, gap: 10},
   header: {minHeight: 60, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong},
   title: {flexShrink: 1, color: colors.text, fontSize: 22, fontWeight: '700'},
   body: {color: colors.textSecondary, fontSize: 15},

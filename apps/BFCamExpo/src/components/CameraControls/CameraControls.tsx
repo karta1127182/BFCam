@@ -313,9 +313,11 @@ export function CameraControls(
   const collectionIds = silhouetteCategory === '收藏' ? favoritePoseIds
     : silhouetteCategory === '最近' ? recentPoseIds : undefined;
   const {range = 'auto', onRange} = useShotRange();
-  const visibleSilhouettes = useMemo(() => panel === 'pose'
-    ? browsePoses(silhouetteCategory, poseGroup, poseScene, collectionIds).filter(item => item.category !== '人物' || matchesRange(item, range))
-    : [], [range, panel, silhouetteCategory, poseGroup, poseScene, collectionIds]);
+  const unfilteredPoses = useMemo(() => panel === 'pose'
+    ? browsePoses(silhouetteCategory, poseGroup, poseScene, collectionIds)
+    : [], [panel, silhouetteCategory, poseGroup, poseScene, collectionIds]);
+  const visibleSilhouettes = useMemo(() => unfilteredPoses.filter(item =>
+    item.category !== '人物' || matchesRange(item, range)), [unfilteredPoses, range]);
 
   const groups = hasPoseGroups(silhouetteCategory)
     ? silhouettePoseGroups[silhouetteCategory] : [];
@@ -781,8 +783,9 @@ export function CameraControls(
               onBack={backInPoseCatalog} onReset={resetPoseCatalog} />
             {silhouetteCategory === '美食' && <FoodCompositionPicker value={props.foodComposition} detectedAngle={props.detectedFoodAngle} onChange={props.onFoodComposition} />}
             {silhouetteCategory !== '美食' && <PoseCatalogList
-              key={`${silhouetteCategory}:${poseGroup ?? 'all'}:${poseScene ?? 'all'}`}
+              key={`${range}:${silhouetteCategory}:${poseGroup ?? 'all'}:${poseScene ?? 'all'}`}
               artworkHeight={poseLayout.artworkHeight} onBrowse={resetPoseCatalog}
+              onClearRange={onRange && unfilteredPoses.length && !visibleSilhouettes.length ? () => onRange('auto') : undefined}
               poses={visibleSilhouettes} category={silhouetteCategory} compact={!!landscapePhoto}
               selected={props.template.silhouette.variant} favorites={favoritePoseIds} onSelect={choosePose} />}
           </View>

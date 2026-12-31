@@ -1,4 +1,4 @@
-import {PoseZoom, PoseZoomProvider} from '../src/components/CameraControls/PoseZoom';
+import {RangePicker, PoseZoom, PoseZoomProvider} from '../src/components/CameraControls/PoseZoom';
 import {compositionTemplates} from '../src/templates';
 import {compositionTemplates as iosTemplates} from '../apps/BFCamExpo/src/templates';
 import React from 'react';
@@ -7,9 +7,9 @@ import {Pressable} from '../src/i18n/components';
 import {ZoomStrip} from '../src/components/CameraControls/ZoomStrip';
 import {selectablePoseCatalog} from '../src/silhouettes/catalog';
 import {matchesRange} from '../src/templates/poseSuggestions';
-import {poseRange, poseZoom, rangeZoom, visibleZoomOptions} from '../src/silhouettes/poseZoom';
+import {poseRange, poseZoom, rangeZoom, rangeZoomAction, visibleZoomOptions} from '../src/silhouettes/poseZoom';
 import {selectablePoseCatalog as iosCatalog} from '../apps/BFCamExpo/src/silhouettes/catalog';
-import {poseZoom as iosZoom} from '../apps/BFCamExpo/src/silhouettes/poseZoom';
+import {poseZoom as iosZoom, rangeZoomAction as iosAction} from '../apps/BFCamExpo/src/silhouettes/poseZoom';
 
 test('each Android and iOS pose has a matching zoom recommendation', () => {
   const ids = selectablePoseCatalog.map(item => item.id);
@@ -119,4 +119,36 @@ test('each person belongs to exactly one lens group across every composition', (
   expect(poseZoom('ref-back-walk')).toBe(.5);
   expect(poseZoom('full-body')).toBe(1);
   for (const id of ['headshot', 'bust', 'half-body']) expect(poseZoom(id)).toBe(2);
+});
+
+test('wide framing explains missing ultra-wide only while unavailable', async () => {
+  const render = (ultraWide: boolean) => <PoseZoomProvider options={[1, 2]} factor={1} ultraWide={ultraWide} remote={false}>
+    <RangePicker value="wide" onChange={jest.fn()} />
+  </PoseZoomProvider>;
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(render(false));});
+  expect(JSON.stringify(tree.toJSON())).toContain('此鏡頭沒有 0.5×');
+  await act(async () => tree.update(render(true)));
+  expect(JSON.stringify(tree.toJSON())).not.toContain('此鏡頭沒有');
+  await act(async () => tree.unmount());
+});
+
+describe.each([['Android', rangeZoomAction], ['iPhone', iosAction]] as const)('%s framing taps', (_, resolve) => {
+  test('auto keeps a manual zoom and unsupported wide uses the widest preset', () => {
+    expect(resolve('auto', [1, 2], 1, false, false)).toBeNull();
+    expect(resolve('wide', [1, 2], 1, false, false)).toEqual({kind: 'zoom', value: 1});
+    expect(resolve('wide', [.6, 1, 2], 1, false, false)).toEqual({kind: 'zoom', value: .6});
+    expect(resolve('half', [1], 1, false, false)).toEqual({kind: 'zoom', value: 1});
+  });
+  test('a separate wide lens can be entered, reset and left for the main camera', () => {
+    expect(resolve('wide', [1, 2], 1, true, false)).toEqual({kind: 'openWide'});
+    expect(resolve('wide', [1, 2, 4], .5, true, true)).toEqual({kind: 'resetWide'});
+    expect(resolve('full', [1, 2, 4], .5, true, true)).toEqual({kind: 'zoom', value: 2});
+    expect(resolve('half', [1, 2, 4], .5, true, true)).toEqual({kind: 'zoom', value: 4});
+  });
+  test('converts displayed presets into native zoom units', () => {
+    for (const [range, value] of [['wide', 1], ['full', 2], ['half', 4]] as const) {
+      expect(resolve(range, [1, 2, 4], .5, false, false)).toEqual({kind: 'zoom', value});
+    }
+  });
 });

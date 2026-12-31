@@ -37,12 +37,12 @@ export function RecommendationPanel({actions, range = 'auto', onRange, filmInset
   return <View pointerEvents="box-none" style={[styles.overlay, landscapeFrame, {bottom: (landscapeFrame?.bottom ?? 68) + filmInset}]}>
     <ScrollView style={[styles.panel, landscapeFrame && styles.landscapePanel]} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <View>
+        <View style={styles.heading}>
           <Text style={styles.eyebrow}>智慧構圖推薦</Text>
           {step ? <Text style={styles.title}>{step === 'scene' ? '智慧構圖分析' : step === 'pose' ? (actions ? '2 · 姿勢選填' : '選擇姿勢') : '選擇構圖'}</Text> : landscapeFrame ? <Text style={styles.title}>{analyzing ? '偵測中…' : showPoses ? '選擇姿勢' : '選擇構圖'}</Text>
             : recommendations.length > 0 && <Text style={styles.title}>最佳構圖已自動套用</Text>}
         </View>
-        {step === 'pose' && onBack && <Pressable accessibilityRole="button" accessibilityLabel="上一步" onPress={onBack}>
+        {step === 'pose' && onBack && <Pressable accessibilityRole="button" accessibilityLabel="上一步" style={styles.skip} onPress={onBack}>
           <Text style={styles.apply}>上一步</Text>
         </Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel="關閉構圖推薦" onPress={onDismiss} style={styles.close}>
@@ -93,7 +93,8 @@ const styles = StyleSheet.create({
   content: {padding: 16},
   header: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10},
   eyebrow: {...typography.eyebrow, color: colors.primary}, title: {...typography.title, color: colors.text, marginTop: 3},
-  close: {width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card}, closeText: {color: colors.text, fontSize: 23, lineHeight: 26},
+  heading: {flex: 1},
+  close: {width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card}, closeText: {color: colors.text, fontSize: 23, lineHeight: 26},
   option: {minHeight: 70, flexDirection: 'row', alignItems: 'center', padding: 11, marginTop: 8, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card},
   best: {borderColor: colors.primary, backgroundColor: colors.primaryMuted}, rank: {width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary}, rankText: {color: '#211A0F', fontWeight: '900'},
   copy: {flex: 1, marginHorizontal: 11}, optionTitle: {color: colors.text, fontSize: 14, fontWeight: '700'}, reason: {color: colors.textSecondary, fontSize: 11, marginTop: 3, lineHeight: 15}, apply: {color: colors.primarySoft, fontSize: 12, fontWeight: '800'},

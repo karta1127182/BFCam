@@ -1,4 +1,8 @@
 {
+  "顯示所有取景範圍": ["Show all framing options", "すべての画角を表示", "모든 구도 보기"],
+  "此取景範圍沒有符合的姿勢。": ["No poses match this framing.", "この画角に合うポーズはありません。", "이 구도에 맞는 포즈가 없어요."],
+  "此鏡頭沒有建議倍率，請依取景框調整距離。": ["Suggested zoom unavailable. Adjust your distance using the preview.", "推奨倍率が使えません。画面を見ながら距離を調整してください。", "추천 배율을 사용할 수 없어요. 화면을 보며 거리를 조절하세요."],
+  "此鏡頭沒有 0.5×，可退後一些保留更多背景。": ["0.5× is unavailable. Step back to include more background.", "0.5倍は使えません。少し下がると背景が広く入ります。", "0.5배를 사용할 수 없어요. 뒤로 물러나 배경을 더 담아 보세요."],
   "半身特寫": ["Half & close-up", "半身・顔", "반신·클로즈업"],
   "人景各半": ["Balanced full body", "全身と背景", "균형 전신"],
   "大景全身": ["Wide full body", "全身＋風景", "배경 중심 전신"],

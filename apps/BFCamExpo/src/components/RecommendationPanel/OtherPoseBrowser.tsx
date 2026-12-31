@@ -18,11 +18,13 @@ export function OtherPoseBrowser({onSelect, range = 'auto'}: {
 }) {
   const [group, setGroup] = useState<SilhouettePoseGroup | null>(null);
   const [category, setCategory] = useState<typeof modes[number]>('單人');
-  const groups = category === '單人' ? singleGroups : silhouettePoseGroups[category];
+  const available = useMemo(() => people.filter(item => matchesRange(item, range) && (category === '單人'
+    ? !matchesSilhouetteCategory(item, '多人') : matchesSilhouetteCategory(item, category))), [category, range]);
+  const hasChoices = (value: SilhouettePoseGroup) => available.some(item => matchesSilhouettePoseGroup(item, value));
+  const groups = (category === '單人' ? singleGroups : silhouettePoseGroups[category]).filter(hasChoices);
   const activeGroup = isAccessoryGroup(group) ? '配件' : group;
-  const choices = useMemo(() => people.filter(item => matchesRange(item, range) && (category === '單人'
-    ? !matchesSilhouetteCategory(item, '多人') : matchesSilhouetteCategory(item, category)) &&
-    (!group || matchesSilhouettePoseGroup(item, group))), [category, group, range]);
+  const choices = useMemo(() => group ? available.filter(item => matchesSilhouettePoseGroup(item, group)) : available,
+    [available, group]);
   return <View style={styles.browser}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
       {modes.map(mode => {
@@ -42,7 +44,7 @@ export function OtherPoseBrowser({onSelect, range = 'auto'}: {
       </Pressable>)}
     </ScrollView>
     {activeGroup === '配件' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-      {accessoryGroups.map(value => <Pressable key={value} accessibilityRole="button"
+      {accessoryGroups.filter(hasChoices).map(value => <Pressable key={value} accessibilityRole="button"
         accessibilityState={{selected: value === group}} onPress={() => setGroup(value)}
         style={[styles.chip, value === group && styles.selected]}>
         <Text style={styles.label}>{value}</Text>

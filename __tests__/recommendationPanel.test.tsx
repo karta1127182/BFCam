@@ -155,3 +155,17 @@ test('previews choices separately from committing guides or opening optional pos
   expect(props.onSelectPose).not.toHaveBeenCalled();
   await act(() => tree.unmount());
 });
+
+test.each(['wide', 'full', 'half'] as const)('only offers pose filters with results for %s', async range => {
+  let tree!: ReactTestRenderer;
+  await act(async () => {tree = create(<OtherPoseBrowser range={range} onSelect={jest.fn()} />);});
+  const tabs = () => tree.root.findAllByType(Pressable).filter(p => p.props.accessibilityState?.selected !== undefined);
+  for (const category of tabs().slice(0, 4)) {
+    await act(async () => category.props.onPress());
+    for (const tab of tabs().slice(4)) {
+      await act(async () => tab.props.onPress());
+      expect(tree.root.findByType(FlatList).props.data.length).toBeGreaterThan(0);
+    }
+  }
+  await act(async () => tree.unmount());
+});

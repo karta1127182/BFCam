@@ -14,6 +14,7 @@ type Props = {
   favorites: string[];
   compact: boolean;
   artworkHeight?: number;
+  onClearRange?: () => void;
   onBrowse?: () => void;
   onSelect: (id: SilhouetteCatalogItem['id']) => void;
 };
@@ -21,7 +22,7 @@ type Props = {
 const gap = 10;
 const inset = 14;
 
-export function PoseCatalogList({poses, category, selected, favorites, compact, artworkHeight, onSelect, onBrowse}: Props) {
+export function PoseCatalogList({poses, category, selected, favorites, compact, artworkHeight, onSelect, onBrowse, onClearRange}: Props) {
   const list = useRef<FlatList<SilhouetteCatalogItem>>(null);
   // This list remounts on a category change. Keep cards under the user's finger
   // when a selection moves to the front of the stored history.
@@ -85,12 +86,12 @@ export function PoseCatalogList({poses, category, selected, favorites, compact, 
       </Pressable>}
     </View>}
     {!items.length && <View style={styles.emptyBox}>
-      <Text accessibilityLiveRegion="polite" style={styles.empty}>{category === '收藏'
+      <Text accessibilityLiveRegion="polite" style={styles.empty}>{onClearRange ? '此取景範圍沒有符合的姿勢。' : category === '收藏'
         ? '長按姿勢卡片即可收藏。' : category === '最近' ? '選過的姿勢會顯示在這裡。'
         : '沒有符合的姿勢，請返回上一層切換條件。'}</Text>
-      {onBrowse && <Pressable accessibilityRole="button" accessibilityLabel="選擇姿勢" onPress={onBrowse}
+      {(onClearRange || onBrowse) && <Pressable accessibilityRole="button" accessibilityLabel={onClearRange ? '顯示所有取景範圍' : '選擇姿勢'} onPress={onClearRange ?? onBrowse}
         style={({pressed}) => [styles.browse, pressed && styles.pressed]}>
-        <Text style={styles.jumpText}>選擇姿勢</Text>
+        <Text style={styles.jumpText}>{onClearRange ? '顯示所有取景範圍' : '選擇姿勢'}</Text>
         <ArrowRight size={16} color={colors.primary} />
       </Pressable>}
     </View>}

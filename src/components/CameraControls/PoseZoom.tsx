@@ -34,7 +34,9 @@ export function PoseZoom({id, badge = false, templateId}: {id: string; badge?: b
 
 export function RangePicker({value, onChange}: {value: ShotRange; onChange: (value: ShotRange) => void}) {
   const {presets} = useContext(Framing);
-  return <View style={styles.row}>
+  const fallback = value !== 'auto' && availableZoom(rangeZoom[value], presets) !== rangeZoom[value];
+  return <View>
+    <View style={styles.row}>
     {(['auto', 'wide', 'full', 'half'] as const).map(range => {
       const selected = value === range;
       const zoom = range === 'auto' ? undefined : availableZoom(rangeZoom[range], presets);
@@ -44,10 +46,15 @@ export function RangePicker({value, onChange}: {value: ShotRange; onChange: (val
         {range !== 'auto' && <Text style={styles.gold}>★ {zoom}×</Text>}
       </Pressable>;
     })}
+    </View>
+    {fallback && <Text style={styles.notice} accessibilityLiveRegion="polite">
+      {value === 'wide' ? '此鏡頭沒有 0.5×，可退後一些保留更多背景。' : '此鏡頭沒有建議倍率，請依取景框調整距離。'}
+    </Text>}
   </View>;
 }
 
 const styles = StyleSheet.create({
+  notice: {fontSize: 12, color: '#E2E4E8', lineHeight: 17, marginBottom: 6},
   row: {flexDirection: 'row', gap: 4, marginVertical: 6, padding: 3, borderRadius: 16, backgroundColor: '#101419'},
   tab: {flex: 1, minHeight: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center'},
   active: {backgroundColor: '#42382A'},

@@ -97,3 +97,13 @@ export function visibleZoomOptions(available: number[], factor: number, ultraWid
     !(ultraWide && display(value) === .5) && candidates.findIndex(v => display(v) === display(value)) === index);
   return {options, displayed: [...(ultraWide ? [.5] : []), ...options.map(display)]};
 }
+
+// Resolve the same preset shown on the tab, including native camera units.
+export function rangeZoomAction(range: PoseRange | 'auto', available: number[], factor: number, separateWide: boolean, wideActive: boolean) {
+  if (range === 'auto') return null;
+  const {options, displayed} = visibleZoomOptions(available, factor, separateWide, false);
+  const target = availableZoom(rangeZoom[range], displayed);
+  if (separateWide && target === .5) return wideActive ? {kind: 'resetWide' as const} : {kind: 'openWide' as const};
+  const value = options[displayed.indexOf(target) - Number(separateWide)];
+  return value === undefined ? null : {kind: 'zoom' as const, value};
+}

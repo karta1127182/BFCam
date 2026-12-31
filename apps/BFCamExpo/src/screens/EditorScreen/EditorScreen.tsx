@@ -921,7 +921,8 @@ export function EditorScreen({importedPhoto, trialPanel, photoId, usedSmartCompo
       <View style={styles.filterHeader}>
         <ScrollView horizontal style={styles.filterCategoryScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categories}>{categories.map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected: category === item}} onPress={() => setCategory(item)} style={[styles.category, category === item && styles.selected]}><Text style={styles.buttonText}>{item}</Text></Pressable>)}</ScrollView>
         <Pressable accessibilityRole="button" accessibilityLabel="濾鏡強度"
-          accessibilityState={{expanded: filterStrengthOpen, disabled: filterIndex === 0}}
+          accessibilityState={{expanded: filterStrengthOpen && filterIndex !== 0, disabled: filterIndex === 0}}
+          accessibilityValue={filterIndex === 0 ? undefined : {text: `${Math.round(previewStrength * 100)}%`}}
           disabled={filterIndex === 0}
           onPress={() => {
             setFilterStrengthOpen(value => !value);
@@ -929,6 +930,7 @@ export function EditorScreen({importedPhoto, trialPanel, photoId, usedSmartCompo
           }}
           style={[styles.filterStrengthButton, filterStrengthOpen && filterIndex !== 0 && styles.selected, filterIndex === 0 && styles.disabled]}>
           <SlidersHorizontal size={16} color={colors.text} />
+          {filterIndex !== 0 && <Text maxFontSizeMultiplier={1.25} style={styles.strengthPercent}>{Math.round(previewStrength * 100)}%</Text>}
         </Pressable>
       </View>
       <FilterStrip category={category} image={image} selectedIndex={filterIndex} strength={previewStrength}
@@ -1219,6 +1221,7 @@ const styles = StyleSheet.create({
   compareRow: {minHeight: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   filterHeader: {flexDirection: 'row', alignItems: 'center', paddingRight: 8},
   filterCategoryScroll: {flex: 1},
+  strengthPercent: {fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'], color: colors.primarySoft},
   filterStrengthButton: {minWidth: 44, minHeight: 44, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border},
   categories: {flexGrow: 1, gap: 6, paddingHorizontal: 8, paddingVertical: 3},
   category: {flexGrow: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 15, backgroundColor: '#20262C', borderWidth: 1, borderColor: '#343C43'},
