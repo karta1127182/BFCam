@@ -1,3 +1,4 @@
+import {usage} from '../../services/usage';
 import {rangeZoomAction} from '../../silhouettes/poseZoom';
 import {useZoomComposition} from '../../hooks/useZoomComposition';
 import type {LineComposition} from '../../utils/geometryComposition';
@@ -1683,6 +1684,7 @@ export function CameraScreen() {
     setAnalysisRevision(value=>value+1);
     setSilhouetteLocked(true);setSmartHint('正在讀取場景…');
     setSelectedSmartPose(null);
+    usage.record('smart');
     setSmartCompositionActive(true);setIsDetecting(true);
   }, [landscapePhoto, requireAccess]);
 

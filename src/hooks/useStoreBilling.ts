@@ -1,3 +1,4 @@
+import {usage} from '../services/usage';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import { AppState, Linking, Platform} from 'react-native';
 import {Alert} from '../i18n/components';
@@ -24,6 +25,7 @@ export function useStoreBilling() {
     const request = ++generation.current;
     try {
       if (!await initializeBilling()) {setStatus('unconfigured'); return;}
+      usage.ready(Purchases);
       const customer = await Purchases.getCustomerInfo();
       if (request !== generation.current) return;
       setInfo(customer); setNow(Date.now());

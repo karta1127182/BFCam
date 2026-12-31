@@ -651,3 +651,9 @@ CAM-006、CAM-015、CMP-003、CMP-014 改善構圖按鈕、提示重疊及鏡頭
 - 程式檢查通過，Jest 835 項、補充檢查 87 項、兩端 TypeScript。
 - 實機驗收通過的項目包括 Android I2501 前鏡頭大景回退 1×、人景各半 1×、半身特寫 2×，手動 3× 後切回自動並選姿勢仍為 3×。iPhone 17 前鏡頭選半身姿勢後為 2×。後鏡頭依序選大景、人景各半、半身、再選大景，選姿勢後倍率列確認為超廣角 0.5×。
 - iOS Release 與 Android arm64 Release APK 已建置並安裝。未產出 AAB。
+
+## 2026-12-31 使用統計與功能介紹
+
+SYS-004 功能使用統計，相關 SYS-003、CMP-003、PRO-002。兩平台 src/services/usage.ts 接收 useStoreBilling、CameraScreen、PremiumTrialPanel 的事件。首次導覽和方案頁說明構圖預覽、輪廓與變焦。價格和試用條件不變。
+
+RevenueCat 匿名客戶屬性以 bfcam_active_v1 等於 1 的不重複客戶為分母，分別計算 bfcam_smart_v1 或 bfcam_plans_v1 等於 1 的比例。自此版開始累計，含測試裝置。開始分析即計入，不要求成功辨識。方案頁以 Modal 顯示為準。另在可購買商品就緒後每次開啟記錄一次自訂付費頁曝光。SDK 尚未初始化時只在記憶體暫存，不追溯舊版。

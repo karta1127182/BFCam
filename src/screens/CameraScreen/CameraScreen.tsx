@@ -1,3 +1,4 @@
+import {usage} from '../../services/usage';
 import {rangeZoomAction} from '../../silhouettes/poseZoom';
 import {useZoomComposition} from '../../hooks/useZoomComposition';
 import type {LineComposition} from '../../utils/geometryComposition';
@@ -1708,6 +1709,7 @@ export function CameraScreen() {
       if (!sceneAnalysis.current?.canPublish()) setSceneDetectionNotice(compositionAnalysisUnavailable);
       return;
     }
+    usage.record('smart');
     sceneAnalysis.current = job;
     setSelectedSmartPose(null);
     setSceneDetectionNotice('');

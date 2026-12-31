@@ -1,3 +1,5 @@
+點「智慧構圖」預覽背景建議。可選「只用構圖」，或挑姿勢對照輪廓。確認構圖後，用半透明背景對回原位。|Tap Smart Composition to preview suggestions. Use guides alone or pick a pose. Confirm framing to align with the translucent background.|スマート構図で候補を確認。構図のみ使うか、ポーズを選びます。構図確定後は半透明の背景に合わせます。|스마트 구도에서 추천을 확인하고 구도만 쓰거나 포즈를 선택하세요. 구도 확정 후 반투명 배경에 맞추세요.
+智慧構圖會分析背景、推薦人物位置。選取景範圍可自動變焦，換姿勢保留倍率。Pro 另含一鍵美顏與不限張數輸出。|Smart Composition analyzes the background and suggests placement. Choose framing to zoom. Changing poses keeps your zoom. Pro also includes One-Tap Beauty and unlimited exports.|スマート構図が背景を分析し、人物の位置を提案。画角の選択で自動ズームし、ポーズ変更時は倍率を維持。Pro はワンタップ美肌と無制限の書き出しも利用できます。|스마트 구도가 배경을 분석해 인물 위치를 추천합니다. 구도를 선택하면 자동으로 확대되며 포즈를 바꿔도 배율이 유지됩니다. Pro는 원터치 보정과 무제한 내보내기도 제공합니다.
 顯示所有取景範圍|Show all framing options|すべての画角を表示|모든 구도 보기
 此取景範圍沒有符合的姿勢。|No poses match this framing.|この画角に合うポーズはありません。|이 구도에 맞는 포즈가 없어요.
 此鏡頭沒有建議倍率，請依取景框調整距離。|Suggested zoom unavailable. Adjust your distance using the preview.|推奨倍率が使えません。画面を見ながら距離を調整してください。|추천 배율을 사용할 수 없어요. 화면을 보며 거리를 조절하세요.

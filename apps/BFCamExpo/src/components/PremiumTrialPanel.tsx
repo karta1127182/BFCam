@@ -1,3 +1,4 @@
+import {usage} from '../services/usage';
 import {TrialBalanceCard} from './TrialBalanceCard';
 import {Pressable, Text, View} from '../i18n/components';
 import React from 'react';
@@ -10,10 +11,23 @@ import {SafeAreaProvider, SafeAreaView, useSafeAreaInsets} from 'react-native-sa
 type Props = {unlimited?: boolean; billing: ReturnType<typeof useStoreBilling>; remaining: number; status: 'loading' | 'ready' | 'error'; visible: boolean; topInset?: boolean; bannerVisible?: boolean; onOpen: () => void; onClose: () => void; onRetry: () => void};
 export function PremiumTrialPanel({unlimited, remaining, status, visible, topInset, bannerVisible = true, billing, onOpen, onClose, onRetry}: Props) {
   const insets = useSafeAreaInsets();
+  const [shown, setShown] = React.useState(false);
+  const counted = React.useRef(false);
+  const canOffer = !closedTesting && !unlimited && !billing.access.active &&
+    billing.status === 'ready' && billing.hasLegalLinks && billing.plans.length > 0;
+  React.useEffect(() => {
+    if (!visible) {
+      setShown(false);
+      counted.current = false;
+    } else if (shown && canOffer && !counted.current) {
+      counted.current = true;
+      usage.impression();
+    }
+  }, [shown, visible, canOffer]);
   const label = closedTesting || unlimited ? '測試期間 Pro 免費開放 · 不限張數' : billing.access.active ? (billing.access.trial ? 'Pro 訂閱試用中' : 'Pro 已啟用') : status === 'loading' ? '正在讀取免費體驗…' : status === 'error' ? '暫時無法核對體驗額度' : `Pro 免費體驗剩餘 ${remaining} / 20 張`;
   return <>
     {bannerVisible && <Pressable accessibilityRole="button" onPress={onOpen} style={[styles.banner, topInset && {paddingTop: insets.top + 9, paddingLeft: insets.left + 16, paddingRight: insets.right + 16}]}><Text style={styles.bannerText}>{label} · 查看方案</Text></Pressable>}
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} onShow={() => {usage.record('plans'); setShown(true);}} transparent animationType="slide" onRequestClose={onClose}>
       <SafeAreaProvider>
         <SafeAreaView edges={{top: 'maximum', bottom: 'maximum', left: 'maximum', right: 'maximum'}} style={styles.backdrop}>
         <View accessibilityViewIsModal style={styles.sheet}>
@@ -34,7 +48,7 @@ export function PremiumTrialPanel({unlimited, remaining, status, visible, topIns
         {billing.access.active && <Text style={styles.detail}>{billing.access.expiresAt
           ? `${billing.access.trial ? '試用' : '使用資格'}至 ${new Date(billing.access.expiresAt).toLocaleString()}。${billing.access.willRenew ? '到期自動續訂。' : '已關閉自動續訂，到期前仍可使用。'}`
           : '永久解鎖智慧構圖與一鍵美顏。'}</Text>}
-        <Text style={styles.detail}>Pro 可不限張數輸出，並使用智慧構圖和一鍵美顏。</Text>
+        <Text style={styles.detail}>智慧構圖會分析背景、推薦人物位置。選取景範圍可自動變焦，換姿勢保留倍率。Pro 另含一鍵美顏與不限張數輸出。</Text>
         {!closedTesting && billing.plans.map(plan => <View key={plan.kind} style={styles.plan}>
           <Text style={styles.text}>{plan.kind === 'monthly' ? '月訂閱' : plan.kind === 'annual' ? '年訂閱' : '永久買斷'}</Text>
           <Text style={styles.text}>{plan.price}{plan.kind === 'monthly' ? '／月' : plan.kind === 'annual' ? '／年' : '，一次付款'}</Text>
