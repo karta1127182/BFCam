@@ -55,7 +55,7 @@ describe('CMP-014 fixed smart outline', () => {
       for (const id of ['full-body', 'sitting', 'couple-facing']) {
         const pose = poseCatalog.find(item => item.id === id)!;
         const fixed = smartPosePlacement(pose, target);
-        expect(fixed.x).toBeCloseTo(id === 'couple-facing' ? .5 : mirror ? 1 / 3 : 2 / 3);
+        expect(fixed.x).toBeCloseTo(mirror ? 1 / 3 : 2 / 3);
         expect(fixed.y).toBe(target.y);
         expect(iosPlacement(pose, target)).toEqual(fixed);
       }

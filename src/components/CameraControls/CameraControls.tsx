@@ -1,3 +1,5 @@
+import {useShotRange, RangePicker} from './PoseZoom';
+import {matchesRange} from '../../templates/poseSuggestions';
 import {recommendedStocks} from '../../filters/filmRecommendation';
 import {FilmRecommendation} from '../RecommendationPanel/FilmRecommendation';
 import {counts, gaps, type Progress} from '../../hooks/useBurst';
@@ -371,9 +373,10 @@ export function CameraControls(
 
   const collectionIds = silhouetteCategory === '收藏' ? favoritePoseIds
     : silhouetteCategory === '最近' ? recentPoseIds : undefined;
+  const {range = 'auto', onRange} = useShotRange();
   const visibleSilhouettes = useMemo(() => panel === 'pose'
-    ? browsePoses(silhouetteCategory, silhouettePoseGroup, poseScene, collectionIds)
-    : [], [panel, silhouetteCategory, silhouettePoseGroup, poseScene, collectionIds]);
+    ? browsePoses(silhouetteCategory, silhouettePoseGroup, poseScene, collectionIds).filter(item => item.category !== '人物' || matchesRange(item, range))
+    : [], [range, panel, silhouetteCategory, silhouettePoseGroup, poseScene, collectionIds]);
 
   const visiblePoseGroups = hasPoseGroups(silhouetteCategory)
     ? silhouettePoseGroups[silhouetteCategory]
@@ -729,7 +732,7 @@ export function CameraControls(
           </ScrollView>
             <Text style={styles.catalogMeta}>{props.template.description}</Text>
             {!props.foodComposition &&
-              <CompositionPoseSuggestions templateId={props.template.id} onSelect={props.onSelectPose} />}
+              <CompositionPoseSuggestions range={range} templateId={props.template.id} onSelect={props.onSelectPose} />}
           </View>
         )}
 
@@ -738,6 +741,7 @@ export function CameraControls(
           <View>
             {optionsExpanded && <OutlineOptions silhouetteVisible={props.silhouetteVisible} overlayOpacity={props.overlayOpacity}
               onToggleSilhouette={props.onToggleSilhouette} onCycleOpacity={props.onCycleOpacity} />}
+            {onRange && silhouetteCategory !== '美食' && <RangePicker value={range} onChange={onRange} />}
             <PoseCatalogNavigation step={poseCatalogStep} options={poseCatalogOptions[poseCatalogStep]}
               summary={[silhouetteCategory, isAccessoryGroup(silhouettePoseGroup) ? '配件' : null, silhouettePoseGroup, poseScenes.find(scene => scene.id === poseScene)?.label].filter(Boolean).join(' · ')}
               onBack={backInPoseCatalog} onReset={resetPoseCatalog} />
@@ -1557,7 +1561,8 @@ function CompositionFigure({template, variant, mirrored}: {
 }) {
   const pose = poseCatalog.find(item => item.id === variant) ?? poseCatalog[0];
   const {width, height} = styles.compositionThumbnail;
-  const preview = compositionThumbnail(template, pose, mirrored, width, height);
+  const {onRange} = useShotRange();
+  const preview = compositionThumbnail(template, pose, mirrored, width, height, Boolean(onRange));
   return (
     <>
       <View style={[styles.miniPerson, preview.style]}>

@@ -1,5 +1,6 @@
+import {makeCoverProjection} from '../../utils/smartSubjectGeometry';
 import {analysisNow, compositionResultTtl} from '../../utils/compositionAnalysis';
-import {rankStraightLineCompositions} from '../../utils/geometryComposition';
+import {rankImageFeatures, rankStraightLineCompositions} from '../../utils/geometryComposition';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, StyleSheet, View, type LayoutChangeEvent} from 'react-native';
 import Svg, {Defs, LinearGradient, Path, RadialGradient, Rect, Stop} from 'react-native-svg';
@@ -246,7 +247,16 @@ export function useCompositionEdgeGuide() {
     setScanLines(lines.map(({a, b}) => ({
       type: 'line', startX: a.x, startY: a.y, endX: b.x, endY: b.y,
     })));
-    return rankStraightLineCompositions(viewport.current, lines);
+    if (!image) return [];
+    const fits = rankImageFeatures(image, rankStraightLineCompositions(viewport.current, lines), lines, mirrored);
+    const project = makeCoverProjection(image, viewport.current);
+    for (const fit of fits) {
+      if (fit.curvePoints) fit.curvePoints = fit.curvePoints.map(point => {
+        const {x, y} = project(point);
+        return {x: mirrored ? 1 - x : x, y};
+      });
+    }
+    return fits;
   }, []);
   const update = useCallback((image: GrayImage | null, mirrored = false, capturedAt = analysisNow()) => {
     if (image && analysisNow() - capturedAt < compositionResultTtl) {

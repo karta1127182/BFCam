@@ -4,18 +4,19 @@ import React from 'react';
 import {StyleSheet} from 'react-native';
 import {Pressable, Text, View} from '../../i18n/components';
 import {colors, radii} from '../../theme';
-import {suggestedCompositionPoses} from '../../templates/poseSuggestions';
+import {suggestedCompositionPoses, type ShotRange} from '../../templates/poseSuggestions';
 import type {SilhouetteDefinition} from '../../types/composition';
 import {PoseThumbnail} from '../Silhouette/PoseThumbnail';
 
 type Props = {
+  range?: ShotRange;
   templateId: string;
   personCount?: number;
   onSelect: (pose: SilhouetteDefinition['variant']) => void;
 };
 
-export function CompositionPoseSuggestions({templateId, personCount, onSelect}: Props) {
-  const poses = suggestedCompositionPoses(templateId, personCount);
+export function CompositionPoseSuggestions({range, templateId, personCount, onSelect}: Props) {
+  const poses = suggestedCompositionPoses(templateId, personCount, range);
   if (!poses.length) return null;
   return <View style={styles.container}>
     <Text style={styles.title}>推薦姿勢</Text>

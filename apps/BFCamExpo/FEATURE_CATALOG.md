@@ -31,16 +31,16 @@
 | CMP-004 | 景物與背景分析 | [src/utils/sceneComposition.ts](src/utils/sceneComposition.ts) | 同步背景構圖策略；原生回傳全部物件框而非僅美食。 保留美食、風景與物件的專用候選，符合物件位置及背景低邊緣密度時可推薦極簡留白。 |
 | CMP-005 | 寵物與人物合照推薦 | [src/utils/subjectComposition.ts](src/utils/subjectComposition.ts) | 同步人物／寵物策略；原生 cat／dog 物件標籤是否可用須實機確認，不足時退回基本推薦。 兩版均支援高低雙主體。 |
 | CMP-006 | 美食構圖 | [src/components/FoodComposition/FoodCompositionPicker.tsx](src/components/FoodComposition/FoodCompositionPicker.tsx) | 盤杯各 0～4、五種排列、三種角度及 iOS CoreMotion 自動角度；可拖曳縮放與旋轉的 SVG 輪廓。單盤放大並置中。「推薦」的一盤一杯將主餐放在左前方，杯子放在右後方。選擇 3 盤 2 杯時，「推薦」改用主餐居中，並可手動選擇「斜向錯落」。更改成其他盤杯數量時，斜向錯落會回到推薦。 |
-| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 取景以人臉位置、大小與邊距評分。iOS 進入智慧構圖即保留右上角分數卡，等候人臉時顯示「–/100」。選構圖與姿勢時用可用的預覽幀更新分數，姿勢追蹤可改用照片分析。iPhone 需連續兩次有效取樣。自動快門需人物構圖對齊、單人人臉穩定且達 80 分才開始 3 秒倒數。僅在背景鎖定時另要求背景對齊（CMP-016）。倒數中背景偏移至 6% 仍可拍攝，超過 6% 時暫緩拍攝，持續 0.5 秒取消。有人物遮罩且無法確認背景時，已啟動的倒數最多容許 1 秒，期間不觸發快門。人物未對齊、失去人臉或分數不足即取消，重新符合條件後從 3 秒開始。歸零後以新取樣再次確認。多人姿勢使用手動快門。開啟自動快門時若正在調整輪廓，會先完成調整。智慧構圖完成取樣後，分數下方的深色膠囊顯示人物，鎖定背景時加上背景圖示和文字。兩項各自依即時對齊狀態由金色轉為薄荷綠並加勾，保留的舊分數不會觸發綠色。關閉自動快門及精簡版分數卡仍顯示。綠色只代表該項對齊，快門另有分數及穩定條件。 [AlignmentPill.tsx](src/components/CompositionScoreBadge/AlignmentPill.tsx) 構圖取樣在 compositionFrame.ts 使用 CPU 點陣表面，長邊 128 像素，不改變姿勢素材或拍照輸出解析度。 |
+| CMP-007 | 構圖評分與提示 | [src/utils/compositionScore.ts](src/utils/compositionScore.ts)<br>[src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 取景以人臉位置、大小與邊距評分。iOS 進入智慧構圖即保留右上角分數卡，等候人臉時顯示「–/100」。選構圖與姿勢時用可用的預覽幀更新分數，姿勢追蹤可改用照片分析。iPhone 需連續兩次有效取樣。自動快門需人物構圖對齊、單人人臉穩定且達 80 分才開始 3 秒倒數。僅在背景鎖定時另要求背景對齊（CMP-016）。倒數中背景偏移至 6% 仍可拍攝，超過 6% 時暫緩拍攝，持續 0.5 秒取消。有人物遮罩且無法確認背景時，已啟動的倒數最多容許 1 秒，期間不觸發快門。人物未對齊、失去人臉或分數不足即取消，重新符合條件後從 3 秒開始。歸零後以新取樣再次確認。多人姿勢使用手動快門。開啟自動快門時若正在調整輪廓，會先完成調整。智慧構圖確認並完成取樣後，分數下方的深色膠囊顯示人物，鎖定背景時加上背景圖示和文字。兩項各自依即時對齊狀態由金色轉為薄荷綠並加勾，保留的舊分數不會觸發綠色。關閉自動快門及精簡版分數卡仍顯示。綠色只代表該項對齊，快門另有分數及穩定條件。 [AlignmentPill.tsx](src/components/CompositionScoreBadge/AlignmentPill.tsx) 構圖取樣在 compositionFrame.ts 使用 CPU 點陣表面，長邊 128 像素，不改變姿勢素材或拍照輸出解析度。 |
 | CMP-008 | 智慧構圖狀態與清除 | [src/screens/CameraScreen/CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx) | 讀取場景後由使用者選構圖，選完直接進入姿勢清單；可返回上一步或直接重試場景。 |
 | CMP-009 | 構圖分類瀏覽 | [src/templates/categories.ts](src/templates/categories.ts) | 新增靠牆、樓梯構圖分類；篩選保留原陣列索引，並補上 Expo 額外模板的分類。構圖縮圖沿用目前選取的姿勢，依各模板顯示站位、角度與參考線。 |
 | CMP-010 | 人物骨架選構圖 | [geometryComposition.ts](src/utils/geometryComposition.ts) | 依肩、髖與肢體關節決定推薦模板。 兩版初次分析都讀取姿勢，可依手肘外展或雙腳站寬提供三角構圖，風景小人物可用骨架尺寸。 |
-| CMP-011 | 背景主線條 | [compositionFrame.ts](src/utils/compositionFrame.ts) | 以最長邊 128px 的灰階畫面排序主要線條構圖；有明確環境結構時可保留單人輪廓並搭配背景構圖。 兩版同步 S 型及倒影判定。有長水平線時，倒影只作條件式備選。 |
+| CMP-011 | 背景主線條 | [compositionFrame.ts](src/utils/compositionFrame.ts) | 以最長邊 128px 的灰階畫面排序主要線條構圖；有明確環境結構時可保留單人輪廓並搭配背景構圖。 自動推薦置中限主體、多人整體或無主體時主要垂直線的水平中心在畫面 45%～55%（含邊界）。偏側可依方向推薦三分法，無可靠候選時提示重新取景。手動選置中仍可提示偏移。S 型可從複雜背景追蹤兩側較暗的連續亮色帶，確認兩次轉向後按預覽裁切與鏡像繪製曲線。單純輪廓仍可使用模板。線條依梯度方向投票，密集紋理先平滑重試一次。框架容許局部遮擋。倒影比較不同水平軸上下的明暗形狀，並檢查大面積留白、層次與地平線。[照片驗證](../../docs/composition-photo-qa.md) · [路徑追蹤](src/utils/curveTracking.ts) · [景物分析](src/utils/landscapeStructure.ts)有長水平線時，倒影只作條件式備選。 |
 | CMP-012 | 實際主體輪廓與骨架 | [smartSubjectGeometry.ts](src/utils/smartSubjectGeometry.ts) | 顯示偵測骨架或可信的物件像素邊界。 |
 | CMP-013 | 主體追蹤與穩定提示 | [liveComposition.ts](src/utils/liveComposition.ts)、[trackingDisplay.ts](src/utils/trackingDisplay.ts) | 錄影以預覽快照維持主要人臉與提示。iOS 選擇構圖、選姿勢及追蹤時，本機分數與方向提示（不含綠框）可沿用最近一次有效人臉結果，最久至擷取後 1.5 秒。自動快門仍使用 500ms 有效期。 |
-| CMP-014 | 構圖推薦姿勢 | [poseSuggestions.ts](src/templates/poseSuggestions.ts) | 提供模板推薦與其他可選單人／多人姿勢；姿勢卡標示自動快門支援；選定姿勢後關閉提示面板，取景顯示構圖分數、提示與參考輪廓。  [推薦卡防閃](../../docs/smart-pose-p1.md)由 `src/hooks/useSmartPoseGuide.ts` 控制。  雙平台[固定智慧姿勢輪廓](../../docs/smart-pose-p1.md)，沿用構圖中心，過寬時等比縮小。相關 CMP-013、OVL-001～002。 |
+| CMP-014 | 構圖推薦姿勢 | [poseSuggestions.ts](src/templates/poseSuggestions.ts) | 提供模板推薦與其他可選單人／多人姿勢；姿勢卡標示自動快門支援；選定姿勢後關閉提示面板，取景顯示構圖分數、提示與參考輪廓。  [推薦卡防閃](../../docs/smart-pose-p1.md)由 `src/hooks/useSmartPoseGuide.ts` 控制。  雙平台[固定智慧姿勢輪廓](../../docs/smart-pose-p1.md)，沿用構圖中心，過寬時等比縮小。相關 CMP-013、OVL-001～002。 智慧構圖可選「自動／全身／半身」。變更範圍時重篩姿勢並依可用倍率更新星號，不自動變焦。換構圖保留姿勢，依新參考線重算中心與尺寸。換姿勢沿用構圖位置並依輪廓比例調整，半身以臉部定位。 |
 | CMP-015 | 場景快速搭配 | [guidedCapture.ts](src/scenarios/guidedCapture.ts) | 靠牆、樓梯、咖啡廳可一次套用模板與姿勢，重開 App 後保留搭配與位置。 |
-| CMP-016 | 智慧構圖背景參考與鎖定 | [backgroundReference.ts](src/utils/backgroundReference.ts)／[BackgroundReferenceLayer.tsx](src/components/BackgroundReferenceLayer.tsx) | 取樣影格以 70% 透明度顯示，分析背景線條時排除估計的人物區域。比對預覽與取樣背景的分區邊緣，水平與垂直偏移分別除以影格寬高，取較大值。3% 內視為對齊，3% 至 12% 間不透明度從 0 漸增至 30%，過渡時間 350ms。背景不顯示方向箭頭，保留人物構圖提示。即時比對排除人臉、推估身體及可用的骨架範圍。外側 20% 區域的特徵權重為中央的兩倍。首次分析有效影格時，排除人物後若可用背景特徵少於 10 個，隱藏參考圖，綠框、震動與自動快門只看人物條件。取樣失敗或完全遮蔽不啟用此模式。清除並重新分析才會重判，後續遮擋不會解除背景鎖定。有背景鎖定時，背景與即時人物構圖都對齊才亮綠框並震動，倒數和保留分數不單獨觸發。雙平台驗收紀錄見[主功能文件](../../FEATURE_CATALOG.md)。 |
+| CMP-016 | 智慧構圖背景參考與鎖定 | [useZoomComposition.ts](src/hooks/useZoomComposition.ts)、[FramingLock.tsx](src/components/FramingLock.tsx)、[backgroundReference.ts](src/utils/backgroundReference.ts)／[BackgroundReferenceLayer.tsx](src/components/BackgroundReferenceLayer.tsx) | 先分析場景並選擇構圖及姿勢。變焦穩定 400ms 後以新影格重排背景線條構圖，保留已選姿勢。等待期間手動指定的構圖優先。無可靠候選沿用目前模板，移除舊倍率的背景定位。倍率列以星號標示建議倍率，不自動變焦。調整倍率與取景後，點倍率列上方的「確認構圖」才以新影格鎖定背景。確認前暫停自動快門，手動快門仍可用。確認後改倍率或切換同側鏡頭會取消原倒數、移除舊參考圖，待穩定 400ms 後自動重新取樣。5 秒內未成功可點「重新確認構圖」。手動換構圖或重新選姿勢需再確認。確認後的影格以 70% 透明度顯示，分析背景線條時排除估計的人物區域。比對預覽與取樣背景的分區邊緣，水平與垂直偏移分別除以影格寬高，取較大值。3% 內視為對齊，3% 至 12% 間不透明度從 0 漸增至 30%，過渡時間 350ms。背景不顯示方向箭頭，保留人物構圖提示。即時比對排除人臉、推估身體及可用的骨架範圍。外側 20% 區域的特徵權重為中央的兩倍。確認構圖或變更倍率後取得有效影格時，排除人物後若可用背景特徵少於 10 個，隱藏參考圖，綠框、震動與自動快門只看人物條件。取樣失敗或完全遮蔽不啟用此模式。重新鎖定時才重判，後續遮擋不會解除背景鎖定。有背景鎖定時，背景與即時人物構圖都對齊才亮綠框並震動，倒數和保留分數不單獨觸發。雙平台驗收紀錄見[主功能文件](../../FEATURE_CATALOG.md)。 |
 | OVL-001 | 輪廓調整入口與鎖定 | [OutlineRail.tsx](src/components/CameraControls/OutlineRail.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 主畫面獨立調整輪廓／完成調整；智慧構圖保留，調整時暫停自動快門，完成後重新比對。 |
 | OVL-002 | 輪廓拖曳與雙指縮放 | [src/components/CompositionOverlay/CompositionOverlay.tsx](src/components/CompositionOverlay/CompositionOverlay.tsx) | 參考 PNG 與美食 SVG 共用手勢；iPhone 手感待驗收。 |
 | OVL-003 | 輪廓旋轉與重設 | [CameraScreen.tsx](src/screens/CameraScreen/CameraScreen.tsx)<br>[src/components/CameraControls/CameraControls.tsx](src/components/CameraControls/CameraControls.tsx) | 調整中直接顯示左右旋轉與重設。 輪廓調整可用「左右反轉」反轉姿勢，並可用「重設輪廓」還原。 |
@@ -768,3 +768,31 @@ iOS、Android 相機工具與輪廓操作常駐名稱，選取高亮，旋轉及
 主要 CAM-016，相關 CAM-004、CAM-011、CMP-011、CMP-013。一般姿勢、智慧構圖及遠端共用流光箭頭與對齊回饋。保留無障礙語音與其他操作提示。距離提示僅供取景，不觸發快門或切換倍率。
 
 程式檢查通過雙平台 TypeScript、ESLint、703 項 Jest、64 項 Expo 檢查。Android 84 已產出 arm64 APK 並驗簽、檢查對齊，iOS 116 已建置並驗簽。I2501 與 iPhone 17 均完成覆蓋安裝、核對版號及啟動。真人遠近變化及雙機同步觀感待實測。本輪未產出 AAB，未上傳或送審。
+
+### CMP-003 智慧構圖分步預覽
+
+相關 CMP-002、CMP-008、CMP-011、CMP-014、CMP-016、CAM-015。兩端本機相機透過 [CompositionPreview](src/components/RecommendationPanel/CompositionPreview.tsx) 預覽構圖，下一步才顯示姿勢。兩步均可選「只用構圖」，保留背景確認，隱藏人物輪廓並停用自動快門。遠端操作流程維持原樣。
+
+程式檢查通過兩端 TypeScript、ESLint、792 項 Jest、64 項 Expo 檢查。另見[新增 69 張照片測試](../../docs/composition-survey.md)，原先 11 張回歸通過。此版尚未實機驗收，未產出 APK 或 AAB。
+
+### CMP-002、CMP-003、CMP-011 全模板驗證
+
+相關 CMP-004、CMP-008、CMP-016。[24 種構圖測試結果](../../docs/composition-all.md) 包含雙平台受控推薦、預覽元件、半身與全身縮圖，以及 120 張照片的背景分析。程式檢查通過 816 項 Jest、根專案 TypeScript 及本次測試檔 ESLint。未變更 App 行為，未實機驗收，未產出 APK／AAB。
+
+### CMP-011、CMP-003 橫向曲線與推薦排序
+
+相關 CMP-002、CMP-004、CMP-016。[曲線追蹤](src/utils/curveTracking.ts) 增加橫向雙向搜尋及遮罩，排除多餘折返。次選優先保留傾角、人物姿勢、視線與主體大小的候選。[120 張重測](../../docs/composition-all.md) 涵蓋兩端全部模板。雙端 TypeScript、ESLint、819 項 Jest 及 64 項 Expo 檢查通過。未實機驗收，未產出 APK 或 AAB。
+
+### CMP-003、CMP-011 低細節場景與只用構圖
+
+相關 CMP-002、CMP-016。兩端檢查背景局部細節，風景分類不再直接推薦對角線，保留素牆前的人物推薦。Android 略過姿勢後比照 iOS 隱藏姿勢快門文案。
+
+- 程式檢查通過雙端 TypeScript、ESLint、820 項 Jest、64 項 Expo 檢查。120 張照片的前二候選與上版相同。
+- 實機安裝並啟動 iPhone 17（62）、Android I2501（84）。Android 後鏡頭模糊場景提示重新取景，前鏡頭只用構圖保留確認提示，確認後無姿勢快門提示。iPhone 17（62）實機 XCUITest 通過。前後鏡頭均完成「只用構圖」及「確認構圖」，未出現姿勢專用手動快門提示。後鏡頭低細節場景顯示「尚未辨識拍攝主題」，無風景對角線推薦，關閉後回到相機。
+- Android arm64 APK 已產出並通過簽章和 16 KB 對齊檢查。未產出 AAB。
+
+### CAM-015 人物姿勢倍率分組
+
+相關 CMP-014、POS-001、CMP-003。[812 個人物姿勢](../../docs/pose-zoom.csv)固定歸入大景全身 0.5×、人景各半 1× 或半身特寫 2×。兩端共用相同分類規則，倍率選取仍由使用者控制。雙平台 TypeScript、ESLint、823 項 Jest 和 64 項 Expo 檢查通過。
+
+實機覆蓋安裝並啟動 iPhone 17（62）及 Android I2501（84）。兩端均逐一切換三個分類並核對推薦卡片。iPhone 顯示 0.5×、1×、2×，Android 前鏡頭未提供超廣角，顯示 1×、1×、2×，實際維持 1×。已產出並驗簽 Android arm64 APK，通過 16 KB 對齊檢查，未產出 AAB。

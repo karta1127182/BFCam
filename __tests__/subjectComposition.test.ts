@@ -22,9 +22,11 @@ test('a face off-center uses the matching thirds guide without implying a postur
   expect(recommendations[0].silhouette!.x).toBeCloseTo(1 / 3);
 });
 
-test('double portraits retain a centered group target without choosing a reference pose', () => {
+test('double portraits use the group midpoint without choosing a reference pose', () => {
   const recommendations = buildSubjectRecommendations({...input, faces: [person, {...person, x: 400}], labels: [{text: 'Mountain', confidence: .9}]});
-  expect(recommendations[0].templateIndex).toBe(1);
+  expect(recommendations.map(item => item.templateIndex)).not.toContain(1);
+  const centered = buildSubjectRecommendations({...input, faces: [person, {...person, x: 760}]});
+  expect(centered[0].templateIndex).toBe(1);
   expect(recommendations.every(item => !getReferencePose(item.pose))).toBe(true);
 });
 
@@ -36,10 +38,9 @@ test('distinguishes a distant face in scenery from an unlocalized person', () =>
   })[0];
   const unlocalized = buildSubjectRecommendations({
     ...frame, faces: [], labels: [{text: 'person', confidence: .9}],
-  })[0];
+  });
   expect(compositionTemplates[distant.templateIndex].id).toBe('wide-scene-person');
-  expect(compositionTemplates[unlocalized.templateIndex].id).toBe('centered');
-  expect(unlocalized.showSilhouette).toBe(false);
+  expect(unlocalized).toEqual([]);
 });
 
 test('composition target never depends on the detected person position', () => {

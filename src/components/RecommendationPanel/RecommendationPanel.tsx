@@ -1,3 +1,6 @@
+import {CompositionPreview, type PreviewActions} from './CompositionPreview';
+import {RangePicker} from '../CameraControls/PoseZoom';
+import type {ShotRange} from '../../templates/poseSuggestions';
 import {SmartPoseGuidePanel} from './SmartPoseGuidePanel';
 import type {SmartPoseGuide} from '../../hooks/useSmartPoseGuide';
 import {OtherPoseBrowser} from './OtherPoseBrowser';
@@ -12,23 +15,31 @@ import {CompositionPoseSuggestions} from './CompositionPoseSuggestions';
 import {colors, radii, typography} from '../../theme';
 
 type Props = {
+  actions?: PreviewActions;
+  range?: ShotRange;
+  onRange?: (range: ShotRange) => void;
   filmInset?: number;
   smartPoseGuide?: SmartPoseGuide;
   onSelectSmartPose?: (pose: SilhouetteDefinition['variant'], mirror: boolean) => void;
   analyzing?: boolean; step?: 'scene' | 'composition' | 'pose'; hint?: string; onBack?: () => void; onRetry?: () => void; landscapeFrame?: {top: number; bottom: number; left: number; right: number}; recommendations: CompositionRecommendation[]; onApply: (recommendation: CompositionRecommendation) => void; onDismiss: () => void; personCount: number | null; templateId: string; onSelectPose: (pose: SilhouetteDefinition['variant']) => void};
 
-export function RecommendationPanel({filmInset = 0, recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry, smartPoseGuide, onSelectSmartPose}: Props) {
+export function RecommendationPanel({actions, range = 'auto', onRange, filmInset = 0, recommendations, onApply, onDismiss, personCount, templateId, onSelectPose, landscapeFrame, analyzing, step, hint, onBack, onRetry, smartPoseGuide, onSelectSmartPose}: Props) {
   const [allPoses, setAllPoses] = useState(false);
   const posePersonCount = personCount === 0 ? 1 : personCount;
+  if (actions && recommendations.length && !analyzing) {
+    return <View pointerEvents="box-none" style={[styles.overlay, styles.dock, landscapeFrame, landscapeFrame && styles.side, {bottom: (landscapeFrame?.bottom ?? 68) + filmInset}]}>
+      <CompositionPreview side={!!landscapeFrame} actions={actions} items={recommendations} dismiss={onDismiss} />
+    </View>;
+  }
   const showPoses = (step ? step === 'pose' : !landscapeFrame || recommendations.length === 0) && posePersonCount !== null &&
-    (Boolean(smartPoseGuide && onSelectSmartPose) || suggestedCompositionPoses(templateId, posePersonCount).length > 0);
+    (Boolean(actions) || Boolean(smartPoseGuide && onSelectSmartPose) || suggestedCompositionPoses(templateId, posePersonCount).length > 0);
   if (!step && !analyzing && !recommendations.length && !showPoses) return null;
   return <View pointerEvents="box-none" style={[styles.overlay, landscapeFrame, {bottom: (landscapeFrame?.bottom ?? 68) + filmInset}]}>
     <ScrollView style={[styles.panel, landscapeFrame && styles.landscapePanel]} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <View>
           <Text style={styles.eyebrow}>智慧構圖推薦</Text>
-          {step ? <Text style={styles.title}>{step === 'scene' ? '智慧構圖分析' : step === 'pose' ? '選擇姿勢' : '選擇構圖'}</Text> : landscapeFrame ? <Text style={styles.title}>{analyzing ? '偵測中…' : showPoses ? '選擇姿勢' : '選擇構圖'}</Text>
+          {step ? <Text style={styles.title}>{step === 'scene' ? '智慧構圖分析' : step === 'pose' ? (actions ? '2 · 姿勢選填' : '選擇姿勢') : '選擇構圖'}</Text> : landscapeFrame ? <Text style={styles.title}>{analyzing ? '偵測中…' : showPoses ? '選擇姿勢' : '選擇構圖'}</Text>
             : recommendations.length > 0 && <Text style={styles.title}>最佳構圖已自動套用</Text>}
         </View>
         {step === 'pose' && onBack && <Pressable accessibilityRole="button" accessibilityLabel="上一步" onPress={onBack}>
@@ -45,17 +56,21 @@ export function RecommendationPanel({filmInset = 0, recommendations, onApply, on
         <Text style={styles.apply}>重試</Text>
       </Pressable>}
       {showPoses && <>
+        {actions && <Pressable accessibilityRole="button" style={styles.skip} onPress={() => actions.skip()}>
+          <Text style={styles.apply}>只用構圖</Text>
+        </Pressable>}
+        {posePersonCount <= 4 && onRange && <RangePicker value={range} onChange={onRange} />}
         {!allPoses && smartPoseGuide && onSelectSmartPose && <SmartPoseGuidePanel guide={smartPoseGuide}
           onSelect={onSelectSmartPose} onBrowse={() => {
             smartPoseGuide.setExpanded(false);
             setAllPoses(true);
           }} />}
-        {!allPoses && !smartPoseGuide?.expanded && <CompositionPoseSuggestions templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
+        {!allPoses && !smartPoseGuide?.expanded && <CompositionPoseSuggestions range={range} templateId={templateId} personCount={posePersonCount} onSelect={onSelectPose} />}
         {(!smartPoseGuide?.expanded || allPoses) && <Pressable accessibilityRole="button" accessibilityState={{expanded: allPoses}}
           onPress={() => setAllPoses(value => !value)} style={styles.poseToggle}>
           <Text style={styles.apply}>{allPoses ? '只看推薦姿勢' : '查看其他姿勢'}</Text>
         </Pressable>}
-        {allPoses && <OtherPoseBrowser onSelect={onSelectPose} />}
+        {allPoses && <OtherPoseBrowser key={range} range={range} onSelect={onSelectPose} />}
       </>}
       {(!step || step === 'composition') && recommendations.map((recommendation, index) => <Pressable key={`${recommendation.templateIndex}-${recommendation.title}`} accessibilityRole="button" onPress={() => onApply(recommendation)} style={[styles.option, index === 0 && styles.best]}>
         <View style={styles.rank}><Text style={styles.rankText}>{index + 1}</Text></View>
@@ -68,6 +83,9 @@ export function RecommendationPanel({filmInset = 0, recommendations, onApply, on
 }
 
 const styles = StyleSheet.create({
+  dock: {justifyContent: 'flex-end'},
+  side: {alignItems: 'flex-end'},
+  skip: {minHeight: 44, justifyContent: 'center', paddingHorizontal: 8},
   poseToggle: {minHeight: 44, justifyContent: 'center'},
   overlay: {position: 'absolute', zIndex: 30, left: 14, right: 14, top: '22%', bottom: 68},
   landscapePanel: {flexGrow: 1, flexShrink: 1},

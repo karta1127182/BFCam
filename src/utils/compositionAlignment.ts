@@ -16,7 +16,7 @@ export function measureLineAlignment(
   const id = compositionTemplates[templateIndex]?.id;
   if (!supportsLineAlignment(templateIndex) || !viewport.width || !viewport.height) return null;
   const lines = projectCompositionLines(image, viewport, mirrored);
-  const fit = rankStraightLineCompositions(viewport, lines)
+  const fit = rankStraightLineCompositions(viewport, lines, 'align')
     .find(candidate => candidate.templateIndex === templateIndex);
   if (!fit?.anchor) return null;
 

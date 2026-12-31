@@ -1,3 +1,4 @@
+import {matchesRange, type ShotRange} from '../templates/poseSuggestions';
 import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {poseCatalog, type SilhouetteCatalogItem} from '../silhouettes/catalog';
 import {smartPoseTemplates} from '../silhouettes/smartPoseTemplates';
@@ -162,9 +163,9 @@ function useSteadyOrder(next: Choice[], filter: string) {
 }
 
 export function useSmartPoseGuide({
-  available, session, target, style, setStyle,
+  range = 'auto', available, session, target, style, setStyle,
 }: {
-  available: boolean; session: string; target: Placement; style: PoseStyle; setStyle: (value: PoseStyle) => void;
+  range?: ShotRange; available: boolean; session: string; target: Placement; style: PoseStyle; setStyle: (value: PoseStyle) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [mode, setMode] = useState<PoseMode>('auto');
@@ -176,14 +177,14 @@ export function useSmartPoseGuide({
   }, [available]);
   const {reading, observe, unavailable} = useStableReading(active, session);
   const {x, y, scale = 1} = target;
-  const candidates = useMemo(() => library.map(({pose, ...entry}): PoseCandidate<Id> => {
+  const candidates = useMemo(() => library.filter(item => matchesRange(item.pose, range)).map(({pose, ...entry}): PoseCandidate<Id> => {
     return {...entry, id: pose.id, placement: smartPosePlacement(pose, {x, y}, scale)};
-  }), [scale, x, y]);
+  }), [scale, x, y, range]);
   const current = active ? reading.pose : null;
   const ranked = useMemo(() => current ? rankPoses(current, candidates, {
     style, mode, mirrorScene, target: {x, y},
   }) : [], [candidates, current, mirrorScene, mode, style, x, y]);
-  const filter = `${session}/${style}/${mode}/${mirrorScene}/${x}/${y}/${scale}/${current?.framing}/${current?.poseClass}`;
+  const filter = `${range}/${session}/${style}/${mode}/${mirrorScene}/${x}/${y}/${scale}/${current?.framing}/${current?.poseClass}`;
   const choices = useSteadyOrder(ranked, filter);
   useEffect(() => setBatch(0), [filter]);
   const page = Math.min(batch, Math.max(0, Math.ceil(choices.length / 3) - 1));

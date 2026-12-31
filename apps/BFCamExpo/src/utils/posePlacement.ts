@@ -99,7 +99,19 @@ export function hasOpenEdge(id: string) {
   return !!(cropFor(id) || coupleHalf(id) || openEdges[id]);
 }
 
-export function compositionForPose(template: CompositionTemplate, pose: SilhouetteCatalogItem) {
+export function compositionForPose(template: CompositionTemplate, pose: SilhouetteCatalogItem, smart = false) {
+  if (smart && pose.category === '人物' && !smallPersonFrame(template) && template.id !== 'reflection') {
+    const {x, y, height} = template.silhouette;
+    if (hasOpenEdge(pose.id)) {
+      // A cropped portrait uses the guide's face axis and stays attached to the lower edge.
+      const eyeAnchor = Math.max(.26, Math.min(.62, y - height * .28));
+      return {...template, silhouette: {...template.silhouette, eyeAnchor}};
+    }
+    const scale = Math.min(template.subjectScale ?? height / .68,
+      2 * (Math.min(x, 1 - x) - .025) / pose.width,
+      2 * (Math.min(y, 1 - y) - .025) / pose.height);
+    return {...template, subjectScale: scale};
+  }
   const group = matchesSilhouetteCategory(pose, '多人');
   const close = hasOpenEdge(pose.id);
   const box = template.guides.find(g => g.type === 'rect');
@@ -164,7 +176,7 @@ export function outlineFrame(
     const eyes = (left.faceY + right.faceY - .1 * (left.faceHeight + right.faceHeight)) / 2;
     const unit = eyeAnchor === undefined
       ? Math.min(viewportHeight * .88 / side, viewportWidth * 1.6 / side, viewportWidth * .82 / span)
-      : Math.min(viewportHeight * (1 - eyeAnchor) / (cut - eyes), viewportWidth * .84 / span);
+      : Math.min(viewportHeight * (1 - eyeAnchor) / (cut - eyes), Math.min(viewportWidth * .84, 2 * Math.max(.01, Math.min(centerX, viewportWidth - centerX) - viewportWidth * .08)) / span);
     const inset = Math.min(viewportWidth / 2, viewportWidth * .08 + span * unit / 2);
     const middle = eyeAnchor === undefined ? viewportWidth / 2 : clamp(centerX, inset, viewportWidth - inset);
     const offset = (side / 2 - (left.faceX + right.faceX) / 2) * unit;
@@ -175,7 +187,7 @@ export function outlineFrame(
   if (edge) {
     const [w, h, cut] = edge;
     const unit = eyeAnchor === undefined ? Math.min(viewportWidth * 1.06 / w, viewportHeight * .95 / h)
-      : Math.min(viewportWidth * .94 / w, viewportHeight * (1 - eyeAnchor) / (cut - .2 * h));
+      : Math.min(viewportWidth * .94 / w, 2 * Math.min(centerX, viewportWidth - centerX) / w, viewportHeight * (1 - eyeAnchor) / (cut - .2 * h));
     const inset = unit * w / 2;
     return {centerX: eyeAnchor === undefined ? viewportWidth / 2 : clamp(centerX, inset, viewportWidth - inset),
       centerY: viewportHeight - (cut - h / 2) * unit,
@@ -297,8 +309,7 @@ export function smartPosePlacement(
   const crop = portraitPlacement(pose, anchor);
   if (crop) return crop;
   if (pose.category === '人物') {
-    const position = compositionPlacementForPose(pose as SilhouetteCatalogItem, {x, y});
-    return {...position, width: pose.width * subjectScale, height: pose.height * subjectScale};
+    return {x, y, width: pose.width * subjectScale, height: pose.height * subjectScale};
   }
   const inset = .025;
   const scale = Math.min(
@@ -311,8 +322,8 @@ export function smartPosePlacement(
 
 // Use the thumbnail's own aspect ratio, with the same crop and mirror rules as the camera.
 export function compositionThumbnail(template: CompositionTemplate, pose: SilhouetteCatalogItem,
-  mirrored: boolean, width: number, height: number) {
-  const scene = compositionForPose(template, pose);
+  mirrored: boolean, width: number, height: number, smart = false) {
+  const scene = compositionForPose(template, pose, smart);
   const definition = {
     ...smartPosePlacement(pose, scene.silhouette, scene.subjectScale),
     eyeAnchor: scene.silhouette.eyeAnchor, reflectionBox: scene.silhouette.reflectionBox,

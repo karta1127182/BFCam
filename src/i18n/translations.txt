@@ -1,3 +1,15 @@
+半身特寫|Half & close-up|半身・顔|반신·클로즈업
+人景各半|Balanced full body|全身と背景|균형 전신
+大景全身|Wide full body|全身＋風景|배경 중심 전신
+只用構圖|Guides only|構図のみ|구도만 사용
+2 · 姿勢選填|2 · Optional pose|2 · ポーズ（任意）|2 · 포즈 선택 사항
+1 · 選擇構圖|1 · Composition|1 · 構図|1 · 구도
+全身|Full body|全身|전신
+半身|Half body|上半身|반신
+請先確認構圖|Confirm framing first|先に構図を確定してください|먼저 구도를 확정하세요
+重新確認構圖|Retry framing|構図を再確認|구도 다시 확인
+鎖定構圖中…|Locking framing…|構図を固定中…|구도 고정 중…
+確認構圖|Confirm framing|構図を確定|구도 확정
 尚未對齊|Not aligned|位置合わせ中|정렬 필요
 已對齊|Aligned|位置合わせ完了|정렬됨
 背景|Background|背景|배경

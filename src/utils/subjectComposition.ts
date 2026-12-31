@@ -4,7 +4,7 @@ import type {ImageLabel, NormalizedPose, SceneObject} from './poseDetection';
 import {orientComposition} from './compositionMirror';
 import {compositionTemplates} from '../templates';
 import {classifyHumanPosture} from './humanOutline';
-import {decision, extractDominantLines, hasDominantHorizon, hasQuietSideBackground, recommendCameraAngle, recommendSkeletonComposition, rankLineCompositions, recommendReflectionComposition, type GrayImage, type GeometryDecision} from './geometryComposition';
+import {isCenteredX, decision, extractDominantLines, hasDominantHorizon, hasQuietSideBackground, recommendCameraAngle, recommendSkeletonComposition, rankLineCompositions, recommendReflectionComposition, type GrayImage, type GeometryDecision} from './geometryComposition';
 
 type Box = {x: number; y: number; width: number; height: number};
 export type CompositionTarget = {
@@ -124,6 +124,20 @@ function recommendObjectDetail(objects: SceneObject[], scene: SceneKind, faces: 
   return null;
 }
 
+// Require local detail rather than overall brightness variation. A defocused
+// frame can span the entire luminance range without any resolvable edges.
+function hasBackgroundDetail({width, height, pixels, excluded}: GrayImage) {
+  const minimum = Math.max(8, Math.ceil(Math.min(width, height) * .35));
+  let count = 0;
+  for (let y = 1; y < height; y++) for (let x = 1; x < width; x++) {
+    const i = y * width + x;
+    if (excluded?.[i] || excluded?.[i - 1] || excluded?.[i - width]) continue;
+    if (Math.max(Math.abs(pixels[i] - pixels[i - 1]), Math.abs(pixels[i] - pixels[i - width])) >= 18 &&
+        ++count >= minimum) return true;
+  }
+  return false;
+}
+
 export function buildSubjectRecommendations(input: {
   faces: FaceBounds[]; width: number; height: number; pose: NormalizedPose | null;
   labels: ImageLabel[]; objects: SceneObject[]; mirrored: boolean;
@@ -145,7 +159,11 @@ export function buildSubjectRecommendations(input: {
   const personHint = labels.some(label => /^(person|people|man|woman|boy|girl)$/i.test(label.text) && label.confidence >= .7);
   const scene = classifyScene(sceneLabels, 0);
   const environment = scene === 'landscape' || scene === 'architecture';
-  const sceneGeometry = input.geometryImage;
+  const frame = input.geometryImage;
+  const sceneGeometry = frame && hasBackgroundDetail(frame) ? frame : null;
+  // A masked wall is still usable when a person or a located subject is available.
+  if (frame && !sceneGeometry && !subject && !personHint && !pet &&
+      !objects.some(object => object.labels.some(label => label.confidence >= .75))) return [];
   const lines = sceneGeometry ? extractDominantLines(sceneGeometry) : [];
   const horizon = sceneGeometry && hasDominantHorizon(lines, sceneGeometry);
   const rankedLines = sceneGeometry ? rankLineCompositions(sceneGeometry, lines) : [];
@@ -189,29 +207,40 @@ export function buildSubjectRecommendations(input: {
   const smallSubject = subject ? personArea : mainObject;
   const subjectOnRight = !!smallSubject && smallSubject.x >= .6;
   const reservedSideOccupied = (left: number, right: number) => subjectOnRight ? left < .6 : right > .4;
-  const minimal = sceneGeometry && smallSubject && !reservedSideOccupied(smallSubject.x, smallSubject.x + smallSubject.width)
+  const minimal = frame && smallSubject && !reservedSideOccupied(smallSubject.x, smallSubject.x + smallSubject.width)
     && smallSubject.y >= .52 && smallSubject.width * smallSubject.height <= .12
     && !detailObjects.some(object => object !== smallSubject && reservedSideOccupied(object.x, object.x + object.width)
       && object.width * object.height >= .025)
     && !lines.some(line => reservedSideOccupied(Math.min(line.a.x, line.b.x), Math.max(line.a.x, line.b.x)))
-    && hasQuietSideBackground(sceneGeometry, subjectOnRight)
+    && hasQuietSideBackground(frame, subjectOnRight)
     ? {...decision('minimal-space', '極簡留白', '主體在畫面一角，另一側可保留較大空間。'),
       mirrorComposition: subjectOnRight} : null;
 
   const mainSubject = subject?.personCount === 1 && !pet ? personArea
     : !subject && !personHint ? pet?.object ?? mainObject : null;
-  const subjectX = mainSubject ? mainSubject.x + mainSubject.width / 2 : .5;
+  const groupX = normalizedFaces.length > 1
+    ? (Math.min(...normalizedFaces.map(f => f.x)) + Math.max(...normalizedFaces.map(f => f.x + f.width))) / 2
+    : undefined;
+  const measuredX = groupX ?? (mainSubject ? mainSubject.x + mainSubject.width / 2 : undefined);
+  const subjectX = measuredX ?? .5;
+  const canCenter = measuredX === undefined
+    ? rankedLines.some(item => compositionTemplates[item.templateIndex].id === 'centered')
+    : isCenteredX(measuredX);
   const subjectSide = subjectX <= .46 ? 'left' : subjectX >= .54 ? 'right' : null;
-  const sidePortrait = (subjectX <= .34 || subjectX >= .66) && subject?.personCount === 1 && !pet
+  const sidePortrait = !canCenter && measuredX !== undefined && !pet
     ? decision('rule-of-thirds', '人物・三分法', '依人物目前站位，推薦同一側的三分線。') : null;
-  const personDecision = closePortrait ?? wide ?? skeletonDecision ?? sidePortrait ?? {
+  const bodyDecision = skeletonDecision && (canCenter || compositionTemplates[skeletonDecision.templateIndex].id !== 'centered')
+    ? skeletonDecision : null;
+  const personDecision = closePortrait ?? wide ?? bodyDecision ?? sidePortrait ?? {
     templateIndex: 1, title: '人物・基本置中', reason: '先以置中保留人物周圍空間。',
   };
   const sceneCandidate = scene === 'food' && normalizedFaces.length <= 1 && !closePortrait ? sceneDetail : null;
-  const sceneFallback = scene !== 'unknown' && scene !== 'pet' ? chooseSceneComposition(sceneLabels, 0) : null;
-  const secondaryReflection = horizon && !reflection
+  // A landscape tag alone provides no evidence of a diagonal.
+  const sceneFallback = scene !== 'unknown' && scene !== 'pet' && scene !== 'landscape' ? chooseSceneComposition(sceneLabels, 0) : null;
+  const secondaryReflection = horizon && !reflection && !rankedLines.some(item =>
+    ['layered-landscape', 'minimal-space', 's-curve'].includes(compositionTemplates[item.templateIndex].id))
     ? decision('reflection', '倒影構圖', '畫面有水平基準線；如果實景中有反射，可試用倒影構圖。') : null;
-  const background = reflection ?? objectDecision ?? lineDecision ?? sceneDetail ?? minimal ?? sceneFallback;
+  const background = reflection ?? objectDecision ?? lineDecision ?? sceneDetail ?? minimal ?? sidePortrait ?? sceneFallback;
   const strongEnvironment = measuredLine?.anchor && measuredLine.confidence >= .82 &&
     (!subject || subject.personCount === 1) && (!subject || (() => {
       const anchorX = mirrored ? 1 - measuredLine.anchor.x : measuredLine.anchor.x;
@@ -234,9 +263,10 @@ export function buildSubjectRecommendations(input: {
       silhouette: {x: Math.min(2 / 3, 1 - box.width * scale / 2 - .03), y: Math.max(box.height * scale / 2 + .03, Math.min(1 - box.height * scale / 2 - .03, box.y + box.height / 2)), width: box.width * scale, height: box.height * scale}}];
   }
   if (!recommendations.length) {
+    if (!primary && scene === 'landscape' && !cameraAngle) return [];
     if (!primary && !cameraAngle && scene === 'unknown' && !sceneGeometry) return [];
     if (!primary && scene === 'pet' && !sceneLabels.some(label => /\b(cat|dog)\b/i.test(label.text) && label.confidence >= .65)) return [];
-    recommendations = [{...(primary ?? chooseSceneComposition(sceneLabels, 0)), pose: chooseSceneSilhouette(scene, sceneLabels), showSilhouette: false}];
+    recommendations = [{...(primary ?? cameraAngle ?? chooseSceneComposition(sceneLabels, 0)), pose: chooseSceneSilhouette(scene, sceneLabels), showSilhouette: false}];
   }
   const personBounds = subject?.bounds;
   recommendations = recommendations.map((item, index) => {
@@ -284,20 +314,25 @@ export function buildSubjectRecommendations(input: {
       };
     });
   }
-  const alternatives = [sceneDetail, lineDecision, ...rankedLines.slice(1).map(item => mirrored && item.mirrorComposition !== undefined
-    ? {...item, mirrorComposition: !item.mirrorComposition} : item), objectDecision, cameraAngle, gaze, secondaryReflection, minimal];
+  // Keep direct measurements visible ahead of secondary background guesses.
+  const posture = bodyDecision && ['triangle', 'negative-space'].includes(compositionTemplates[bodyDecision.templateIndex].id)
+    ? bodyDecision : null;
+  const alternatives = [cameraAngle, posture, gaze, wide, closePortrait, objectDecision, sceneDetail, lineDecision,
+    ...rankedLines.slice(1).map(item => mirrored && item.mirrorComposition !== undefined
+    ? {...item, mirrorComposition: !item.mirrorComposition} : item), secondaryReflection, minimal];
   const [first, ...defaults] = recommendations;
   if (subject && !first.pose.startsWith('person-with-')) alternatives.push(personDecision);
   const ranked = [first, ...alternatives.flatMap(item => {
     if (!item) return [];
     const template = compositionTemplates[item.templateIndex];
-    const silhouette = subject && (item === gaze || item === personDecision || item === cameraAngle)
+    const silhouette = subject && (item === gaze || item === personDecision || item === cameraAngle || item === posture || item === wide || item === closePortrait)
       ? placeOutlineAtTarget(subject, buildCompositionTarget(sceneLabels, item)) : undefined;
     return [{...item, pose: silhouette ? subject!.pose : template.silhouette.variant,
       silhouette, showSilhouette: Boolean(silhouette)}];
   }), ...defaults];
   const seen = new Set<number>();
   recommendations = ranked.filter(item => {
+    if (!canCenter && compositionTemplates[item.templateIndex].id === 'centered') return false;
     if (seen.has(item.templateIndex)) return false;
     seen.add(item.templateIndex);
     return true;

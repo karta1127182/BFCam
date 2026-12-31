@@ -1,3 +1,5 @@
+import {landscapeStructure, reflectionAxis} from './landscapeStructure';
+import {roadCurve} from './curveTracking';
 import type {NormalizedPose, PoseLandmarkName} from './poseDetection';
 import {compositionTemplates} from '../templates';
 import {classifyHumanPosture} from './humanOutline';
@@ -9,6 +11,8 @@ export type ImageLine = {a: Point; b: Point; strength: number};
 export const decision = (id: string, title: string, reason: string): GeometryDecision => ({
   templateIndex: compositionTemplates.findIndex(t => t.id === id), title, reason,
 });
+
+export const isCenteredX = (x: number) => x >= .45 - 1e-9 && x <= .55 + 1e-9;
 
 function validGrayImage({width, height, pixels}: GrayImage) {
   return Number.isInteger(width) && Number.isInteger(height)
@@ -47,27 +51,36 @@ export function recommendReflectionComposition(image: GrayImage): GeometryDecisi
 }
 
 function recommendCurveComposition({width, height, pixels, excluded}: GrayImage): GeometryDecision | null {
-  const bands = Array.from({length: 4}, (_, band) => {
-    let total = 0;
-    let rows = 0;
-    const start = Math.floor(height * (.1 + .2 * band));
-    const end = Math.floor(height * (.3 + .2 * band));
-    for (let y = start; y < end; y++) {
-      const edges: number[] = [];
-      for (let x = 1; x < width - 1; x++) {
-        if (excluded?.[y * width + x]) continue;
-        if (Math.abs(pixels[y * width + x + 1] - pixels[y * width + x - 1]) >= 65) edges.push(x);
-      }
-      if (edges.length < 2 || edges[edges.length - 1] - edges[0] > width * .15) continue;
-      total += (edges[0] + edges[edges.length - 1]) / (2 * width);
-      rows++;
+  // Track one continuous narrow edge, including the two ends of the S guide.
+  const centers = Array.from({length: height}, (_, y) => {
+    let left = width;
+    let right = -1;
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      if (excluded?.[i] || excluded?.[i - 1] || excluded?.[i + 1]) continue;
+      if (Math.abs(pixels[i + 1] - pixels[i - 1]) < 65) continue;
+      left = Math.min(left, x);
+      right = x;
     }
-    return rows >= (end - start) * .7 ? total / rows : NaN;
+    return right > left && right - left <= width * .15 ? (left + right) / (2 * width) : NaN;
   });
-  const [first, second, third] = bands.slice(1).map((x, i) => x - bands[i]);
-  if ([first, second, third].every(offset => Math.abs(offset) >= .085) && first * second < 0 && second * third < 0) {
-    return {...decision('s-curve', 'S 型', '畫面有連續往復彎曲的邊線，可沿曲線安排視覺動線。'),
-      mirrorComposition: first > 0};
+  const mean = (from: number, to: number) => {
+    const rows = centers.slice(Math.floor(height * from), Math.ceil(height * to));
+    const valid = rows.filter(Number.isFinite);
+    return valid.length >= rows.length * .7 ? valid.reduce((sum, x) => sum + x, 0) / valid.length : NaN;
+  };
+  const middle = centers.slice(Math.floor(height * .1), Math.ceil(height * .9));
+  if (middle.filter(Number.isFinite).length < middle.length * .8 ||
+      middle.some((x, i) => Math.abs(x - middle[i - 1]) > Math.max(.1, 3 / height))) return null;
+  for (const bands of [
+    [mean(.06, .16), mean(.23, .39), mean(.61, .77), mean(.84, .94)],
+    [mean(.1, .3), mean(.3, .5), mean(.5, .7), mean(.7, .9)],
+  ]) {
+    const [first, second, third] = bands.slice(1).map((x, i) => x - bands[i]);
+    if ([first, second, third].every(offset => Math.abs(offset) >= .085) && first * second < 0 && second * third < 0) {
+      return {...decision('s-curve', 'S 型', '畫面有連續往復彎曲的邊線，可沿曲線安排視覺動線。'),
+        mirrorComposition: first > 0};
+    }
   }
   return null;
 }
@@ -105,6 +118,8 @@ export function recommendSkeletonComposition(pose: NormalizedPose | null, width:
   const spreadLegs = la && ra && Math.abs(la.x - ra.x) > Math.max(shoulderWidth * 1.35, torso * .65)
     && Math.min(la.y, ra.y) > hip.y + torso * .5;
   if (handsOnHips || spreadLegs) return decision('triangle', '骨架・三角構圖', '手肘外展或雙腿張開形成三角支撐，建議保留肢體兩側空間。');
+  const torsoX = (shoulder.x + hip.x) / (2 * width);
+  if (!isCenteredX(torsoX)) return {...decision('rule-of-thirds', '人物・三分法', '依人物目前站位，推薦同一側的三分線。'), mirrorComposition: torsoX < .5};
   if (classifyHumanPosture(pose, width, height) === 'sitting')
     return decision('centered', '骨架・坐姿置中', '骨架呈坐姿，建議置中安排並保留膝蓋與腳部空間。');
   return decision('centered', '骨架・置中構圖', '軀幹接近直立，以置中構圖保持人物視覺平衡。');
@@ -112,23 +127,47 @@ export function recommendSkeletonComposition(pose: NormalizedPose | null, width:
 
 /** Small, upright grayscale image -> edge points -> Hough peaks -> supported segments. */
 export function extractDominantLines(image: GrayImage): ImageLine[] {
+  return structuralLines(image, true);
+}
+
+function structuralLines(image: GrayImage, retry: boolean): ImageLine[] {
   const {width: w, height: h, pixels} = image;
   if (!validGrayImage(image)) return [];
-  const edges: Array<Point & {weight: number}> = [];
+  const edges: Array<Point & {weight: number; nx: number; ny: number}> = [];
   for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
     const i = y * w + x;
     if (image.excluded?.[i]) continue;
     const gx = -pixels[i - w - 1] + pixels[i - w + 1] - 2 * pixels[i - 1] + 2 * pixels[i + 1] - pixels[i + w - 1] + pixels[i + w + 1];
     const gy = -pixels[i - w - 1] - 2 * pixels[i - w] - pixels[i - w + 1] + pixels[i + w - 1] + 2 * pixels[i + w] + pixels[i + w + 1];
     const weight = Math.hypot(gx, gy);
-    if (weight >= 100) edges.push({x, y, weight});
+    if (weight >= 100) edges.push({x, y, weight, nx: gx / weight, ny: gy / weight});
   }
   // Dense texture is not evidence of a dominant structural line.
-  if (edges.length < 12 || edges.length > w * h * .45) return [];
+  if (edges.length < 12) return [];
+  if (edges.length > w * h * .45) {
+    if (!retry) return [];
+    // Suppress fine texture once. Masked pixels must not leak back into the background.
+    const smooth = pixels.slice();
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      let sum = 0, count = 0;
+      for (let row = i - w; row <= i + w; row += w) for (let j = row - 1; j <= row + 1; j++) {
+        if (image.excluded?.[j]) continue;
+        sum += pixels[j];
+        count++;
+      }
+      if (count) smooth[i] = sum / count;
+    }
+    return structuralLines({...image, pixels: smooth}, false);
+  }
   const radius = Math.ceil(Math.hypot(w, h)); const bins = radius * 2 + 1;
   const angles = Array.from({length: 60}, (_, i) => i * Math.PI / 60);
   const votes = new Uint16Array(60 * bins);
-  for (const p of edges) angles.forEach((a, i) => { votes[i * bins + Math.round(p.x * Math.cos(a) + p.y * Math.sin(a)) + radius]++; });
+  // Vote only for lines whose normal agrees with the local gradient.
+  const normals = angles.map(a => ({cos: Math.cos(a), sin: Math.sin(a)}));
+  for (const p of edges) normals.forEach(({cos, sin}, i) => {
+    if (Math.abs(p.nx * cos + p.ny * sin) >= .82) votes[i * bins + Math.round(p.x * cos + p.y * sin) + radius]++;
+  });
   const peaks: Array<{angle: number; rho: number; votes: number}> = [];
   for (let a = 0; a < 60; a++) for (let r = 0; r < bins; r++) {
     const count = votes[a * bins + r];
@@ -138,7 +177,7 @@ export function extractDominantLines(image: GrayImage): ImageLine[] {
   const lines: ImageLine[] = [];
   for (const peak of peaks.slice(0, 120)) {
     const a = angles[peak.angle]; const cos = Math.cos(a); const sin = Math.sin(a);
-    const support = edges.filter(p => Math.abs(p.x * cos + p.y * sin - peak.rho) < 1.3)
+    const support = edges.filter(p => Math.abs(p.nx * cos + p.ny * sin) >= .75 && Math.abs(p.x * cos + p.y * sin - peak.rho) < 1.3)
       .map(p => ({...p, t: -p.x * sin + p.y * cos})).sort((p, q) => p.t - q.t);
     // Split disconnected collinear fragments, retaining the longest contiguous support.
     let best = support.slice(0, 1); let run = support.slice(0, 1);
@@ -172,7 +211,7 @@ export function extractDominantLines(image: GrayImage): ImageLine[] {
     if (lines.some(line => Math.min(Math.hypot(line.a.x - start.x, line.a.y - start.y) + Math.hypot(line.b.x - end.x, line.b.y - end.y),
       Math.hypot(line.b.x - start.x, line.b.y - start.y) + Math.hypot(line.a.x - end.x, line.a.y - end.y)) < .18)) continue;
     lines.push({a: start, b: end, strength: length * Math.min(1, best.reduce((s, p) => s + p.weight, 0) / best.length / 500)});
-    if (lines.length >= 8) break;
+    if (lines.length >= 14) break;
   }
   return lines.sort((a, b) => b.strength - a.strength);
 }
@@ -188,36 +227,69 @@ export type LineComposition = GeometryDecision & {
   anchor?: Point;
   angle?: number;
   supportLines?: ImageLine[];
+  curvePoints?: Point[];
 };
 
 export function rankLineCompositions(image: GrayImage, lines = extractDominantLines(image)): LineComposition[] {
   if (!validGrayImage(image)) return [];
   const candidates = rankStraightLineCompositions(image, lines);
-  const curve = recommendCurveComposition(image);
-  if (curve) candidates.push({...curve, confidence: .72});
+  return rankImageFeatures(image, candidates, lines);
+}
+
+export function rankImageFeatures(image: GrayImage, candidates: LineComposition[], lines: ImageLine[], mirrored = false) {
+  const landscape = landscapeStructure(image, lines);
+  if (landscape?.kind === 'minimal') {
+    candidates.push({...decision('minimal-space', '極簡留白', '主體在畫面一角，另一側可保留較大空間。'),
+      mirrorComposition: Boolean(landscape.mirror) !== mirrored, confidence: .82});
+  } else if (landscape?.kind === 'layers') {
+    candidates.push({...decision('layered-landscape', '層次風景', '保留前景、中景和遠景。'), confidence: .81});
+  } else if (landscape?.kind === 'horizon') {
+    candidates.push({...decision('horizon', '地平線', '可將水面基準線對齊水平三分線。'), confidence: .8});
+  } else if (reflectionAxis(image) !== undefined) {
+    candidates.push({...decision('reflection', '倒影構圖', '水面或反射場景出現上下相近的輪廓，可將反射分界對齊中線。'), confidence: .83});
+  }
+  const simple = recommendCurveComposition(image);
+  const road = simple ? undefined : roadCurve(image);
+  if (simple || road) {
+    const curve = simple ?? decision('s-curve', 'S 型', '畫面有連續往復彎曲的邊線，可沿曲線安排視覺動線。');
+    candidates.push({...curve, confidence: road ? .88 : .78, curvePoints: road?.points,
+      mirrorComposition: (road?.mirrored ?? Boolean(simple?.mirrorComposition)) !== mirrored});
+  }
   return candidates.sort((a, b) => b.confidence - a.confidence);
 }
 
 export function rankStraightLineCompositions(
-  image: Pick<GrayImage, 'width' | 'height'>, lines: ImageLine[],
+  image: Pick<GrayImage, 'width' | 'height'>, lines: ImageLine[], mode: 'detect' | 'align' = 'detect',
 ): LineComposition[] {
   const candidates: LineComposition[] = [];
   if (!lines.length) return candidates;
   const angle = (l: ImageLine) => Math.atan2(Math.abs((l.b.y - l.a.y) * image.height), Math.abs((l.b.x - l.a.x) * image.width));
   const horizontals = lines.filter(l => angle(l) < .15 && Math.abs(l.b.x - l.a.x) > .5);
-  const verticals = lines.filter(l => angle(l) > 1.42 && Math.abs(l.b.y - l.a.y) > .45);
+  const jambs = lines.filter(l => angle(l) > 1.42 && Math.abs(l.b.y - l.a.y) > .24);
+  const verticals = jambs.filter(l => Math.abs(l.b.y - l.a.y) > .45);
   const support = (...members: ImageLine[]) => Math.min(1, members.reduce((total, line) =>
     total + line.strength / Math.max(.001, lines[0].strength), 0) / members.length);
   // A frame requires two horizontal and two vertical supports with matching endpoints.
-  const near = (a: number, b: number) => Math.abs(a - b) < .09;
-  for (const left of verticals) for (const right of verticals) {
+  const near = (a: number, b: number) => Math.abs(a - b) < .12;
+  for (const left of jambs) for (const right of jambs) {
     const x1 = (left.a.x + left.b.x) / 2; const x2 = (right.a.x + right.b.x) / 2;
-    const top = Math.min(left.a.y, left.b.y); const bottom = Math.max(left.a.y, left.b.y);
-    if (x2 - x1 < .35 || bottom - top < .25 || !near(top, Math.min(right.a.y, right.b.y)) || !near(bottom, Math.max(right.a.y, right.b.y))) continue;
+    if (x2 - x1 < .35) continue;
     const spans = (l: ImageLine) => near(Math.min(l.a.x, l.b.x), x1) && near(Math.max(l.a.x, l.b.x), x2);
-    const upper = horizontals.find(l => spans(l) && near(midpoint(l).y, top));
-    const lower = horizontals.find(l => spans(l) && near(midpoint(l).y, bottom));
-    if (upper && lower)
+    const rails = horizontals.filter(spans);
+    if (rails.length < 2) continue;
+    const opposite = rails.find(l => Math.abs(midpoint(l).y - midpoint(rails[0]).y) >= .25);
+    if (!opposite) continue;
+    const [upper, lower] = [rails[0], opposite].sort((a, b) => midpoint(a).y - midpoint(b).y);
+    const top = midpoint(upper).y, bottom = midpoint(lower).y;
+    if (bottom - top < .25) continue;
+    // Allow a partially occluded jamb when both crossbars span the opening.
+    const coverage = (line: ImageLine) => (Math.min(bottom, Math.max(line.a.y, line.b.y)) -
+      Math.max(top, Math.min(line.a.y, line.b.y))) / (bottom - top);
+    const short = Math.min(coverage(left), coverage(right));
+    const long = Math.max(coverage(left), coverage(right));
+    const corners = [upper, lower].every(l => Math.abs(Math.min(l.a.x, l.b.x) - x1) < .075 &&
+      Math.abs(Math.max(l.a.x, l.b.x) - x2) < .075);
+    if ((short >= .55 && long >= .9) || (corners && short >= .25 && long >= .75))
       candidates.push({...decision('frame', '線條・框架構圖', '主要線條形成近似四邊框，建議以內框集中視覺重心；不代表已辨識門窗。'),
         confidence: .65 + .34 * support(left, right, upper, lower), supportLines: [left, right, upper, lower], anchor: {x: (x1 + x2) / 2, y: (top + bottom) / 2}});
   }
@@ -228,7 +300,7 @@ export function rankStraightLineCompositions(
     candidates.push({...decision('symmetry', '線條・對稱構圖', '左右有接近對稱的主要直線，建議對齊中央軸；仍請確認實際結構。'),
       confidence: .52 + .34 * support(a, b), anchor: {x: (midpoint(a).x + midpoint(b).x) / 2, y: .5}});
   }
-  const diagonal = lines.filter(l => angle(l) > .2 && angle(l) < 1.35);
+  const diagonal = lines.filter(l => angle(l) > .2 && angle(l) < 1.38 && l.strength >= lines[0].strength * .35);
   for (let i = 0; i < diagonal.length; i++) for (let j = i + 1; j < diagonal.length; j++) {
     const a = diagonal[i]; const b = diagonal[j];
     const ax = a.b.x - a.a.x; const ay = a.b.y - a.a.y; const bx = b.b.x - b.a.x; const by = b.b.y - b.a.y;
@@ -245,13 +317,19 @@ export function rankStraightLineCompositions(
   if (horizontals.length && horizontals[0].strength >= lines[0].strength * .65)
     candidates.push({...decision('rule-of-thirds', '線條・水平三分構圖', '偵測到主要水平線，建議將它安排在上方或下方三分線；不一定是地平線。'), confidence: .47 + .27 * support(horizontals[0]),
       supportLines: [horizontals[0]], anchor: midpoint(horizontals[0]), angle: signedAngle(horizontals[0], image)});
-  const dominantDiagonal = diagonal[0];
+  // Long, steep cables can sit in the gap between diagonal and vertical.
+  const dominantDiagonal = diagonal[0] ?? lines.find(l => angle(l) >= 1.38 && angle(l) <= 1.42 &&
+    Math.abs(l.b.x - l.a.x) > .2 && Math.abs(l.b.y - l.a.y) > .65);
   if (dominantDiagonal && dominantDiagonal.strength >= lines[0].strength * .65) {
     const {a, b} = dominantDiagonal;
     candidates.push({...decision('diagonal', '線條・對角線構圖', '主要線條呈斜向，建議依斜線方向安排畫面。'),
       mirrorComposition: (b.x - a.x) * (b.y - a.y) > 0, confidence: .46 + .26 * support(dominantDiagonal), supportLines: [dominantDiagonal], anchor: midpoint(dominantDiagonal)});
   }
-  if (verticals.length) candidates.push({...decision('centered', '線條・垂直置中', '主要直線呈垂直方向，建議保持相機水平並平衡左右空間。'),
+  const axis = verticals[0] && midpoint(verticals[0]);
+  if (axis && !isCenteredX(axis.x) && mode === 'detect') {
+    candidates.push({...decision('rule-of-thirds', '三分法', '請依構圖參考線調整取景'),
+      mirrorComposition: axis.x < .5, confidence: .40 + .26 * support(verticals[0])});
+  } else if (axis) candidates.push({...decision('centered', '線條・垂直置中', '主要直線呈垂直方向，建議保持相機水平並平衡左右空間。'),
     confidence: .40 + .26 * support(verticals[0]), supportLines: [verticals[0]], anchor: midpoint(verticals[0])});
   const ordered = candidates.sort((a, b) => b.confidence - a.confidence);
   return ordered.filter((item, index) =>

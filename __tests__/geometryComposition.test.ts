@@ -1,8 +1,9 @@
+import {rankLineCompositions as rankExpoLines} from '../apps/BFCamExpo/src/utils/geometryComposition';
 import {smartPosePlacement} from '../src/utils/posePlacement';
 import {measureLineAlignment} from '../src/utils/compositionAlignment';
 import * as androidBackground from '../src/utils/backgroundReference';
 import * as expoBackground from '../apps/BFCamExpo/src/utils/backgroundReference';
-import {rankStraightLineCompositions} from '../src/utils/geometryComposition';
+import {rankLineCompositions, rankStraightLineCompositions} from '../src/utils/geometryComposition';
 import {measureLineAlignment as measureExpoLineAlignment} from '../apps/BFCamExpo/src/utils/compositionAlignment';
 import {extractDominantLines, recommendLineComposition, recommendSkeletonComposition, type GrayImage} from '../src/utils/geometryComposition';
 import {buildSubjectRecommendations} from '../src/utils/subjectComposition';
@@ -361,5 +362,157 @@ test('line coaching gives camera movement directions and follows the visible mir
     expect(measure(image([]), thirds, viewport)).toBeNull();
     expect(measure(image([[.7, .1, .7, .9]]), centered, viewport)?.direction).toBe('right');
     expect(measure(image([[.7, .1, .7, .9]]), centered, viewport, true)?.direction).toBe('left');
+  }
+});
+
+function sGuideImage(flipped: boolean, width = 96, height = 96) {
+  const guide = compositionTemplates.find(t => t.id === 's-curve')!.guides[0];
+  if (guide.type !== 'path') throw new Error('Missing S guide');
+  const frame = image([], width, height);
+  let x = guide.startX;
+  let y = guide.startY;
+  for (const curve of guide.curves) {
+    for (let i = 0; i <= 500; i++) {
+      const t = i / 500;
+      const u = 1 - t;
+      const at = (a: number, b: number, c: number, d: number) =>
+        u ** 3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t ** 3 * d;
+      const px = at(x, curve.control1X, curve.control2X, curve.endX);
+      const py = at(y, curve.control1Y, curve.control2Y, curve.endY);
+      frame.pixels[Math.round(py * (height - 1)) * width + Math.round((flipped ? 1 - px : px) * (width - 1))] = 240;
+    }
+    x = curve.endX;
+    y = curve.endY;
+  }
+  return frame;
+}
+
+for (const build of [buildSubjectRecommendations, buildExpoRecommendations]) {
+  const base = {width: 1000, height: 1000, faces: [], pose: null, labels: [], objects: [], mirrored: false};
+  test.each([false, true])('recognizes the actual S guide, flipped=%s', flipped => {
+    for (const mirrored of [false, true]) {
+      const choices = build({...base, geometryImage: sGuideImage(flipped), mirrored});
+      expect(id(choices[0])).toBe('s-curve');
+      expect(choices.find(c => id(c) === 's-curve')?.mirrorComposition).toBe(flipped !== mirrored);
+    }
+  });
+  test.each([[72, 128], [96, 128], [128, 96]])('S guide at %d × %d', (width, height) => {
+    const choices = build({...base, width, height, geometryImage: sGuideImage(false, width, height)});
+    expect(id(choices[0])).toBe('s-curve');
+  });
+  test('a single bend is not an S', () => {
+    const frame = image([]);
+    for (let y = 0; y < 96; y++) frame.pixels[y * 96 + Math.round(60 - 30 * Math.sin(y * Math.PI / 96))] = 240;
+    expect(build({...base, geometryImage: frame}).map(id)).not.toContain('s-curve');
+  });
+  test.each([.25, .449, .45, .5, .55, .551, .75])('center eligibility at %s', x => {
+    for (const mirrored of [true, false]) {
+      const faces = [{x: x * 1000 - 50, y: 210, width: 100, height: 140}];
+      const choices = build({...base, faces, mirrored});
+      expect(choices.map(id).includes('centered')).toBe(x >= .45 && x <= .55);
+      if (x < .45 || x > .55) {
+        expect(id(choices[0])).toBe('rule-of-thirds');
+        expect(choices[0].mirrorComposition).toBe((x < .5) !== mirrored);
+      }
+    }
+  });
+  test('no false center or S on side edges or empty scenes', () => {
+    expect(build({...base, geometryImage: image([])})).toEqual([]);
+    for (const x of [.25, .75]) {
+      const choices = build({...base, geometryImage: image([[x, .05, x, .95]])});
+      expect(choices.map(id)).not.toContain('centered');
+      expect(choices.map(id)).not.toContain('s-curve');
+      expect(id(choices[0])).toBe('rule-of-thirds');
+      expect(choices[0].mirrorComposition).toBe(x < .5);
+    }
+  });
+}
+
+describe('CMP-011 textured road tracing', () => {
+  function road(mirror: boolean, bend = true): GrayImage {
+    const width = 128, height = 85;
+    let state = 31;
+    const pixels = Array.from({length: width * height}, (_, i) => {
+      const y = Math.floor(i / width) / height;
+      const x = (mirror ? width - 1 - i % width : i % width) / width;
+      const center = .57 - .23 * Math.sin(y * Math.PI * (bend ? 2 : 1));
+      state = state * 16807 % 2147483647;
+      return Math.abs(x - center) < .018 + y * .016 ? 205 : 38 + state % 95;
+    });
+    return {width, height, pixels};
+  }
+  for (const [rank, fit] of [
+    [rankLineCompositions, androidBackground.fitBackground],
+    [rankExpoLines, expoBackground.fitBackground],
+  ] as const) {
+    test.each([false, true])('follows both bends and fits the visible guide, mirror=%s', mirror => {
+      const fits = rank(road(mirror));
+      expect(id(fits[0])).toBe('s-curve');
+      expect(fits[0].mirrorComposition).toBe(mirror);
+      const source = orientComposition(compositionTemplates[fits[0].templateIndex], mirror);
+      const fitted = fit(source, {uri: null, fits});
+      const path = fitted.guides[0];
+      if (path.type !== 'path') throw new Error('missing fitted path');
+      expect(path.curves.length).toBeGreaterThan(2);
+      for (const point of path.curves) {
+        const expected = .57 - .23 * Math.sin(point.endY * Math.PI * 2);
+        expect(Math.abs(point.endX - (mirror ? 1 - expected : expected))).toBeLessThan(.09);
+      }
+      expect(source.guides[0]).not.toBe(path);
+    });
+    test('tracks cross-frame curves and transposes the exclusion mask', () => {
+      const original = road(false);
+      const width = original.height, height = original.width;
+      const pixels = original.pixels.map((_, i) => original.pixels[i % width * height + Math.floor(i / width)]);
+      const fits = rank({width, height, pixels});
+      const curve = fits.find(item => id(item) === 's-curve');
+      expect(curve?.curvePoints).toHaveLength(17);
+      for (const point of curve!.curvePoints!) {
+        expect(Math.abs(point.y - (.57 - .23 * Math.sin(point.x * Math.PI * 2)))).toBeLessThan(.09);
+      }
+      const excluded = new Uint8Array(pixels.map(value => Number(value === 205)));
+      expect(rank({width, height, pixels, excluded}).map(id)).not.toContain('s-curve');
+    });
+    test('does not bridge a fully hidden road or turn a single bend into an S', () => {
+      const img = road(false);
+      const excluded = new Uint8Array(img.pixels.length).fill(1);
+      expect(rank({...img, excluded}).map(id)).not.toContain('s-curve');
+      expect(rank(road(false, false)).map(id)).not.toContain('s-curve');
+    });
+  }
+});
+
+test('keeps measured subject and tilt options in the first two choices against strong background lines', () => {
+  const base: Parameters<typeof buildSubjectRecommendations>[0] = {
+    faces: [], width: 1000, height: 1000, labels: [], pose: null, objects: [], mirrored: false,
+    geometryImage: image([[.1, .95, .5, .3], [.9, .95, .5, .3]]),
+  };
+  const cases: Record<string, Partial<typeof base>> = {
+    'gaze-space': {faces: [{x: 430, y: 190, width: 140, height: 180}], faceAngles: {yaw: 32}},
+    'high-angle': {cameraGravityZ: .5, labels: [{text: 'Food', confidence: .95}]},
+    triangle: {pose: skeleton({leftAnkle: [.2, .9], rightAnkle: [.8, .9]})},
+    'negative-space': {pose: skeleton({rightWrist: [.95, .3]})},
+  };
+  for (const [target, signals] of Object.entries(cases)) {
+    const input = {...base, ...signals};
+    const choices = buildSubjectRecommendations(input).map(id);
+    expect(choices.slice(0, 2)).toContain(target);
+    expect(buildExpoRecommendations(input).map(x => expoTemplates[x.templateIndex].id)).toEqual(choices);
+  }
+});
+
+test('a blurred sky cannot fabricate a diagonal and a plain wall still allows portraits', () => {
+  const blurred = image([]);
+  blurred.pixels = blurred.pixels.map((_, i) => Math.floor(i / blurred.width) * 2 + i % blurred.width / 2);
+  const base = {faces: [], pose: null, width: 1000, height: 1000, objects: [], mirrored: false,
+    labels: [{text: 'Sky', confidence: .96}], geometryImage: blurred};
+  for (const [build, templates] of [[buildSubjectRecommendations, compositionTemplates],
+    [buildExpoRecommendations, expoTemplates]] as const) {
+    expect(build(base)).toEqual([]);
+    expect(build({...base, geometryImage: null})).toEqual([]);
+    expect(build({...base, geometryImage: image([[.1, .85, .9, .15]])})
+      .map(item => templates[item.templateIndex].id)).toContain('diagonal');
+    const portrait = build({...base, geometryImage: image([]), faces: [{x: 430, y: 180, width: 140, height: 180}]});
+    expect(portrait.some(item => item.silhouette)).toBe(true);
   }
 });

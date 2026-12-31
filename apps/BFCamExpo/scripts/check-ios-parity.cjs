@@ -343,8 +343,7 @@ test('smart composition distinguishes a distant face in scenery from an unlocali
   const portrait = buildSubjectRecommendations({...common, faces: [face], labels: [{text: 'mountain', confidence: .95}]});
   assert.equal(compositionTemplates[portrait[0].templateIndex].id, 'wide-scene-person');
   const person = buildSubjectRecommendations({...common, faces: [], labels: [{text: 'person', confidence: .9}]});
-  assert.equal(compositionTemplates[person[0].templateIndex].id, 'centered');
-  assert.equal(person[0].showSilhouette, false);
+  assert.deepEqual(person, []);
 });
 
 test('reference joint matching tolerates cropped limbs but requires reliable torso coverage', () => {

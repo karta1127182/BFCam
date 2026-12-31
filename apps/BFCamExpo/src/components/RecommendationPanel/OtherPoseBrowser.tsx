@@ -1,3 +1,4 @@
+import {matchesRange, type ShotRange} from '../../templates/poseSuggestions';
 import {PoseZoom} from '../CameraControls/PoseZoom';
 import React, {useMemo, useState} from 'react';
 import {FlatList, ScrollView, StyleSheet} from 'react-native';
@@ -11,16 +12,17 @@ const modes = ['單人', '男', '女', '多人'] as const;
 const singleGroups = ['蹲姿', '站姿', '坐姿', '趴姿', '對鏡拍'] as const;
 const people = selectablePoseCatalog.filter(item => item.category === '人物');
 
-export function OtherPoseBrowser({onSelect}: {
+export function OtherPoseBrowser({onSelect, range = 'auto'}: {
+  range?: ShotRange;
   onSelect: (pose: SilhouetteDefinition['variant']) => void;
 }) {
   const [group, setGroup] = useState<SilhouettePoseGroup | null>(null);
   const [category, setCategory] = useState<typeof modes[number]>('單人');
   const groups = category === '單人' ? singleGroups : silhouettePoseGroups[category];
   const activeGroup = isAccessoryGroup(group) ? '配件' : group;
-  const choices = useMemo(() => people.filter(item => (category === '單人'
+  const choices = useMemo(() => people.filter(item => matchesRange(item, range) && (category === '單人'
     ? !matchesSilhouetteCategory(item, '多人') : matchesSilhouetteCategory(item, category)) &&
-    (!group || matchesSilhouettePoseGroup(item, group))), [category, group]);
+    (!group || matchesSilhouettePoseGroup(item, group))), [category, group, range]);
   return <View style={styles.browser}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
       {modes.map(mode => {

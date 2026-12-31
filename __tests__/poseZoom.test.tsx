@@ -6,7 +6,8 @@ import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import {Pressable} from '../src/i18n/components';
 import {ZoomStrip} from '../src/components/CameraControls/ZoomStrip';
 import {selectablePoseCatalog} from '../src/silhouettes/catalog';
-import {poseZoom, visibleZoomOptions} from '../src/silhouettes/poseZoom';
+import {matchesRange} from '../src/templates/poseSuggestions';
+import {poseRange, poseZoom, rangeZoom, visibleZoomOptions} from '../src/silhouettes/poseZoom';
 import {selectablePoseCatalog as iosCatalog} from '../apps/BFCamExpo/src/silhouettes/catalog';
 import {poseZoom as iosZoom} from '../apps/BFCamExpo/src/silhouettes/poseZoom';
 
@@ -24,8 +25,8 @@ test('each Android and iOS pose has a matching zoom recommendation', () => {
 test('framing, lens availability and display factors determine the suggested button', () => {
   expect(poseZoom('ref-travel-wave')).toBe(1);
   expect(poseZoom('ref-travel-wind')).toBe(2);
-  expect(poseZoom('ref-acc-watch')).toBe(3);
-  expect(poseZoom('ref-studio-glass-0')).toBe(3);
+  expect(poseZoom('ref-acc-watch')).toBe(2);
+  expect(poseZoom('ref-studio-glass-0')).toBe(2);
   expect(poseZoom('ref-studio-glass-2')).toBe(2);
   expect(poseZoom('ref-acc-watch', [1, 2, 5])).toBe(2);
   expect(poseZoom('ref-quartet-row', [.6, 1, 2])).toBe(.6);
@@ -68,18 +69,18 @@ test('all composition and pose pairs agree by template ID across platforms', () 
   }
 });
 
-test('composition changes framing without losing subject-specific constraints', () => {
-  expect(poseZoom('ref-male-a-01', undefined, 'wide-scene-person')).toBe(.5);
+test('a selected person keeps the same framing when the template changes', () => {
+  expect(poseZoom('ref-male-a-01', undefined, 'wide-scene-person')).toBe(1);
   expect(poseZoom('ref-male-a-01', [1, 2, 3], 'wide-scene-person')).toBe(1);
-  expect(poseZoom('ref-male-a-05', undefined, 'centered')).toBe(2);
+  expect(poseZoom('ref-male-a-05', undefined, 'centered')).toBe(1);
   expect(poseZoom('ref-male-a-01', undefined, 'centered')).toBe(1);
-  expect(poseZoom('ref-acc-watch', undefined, 'centered')).toBe(3);
+  expect(poseZoom('ref-acc-watch', undefined, 'centered')).toBe(2);
   expect(poseZoom('ref-quartet-row', undefined, 'fill-frame')).toBe(.5);
-  expect(poseZoom('ref-male-selfie-collar', undefined, 'fill-frame')).toBe(1);
+  expect(poseZoom('ref-male-selfie-collar', undefined, 'fill-frame')).toBe(2);
   expect(poseZoom('ref-male-a-01', undefined, 'unknown')).toBe(1);
 });
 
-test.each([true, false])('badges and stars follow composition without switching lenses (remote %s)', async remote => {
+test.each([true, false])('badges and stars follow the pose without switching lenses (remote %s)', async remote => {
   const onZoom = jest.fn(), onToggleUltraWide = jest.fn();
   const render = (templateId: string) => <PoseZoomProvider templateId={templateId}
     options={[1, 2, 3]} factor={1} ultraWide remote={remote}>
@@ -91,7 +92,7 @@ test.each([true, false])('badges and stars follow composition without switching 
   let tree!: ReactTestRenderer;
   await act(async () => {tree = create(render('wide-scene-person'));});
   try {
-    for (const [templateId, zoom] of [['wide-scene-person', .5], ['fill-frame', 2]] as const) {
+    for (const [templateId, zoom] of [['wide-scene-person', 1], ['fill-frame', 1]] as const) {
       await act(async () => tree.update(render(templateId)));
       const buttons = tree.root.findAllByType(Pressable);
       expect(buttons.filter(b => b.props.accessibilityHint).map(b => b.props.accessibilityHint)).toEqual([`推薦 ${zoom}×`]);
@@ -104,4 +105,18 @@ test.each([true, false])('badges and stars follow composition without switching 
   } finally {
     await act(async () => tree.unmount());
   }
+});
+
+test('each person belongs to exactly one lens group across every composition', () => {
+  const people = selectablePoseCatalog.filter(p => p.category === '人物');
+  for (const item of people) {
+    const groups = (['wide', 'full', 'half'] as const).filter(range => matchesRange(item, range));
+    expect(groups).toEqual([poseRange(item.id)]);
+    const expected = rangeZoom[groups[0]];
+    expect(poseZoom(item.id)).toBe(expected);
+    expect(compositionTemplates.every(t => poseZoom(item.id, undefined, t.id) === expected)).toBe(true);
+  }
+  expect(poseZoom('ref-back-walk')).toBe(.5);
+  expect(poseZoom('full-body')).toBe(1);
+  for (const id of ['headshot', 'bust', 'half-body']) expect(poseZoom(id)).toBe(2);
 });

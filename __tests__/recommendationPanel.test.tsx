@@ -96,3 +96,62 @@ test('other poses resets accessory and dining filters when switching categories'
     if (renderer) await act(async () => renderer!.unmount());
   }
 });
+
+test('switching shot range refreshes cards without selecting a pose', () => {
+  const select = jest.fn();
+  function Panel() {
+    const [range, change] = React.useState<'auto' | 'wide' | 'full' | 'half'>('auto');
+    return <RecommendationPanel templateId="centered" recommendations={[]} personCount={1}
+      onApply={jest.fn()} onDismiss={jest.fn()} onSelectPose={select} range={range} onRange={change} />;
+  }
+  let tree!: ReactTestRenderer;
+  act(() => {tree = create(<Panel />);});
+  try {
+    for (const [label, range] of [['大景全身', 'wide'], ['半身特寫', 'half'], ['人景各半', 'full'], ['自動', 'auto']] as const) {
+      const tab = tree.root.findAllByType(Pressable).find(node =>
+        node.findAllByType(Text).some(text => text.props.children === label))!;
+      act(() => tab.props.onPress());
+      expect(tab.props.accessibilityState.selected).toBe(true);
+      const names = tree.root.findAllByType(Pressable).map(node => node.props.accessibilityLabel).filter(Boolean);
+      expect(names).toEqual(expect.arrayContaining(suggestedCompositionPoses('centered', 1, range).map(item => item.name)));
+      expect(select).not.toHaveBeenCalled();
+    }
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test('previews choices separately from committing guides or opening optional poses', async () => {
+  const items = ['三分法', '置中'].map((title, templateIndex) => ({
+    title, templateIndex, reason: 'test', pose: 'full-body' as const,
+  }));
+  const actions = {preview: jest.fn(), next: jest.fn(), skip: jest.fn()};
+  const props = {onApply: jest.fn(), onDismiss: jest.fn(), personCount: 1,
+    templateId: 'centered', onSelectPose: jest.fn(), onBack: jest.fn()};
+  let tree: ReactTestRenderer;
+  const draw = (index: number, pose = false) => <RecommendationPanel {...props}
+    recommendations={pose ? [] : items} step={pose ? 'pose' : undefined}
+    actions={{...actions, current: items[index]}} />;
+  await act(() => {tree = create(draw(0));});
+  const press = (name: string) => act(() => {
+    const button = tree.root.findAllByType(Pressable).find(node =>
+      node.findAllByType(Text).some(label => label.props.children === name));
+    button!.props.onPress();
+  });
+  await press('置中');
+  expect(actions.preview).toHaveBeenCalledWith(items[1]);
+  expect(props.onApply).not.toHaveBeenCalled();
+  expect(actions.next).not.toHaveBeenCalled();
+  await act(() => tree.update(draw(1)));
+  await press('只用構圖');
+  expect(actions.skip).toHaveBeenCalledWith(items[1]);
+  await press('選擇姿勢');
+  expect(actions.next).toHaveBeenCalledWith(items[1]);
+  await act(() => tree.update(draw(1, true)));
+  await press('上一步');
+  expect(props.onBack).toHaveBeenCalled();
+  await press('只用構圖');
+  expect(actions.skip).toHaveBeenLastCalledWith();
+  expect(props.onSelectPose).not.toHaveBeenCalled();
+  await act(() => tree.unmount());
+});

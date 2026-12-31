@@ -47,6 +47,18 @@ const clamp = (value: number, margin = 0) => Math.max(margin, Math.min(1 - margi
 
 export function fitBackground(template: CompositionTemplate, reference?: BackgroundReference | null): CompositionTemplate {
   const fit = reference?.fits.find(item => compositionTemplates[item.templateIndex]?.id === template.id);
+  if (template.id === 's-curve' && fit?.curvePoints && fit.curvePoints.length > 2) {
+    const points = fit.curvePoints;
+    const guide = template.guides[0];
+    if (guide?.type !== 'path' || (guide.startX < .5) !== Boolean(fit.mirrorComposition)) return template;
+    const curves = points.slice(1).map((end, i) => {
+      const start = points[i], before = points[i - 1] ?? start, after = points[i + 2] ?? end;
+      return {control1X: start.x + (end.x - before.x) / 6, control1Y: start.y + (end.y - before.y) / 6,
+        control2X: end.x - (after.x - start.x) / 6, control2Y: end.y - (after.y - start.y) / 6,
+        endX: end.x, endY: end.y};
+    });
+    return {...template, guides: [{...guide, startX: points[0].x, startY: points[0].y, curves}]};
+  }
   if (!fit?.anchor) return template;
   const {x, y} = fit.anchor;
   const {id, silhouette} = template;
