@@ -814,3 +814,5 @@ CAM-015、CMP-014 增加鏡頭倍率說明。OVL-004、OVL-007 支援清除取�
 SYS-004 功能使用統計，相關 SYS-003、CMP-003、PRO-002。兩平台 src/services/usage.ts 接收 useStoreBilling、CameraScreen、PremiumTrialPanel 的事件。首次導覽和方案頁說明構圖預覽、輪廓與變焦。價格和試用條件不變。
 
 RevenueCat 匿名客戶屬性以 bfcam_active_v1 等於 1 的不重複客戶為分母，分別計算 bfcam_smart_v1 或 bfcam_plans_v1 等於 1 的比例。自此版開始累計，含測試裝置。開始分析即計入，不要求成功辨識。方案頁以 Modal 顯示為準。另在可購買商品就緒後每次開啟記錄一次自訂付費頁曝光。SDK 尚未初始化時只在記憶體暫存，不追溯舊版。
+
+[SYS-004 雙平台驗收、送審及統計連結](../../docs/usage-release-2026-12-31.md)
